@@ -15,7 +15,7 @@ enum Platform {
 
 // MARK: - Glass surface
 
-private struct GlassSurfaceModifier<S: Shape>: ViewModifier {
+private struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     let shape: S
     let tint: Color?
     let interactive: Bool
@@ -38,7 +38,7 @@ private struct GlassSurfaceModifier<S: Shape>: ViewModifier {
 }
 
 @available(iOS 26.0, *)
-private struct GlassEffectModifier<S: Shape>: ViewModifier {
+private struct GlassEffectModifier<S: InsettableShape>: ViewModifier {
     let shape: S
     let tint: Color?
     let interactive: Bool
@@ -55,7 +55,7 @@ private struct GlassEffectModifier<S: Shape>: ViewModifier {
 }
 
 extension View {
-    func glassSurface<S: Shape>(
+    func glassSurface<S: InsettableShape>(
         in shape: S,
         tint: Color? = nil,
         interactive: Bool = false
