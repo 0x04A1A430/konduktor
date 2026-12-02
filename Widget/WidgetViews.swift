@@ -21,19 +21,6 @@ extension View {
     }
 }
 
-// MARK: - Time formatting
-
-enum WidgetTime {
-    /// "14:32" в часовом поясе станции.
-    static func clock(_ date: Date, in timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "HH:mm"
-        return formatter.string(from: date)
-    }
-}
-
 // MARK: - Root (small + medium)
 
 struct KonduktorWidgetView: View {
@@ -89,7 +76,7 @@ struct SmallTripColumn: View {
             timerText
 
             if let planned {
-                Text(WidgetTime.clock(planned, in: stationTimeZone))
+                Text(TripFormat.clock(planned, in: stationTimeZone))
                     .font(.system(size: 11, weight: .regular).monospacedDigit())
                     .foregroundStyle(Theme.Color.textTertiary)
                     .padding(.top, 2)
@@ -216,8 +203,8 @@ struct MediumRightColumn: View {
             WidgetChip(title: statusTitle, tone: statusTone)
 
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                    WidgetStationRowView(row: row, highlighted: index == 0)
+                ForEach(Array(rows.enumerated()), id: \.element.id) { item in
+                    WidgetStationRowView(row: item.element, highlighted: item.offset == 0)
                 }
             }
 
@@ -232,7 +219,7 @@ struct MediumRightColumn: View {
 
     private var statusTitle: String {
         if let delay = runtime.delay, delay.minutes != 0 {
-            return delay.minutes > 0 ? "+\(delay.minutes) мин" : "−\(abs(delay.minutes)) мин"
+            return TripFormat.signedMinutes(delay.minutes)
         }
         switch runtime.phase {
         case .beforeDeparture: return "До отправления"
@@ -268,7 +255,7 @@ struct MediumRightColumn: View {
                 guard let date = station.arrival ?? station.departure else { return nil }
                 return WidgetStationRow(
                     id: station.id,
-                    time: WidgetTime.clock(date, in: station.timeZone),
+                    time: TripFormat.clock(date, in: station.timeZone),
                     name: station.name
                 )
             }

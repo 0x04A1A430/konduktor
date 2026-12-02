@@ -39,7 +39,7 @@ struct StationSheet: View {
         self.stationIndex = stationIndex
         self.onSave = onSave
 
-        let station = runtime.trip.stations.indices.contains(stationIndex)
+        let station: Station? = runtime.trip.stations.indices.contains(stationIndex)
             ? runtime.trip.stations[stationIndex]
             : nil
         _note = State(initialValue: station?.note ?? "")

@@ -3,16 +3,16 @@ import Foundation
 // MARK: - Deterministic Moscow-time helpers
 
 /// Time zone used by every demo station except Саратов-1.
-let mskTimeZoneID = "Europe/Moscow"
+private let demoMoscowTimeZoneID = "Europe/Moscow"
 
-private let mskTimeZone: TimeZone =
-    TimeZone(identifier: mskTimeZoneID) ?? TimeZone(secondsFromGMT: 3 * 3600) ?? .current
+private let demoMoscowTimeZone: TimeZone =
+    TimeZone(identifier: demoMoscowTimeZoneID) ?? TimeZone(secondsFromGMT: 3 * 3600) ?? .current
 
 /// Fixed calendar, so `msk(_:_:)` returns the same instants on macOS, iOS and Linux
 /// regardless of the machine time zone or locale.
-private let mskCalendar: Calendar = {
+private let demoMoscowCalendar: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = mskTimeZone
+    calendar.timeZone = demoMoscowTimeZone
     calendar.locale = Locale(identifier: "en_US_POSIX")
     return calendar
 }()
@@ -26,7 +26,7 @@ private let demoDayStart: Date = {
     components.hour = 0
     components.minute = 0
     components.second = 0
-    return mskCalendar.date(from: components) ?? Date(timeIntervalSince1970: 1_796_289_600)
+    return demoMoscowCalendar.date(from: components) ?? Date(timeIntervalSince1970: 1_796_289_600)
 }()
 
 /// Wall-clock time on the demo day (3 December 2026, Moscow).
@@ -36,12 +36,12 @@ func msk(_ hour: Int, _ minute: Int) -> Date {
 
 /// Same as `msk(_:_:)`, shifted by whole days (used for after-midnight stations).
 func msk(_ hour: Int, _ minute: Int, days: Int) -> Date {
-    var components = mskCalendar.dateComponents([.year, .month, .day], from: demoDayStart)
+    var components = demoMoscowCalendar.dateComponents([.year, .month, .day], from: demoDayStart)
     components.hour = hour
     components.minute = minute
     components.second = 0
-    let date = mskCalendar.date(from: components) ?? demoDayStart
-    return mskCalendar.date(byAdding: .day, value: days, to: date) ?? date.addingTimeInterval(TimeInterval(days) * 86_400)
+    let date = demoMoscowCalendar.date(from: components) ?? demoDayStart
+    return demoMoscowCalendar.date(byAdding: .day, value: days, to: date) ?? date.addingTimeInterval(TimeInterval(days) * 86_400)
 }
 
 // MARK: - Demo data
@@ -73,7 +73,7 @@ public enum DemoData {
     /// Compact station factory: `st("Рязань-1", arr: msk(14, 2), dep: msk(14, 6))`.
     private static func st(
         _ name: String,
-        zone: String = mskTimeZoneID,
+        zone: String = "Europe/Moscow",
         arr: Date? = nil,
         dep: Date? = nil,
         platform: PlatformSide = .unknown,
@@ -155,7 +155,7 @@ public enum DemoData {
             )
         )
 
-        // Three weeks back (12.11.2026): different train number, seven stations,
+        // Three weeks back (12.11.2026): different train number, eight stations,
         // morning departure, arrival reported four minutes late.
         trips.append(
             Trip(

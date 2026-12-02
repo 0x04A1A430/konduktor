@@ -2,6 +2,7 @@ name: Konduktor
 
 options:
   bundleIdPrefix: com.example
+  developmentLanguage: ru
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true

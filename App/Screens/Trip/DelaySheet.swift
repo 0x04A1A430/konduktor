@@ -5,6 +5,7 @@ import SwiftUI
 private enum DelaySheetMetrics {
     static let sheetHeight: CGFloat = 380
     static let buttonSize: CGFloat = 56
+    static let buttonSymbol = Font.system(size: 20, weight: .semibold)
     static let border: CGFloat = 1
     static let numberFont = Font.system(size: 56, weight: .semibold, design: .rounded).monospacedDigit()
     static let segmentHeight: CGFloat = 44
@@ -29,6 +30,7 @@ struct DelaySheet: View {
 
     @State private var minutes: Int
     @State private var holdTask: Task<Void, Never>?
+    @State private var isHolding = false
 
     init(initialMinutes: Int, onApply: @escaping (Int) -> Void) {
         self.initialMinutes = initialMinutes
@@ -59,7 +61,10 @@ struct DelaySheet: View {
         .padding(.bottom, Theme.Space.s)
         .presentationDetents([.height(DelaySheetMetrics.sheetHeight)])
         .sheetBackground()
-        .onDisappear { stopRepeating() }
+        .onDisappear {
+            isHolding = false
+            stopRepeating()
+        }
     }
 
     // MARK: Mode
@@ -125,7 +130,7 @@ struct DelaySheet: View {
 
     private func holdButton(symbol: String, step: @escaping () -> Void) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 20, weight: .semibold))
+            .font(DelaySheetMetrics.buttonSymbol)
             .foregroundStyle(Theme.Color.textPrimary)
             .frame(width: DelaySheetMetrics.buttonSize, height: DelaySheetMetrics.buttonSize)
             .background(
@@ -135,15 +140,18 @@ struct DelaySheet: View {
                 Circle().strokeBorder(Theme.Color.stroke, lineWidth: DelaySheetMetrics.border)
             )
             .contentShape(Circle())
-            .onLongPressGesture(minimumDuration: 0, maximumDistance: 40) {
-                // Тап обрабатывается через pressing-фазу ниже.
-            } onPressingChanged: { isPressing in
-                if isPressing {
-                    beginHold(step)
-                } else {
-                    stopRepeating()
-                }
-            }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !isHolding else { return }
+                        isHolding = true
+                        beginHold(step)
+                    }
+                    .onEnded { _ in
+                        isHolding = false
+                        stopRepeating()
+                    }
+            )
             .accessibilityAddTraits(.isButton)
     }
 

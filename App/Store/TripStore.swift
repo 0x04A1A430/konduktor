@@ -111,7 +111,13 @@ final class TripStore: ObservableObject {
                 persistence: .none,
                 demoFlags: flags
             )
-            store.history = DemoData.sampleHistory
+            store.history = DemoData.sampleHistory.enumerated().map { offset, trip in
+                TripRecord(
+                    trip: trip,
+                    delayMinutes: offset == 0 ? 8 : 0,
+                    endedAt: trip.lastArrival ?? trip.startDate
+                )
+            }
             store.loadDemoTrip()
             return store
         }

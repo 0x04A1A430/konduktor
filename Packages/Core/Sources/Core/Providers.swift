@@ -114,7 +114,7 @@ public struct MockProvider: ScheduleProvider {
             "K": "К", "M": "М", "O": "О", "P": "Р", "T": "Т",
             "X": "Х", "Y": "У",
         ]
-        let cleaned: [Character] = raw.uppercased().compactMap { character in
+        let cleaned: [Character] = raw.uppercased().compactMap { (character: Character) -> Character? in
             guard character.isLetter || character.isNumber else { return nil }
             return latinToCyrillic[character] ?? character
         }

@@ -31,7 +31,7 @@ final class FormatTests: XCTestCase {
         let moscow = TimeZone(identifier: "Europe/Moscow")!
 
         // 2026-12-03 11:32Z == 14:32 MSK
-        let december = Fx.d(1_796_298_120)
+        let december = Fx.d(1_796_297_520)
         XCTAssertEqual(TripFormat.clock(december, in: moscow), "14:32")
         XCTAssertEqual(TripFormat.shortDate(december, in: moscow), "3 дек")
 

@@ -30,15 +30,55 @@ enum WidgetStorage {
             return WidgetSnapshot(trip: nil, delay: nil, now: now)
         }
 
-        let trip = decode(Trip.self, at: container.appendingPathComponent(tripFileName))
-        let delay = decode(Delay.self, at: container.appendingPathComponent(delayFileName))
+        let directory = container
+        let tripURL = existingFile(named: tripFileName, in: [
+            directory,
+            directory.appendingPathComponent("Konduktor", isDirectory: true),
+        ])
+        let delayURL = existingFile(named: delayFileName, in: [
+            directory,
+            directory.appendingPathComponent("Konduktor", isDirectory: true),
+        ])
+
+        let trip = tripURL.flatMap(decodeTrip(at:))
+        let delay = delayURL.flatMap { decode(Delay.self, at: $0) }
         return WidgetSnapshot(trip: trip, delay: delay, now: now)
+    }
+
+    /// Файл может лежать в корне контейнера или в подпапке `Konduktor` — берём первый существующий.
+    private static func existingFile(named name: String, in directories: [URL]) -> URL? {
+        let manager = FileManager.default
+        for directory in directories {
+            let url = directory.appendingPathComponent(name, isDirectory: false)
+            var isDirectory: ObjCBool = false
+            if manager.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue {
+                return url
+            }
+        }
+        return nil
     }
 
     // MARK: - Decoding
 
+    /// Рейс — сначала штатным `TripCodec` (так его пишет приложение),
+    /// затем терпимым декодером на случай другой стратегии дат.
+    private static func decodeTrip(at url: URL) -> Trip? {
+        guard let data = read(url) else { return nil }
+        if let trip = try? TripCodec.decode(data) { return trip }
+        return decode(Trip.self, from: data)
+    }
+
     private static func decode<T: Decodable>(_ type: T.Type, at url: URL) -> T? {
+        guard let data = read(url) else { return nil }
+        return decode(type, from: data)
+    }
+
+    private static func read(_ url: URL) -> Data? {
         guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        return data
+    }
+
+    private static func decode<T: Decodable>(_ type: T.Type, from data: Data) -> T? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = tolerantDateStrategy
         return try? decoder.decode(type, from: data)

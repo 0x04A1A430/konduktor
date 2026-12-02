@@ -26,19 +26,21 @@ struct KonduktorProvider: TimelineProvider {
     private static let maxEntries = 72
 
     func placeholder(in context: Context) -> KonduktorEntry {
-        let now = Date()
-        let snapshot = WidgetSnapshot(trip: nil, delay: nil, now: now)
-        return KonduktorEntry(date: now, snapshot: snapshot, runtime: snapshot.runtime)
+        Self.demoEntry()
     }
 
     func getSnapshot(in context: Context, completion: @escaping (KonduktorEntry) -> Void) {
-        let now = Date()
+        if context.isPreview {
+            completion(Self.demoEntry())
+            return
+        }
+        let now = SystemClock().now
         let snapshot = WidgetStorage.load(now: now)
         completion(KonduktorEntry(date: now, snapshot: snapshot, runtime: snapshot.runtime))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<KonduktorEntry>) -> Void) {
-        let now = Date()
+        let now = SystemClock().now
         let stored = WidgetStorage.load(now: now)
 
         let entries = Self.timelineDates(from: stored, now: now).map { date -> KonduktorEntry in
@@ -47,6 +49,18 @@ struct KonduktorProvider: TimelineProvider {
         }
 
         completion(Timeline(entries: entries, policy: .atEnd))
+    }
+
+    // MARK: - Demo (placeholder / gallery preview)
+
+    private static func demoEntry() -> KonduktorEntry {
+        let now = DemoData.fixedNow
+        let snapshot = WidgetSnapshot(
+            trip: DemoData.trip016A,
+            delay: Delay(minutes: 12, recordedAt: now),
+            now: now
+        )
+        return KonduktorEntry(date: now, snapshot: snapshot, runtime: snapshot.runtime)
     }
 
     // MARK: - Timeline dates
@@ -58,10 +72,8 @@ struct KonduktorProvider: TimelineProvider {
         var candidates: [Date] = [now, end]
 
         if let trip = snapshot.trip {
-            for station in trip.stations {
-                let events = [station.arrival, station.departure].compactMap { $0 }
-                for planned in events {
-                    let shifted = snapshot.delay?.applied(to: planned) ?? planned
+            for event in TripEngine.shiftedEvents(trip: trip, delay: snapshot.delay) {
+                for shifted in [event.arrival, event.departure].compactMap({ $0 }) {
                     guard shifted > now, shifted <= end else { continue }
                     candidates.append(shifted)
                     candidates.append(shifted.addingTimeInterval(2))
