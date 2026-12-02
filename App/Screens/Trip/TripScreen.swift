@@ -9,6 +9,10 @@ struct TripScreen: View {
     @State private var isPillVisible = false
     @State private var didAutoScroll = false
 
+    init(showSeconds: Bool = true) {
+        self.showSeconds = showSeconds
+    }
+
     var body: some View {
         ZStack {
             if let runtime = store.runtime {

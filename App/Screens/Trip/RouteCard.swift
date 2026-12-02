@@ -11,6 +11,18 @@ struct RouteCard: View {
     @State private var visible: Set<UUID> = []
     @State private var rowTops: [Int: CGFloat] = [:]
 
+    init(
+        runtime: TripRuntime,
+        onSelect: @escaping (Station) -> Void,
+        onNote: @escaping (Station) -> Void,
+        onPlatform: @escaping (Station) -> Void
+    ) {
+        self.runtime = runtime
+        self.onSelect = onSelect
+        self.onNote = onNote
+        self.onPlatform = onPlatform
+    }
+
     private var rows: [StationRuntime] { runtime.stations }
 
     var body: some View {

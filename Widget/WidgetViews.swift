@@ -30,7 +30,7 @@ struct KonduktorWidgetView: View {
     var body: some View {
         Group {
             if family == .systemMedium {
-                MediumWidgetView(snapshot: entry.snapshot, runtime: entry.runtime)
+                MediumWidgetView(runtime: entry.runtime)
             } else {
                 SmallWidgetView(runtime: entry.runtime)
             }
@@ -169,7 +169,6 @@ struct EmptyTripWidgetView: View {
 // MARK: - Medium
 
 struct MediumWidgetView: View {
-    let snapshot: WidgetSnapshot
     let runtime: TripRuntime?
 
     var body: some View {
@@ -203,8 +202,8 @@ struct MediumRightColumn: View {
             WidgetChip(title: statusTitle, tone: statusTone)
 
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { item in
-                    WidgetStationRowView(row: item.element, highlighted: item.offset == 0)
+                ForEach(rows) { row in
+                    WidgetStationRowView(row: row)
                 }
             }
 
@@ -248,17 +247,20 @@ struct MediumRightColumn: View {
         let start = (runtime.nextIndex ?? runtime.currentIndex ?? 0) + 1
         guard start < stations.count else { return [] }
 
-        return stations[start...]
-            .filter { !$0.isTechnical }
-            .prefix(3)
-            .compactMap { station in
-                guard let date = station.arrival ?? station.departure else { return nil }
-                return WidgetStationRow(
+        var result: [WidgetStationRow] = []
+        for station in stations[start...] where !station.isTechnical {
+            guard let date = station.arrival ?? station.departure else { continue }
+            result.append(
+                WidgetStationRow(
                     id: station.id,
                     time: TripFormat.clock(date, in: station.timeZone),
-                    name: station.name
+                    name: station.name,
+                    isFirst: result.isEmpty
                 )
-            }
+            )
+            if result.count == 3 { break }
+        }
+        return result
     }
 }
 
@@ -266,16 +268,16 @@ struct WidgetStationRow: Identifiable {
     let id: UUID
     let time: String
     let name: String
+    let isFirst: Bool
 }
 
 struct WidgetStationRowView: View {
     let row: WidgetStationRow
-    let highlighted: Bool
 
     var body: some View {
         HStack(spacing: 6) {
             Capsule()
-                .fill(highlighted ? Theme.Color.accent : Theme.Color.separator)
+                .fill(row.isFirst ? Theme.Color.accent : Theme.Color.separator)
                 .frame(width: 2)
                 .frame(maxHeight: .infinity)
 

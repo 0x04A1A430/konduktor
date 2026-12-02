@@ -34,19 +34,6 @@ struct KonduktorLockWidget: Widget {
 // MARK: - Live Activity (iOS 16.2+)
 
 @available(iOS 16.2, *)
-struct TripActivityAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable {
-        var stationName: String
-        var nextEventDate: Date
-        var progress: Double
-        var delayMinutes: Int
-    }
-
-    var tripID: String
-    var routeTitle: String
-}
-
-@available(iOS 16.2, *)
 struct TripLiveActivityWidget: Widget {
     let kind: String = "TripLiveActivity"
 
@@ -73,7 +60,7 @@ struct TripLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.nextEventDate, style: .timer)
+                    Text(context.state.eventDate, style: .timer)
                         .font(.system(size: 15, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Theme.Color.accent)
                         .frame(maxWidth: 64, alignment: .trailing)
@@ -87,7 +74,7 @@ struct TripLiveActivityWidget: Widget {
                                 .foregroundStyle(Theme.Color.textPrimary)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
-                            Text(context.state.nextEventDate, style: .timer)
+                            Text(context.state.eventDate, style: .timer)
                                 .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(Theme.Color.accent)
                                 .lineLimit(1)
@@ -101,7 +88,7 @@ struct TripLiveActivityWidget: Widget {
                 Image(systemName: "tram.fill")
                     .foregroundStyle(Theme.Color.accent)
             } compactTrailing: {
-                Text(context.state.nextEventDate, style: .timer)
+                Text(context.state.eventDate, style: .timer)
                     .font(.system(size: 13, weight: .semibold).monospacedDigit())
                     .frame(maxWidth: 54)
             } minimal: {
@@ -144,7 +131,7 @@ struct TripLiveActivityLockView: View {
 
             Spacer(minLength: 8)
 
-            Text(state.nextEventDate, style: .timer)
+            Text(state.eventDate, style: .timer)
                 .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(Theme.Color.accent)
                 .lineLimit(1)

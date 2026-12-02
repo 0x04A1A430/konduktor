@@ -54,13 +54,32 @@ struct KonduktorProvider: TimelineProvider {
     // MARK: - Demo (placeholder / gallery preview)
 
     private static func demoEntry() -> KonduktorEntry {
-        let now = DemoData.fixedNow
+        let now = SystemClock().now
+        let base = DemoData.trip016A
+
+        // Сдвигаем демо-рейс так, чтобы он начинался через 25 минут от текущего момента.
+        let anchor = base.firstDeparture ?? base.startDate
+        let delta = now.addingTimeInterval(25 * 60).timeIntervalSince(anchor)
+        let trip = shifted(base, by: delta)
+
         let snapshot = WidgetSnapshot(
-            trip: DemoData.trip016A,
-            delay: Delay(minutes: 12, recordedAt: now),
+            trip: trip,
+            delay: Delay(minutes: 12, recordedAt: now.addingTimeInterval(-60)),
             now: now
         )
         return KonduktorEntry(date: now, snapshot: snapshot, runtime: snapshot.runtime)
+    }
+
+    private static func shifted(_ trip: Trip, by delta: TimeInterval) -> Trip {
+        var copy = trip
+        copy.startDate = trip.startDate.addingTimeInterval(delta)
+        copy.stations = trip.stations.map { station in
+            var moved = station
+            moved.arrival = station.arrival?.addingTimeInterval(delta)
+            moved.departure = station.departure?.addingTimeInterval(delta)
+            return moved
+        }
+        return copy
     }
 
     // MARK: - Timeline dates

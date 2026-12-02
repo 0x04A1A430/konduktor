@@ -4,7 +4,8 @@ import XCTest
 final class FormatTests: XCTestCase {
 
     func testCountdownWithHours() {
-        XCTAssertEqual(TripFormat.countdown(4330), "1:12:40")
+        XCTAssertEqual(TripFormat.countdown(4360), "1:12:40")
+        XCTAssertEqual(TripFormat.countdown(4330), "1:12:10")
         XCTAssertEqual(TripFormat.countdown(3600), "1:00:00")
         XCTAssertEqual(TripFormat.countdown(3661), "1:01:01")
     }

@@ -17,6 +17,7 @@ struct TripPersistenceStore {
     enum FileName {
         static let currentTrip = "current-trip.json"
         static let history = "history.json"
+        static let delay = "delay.json"
     }
 
     let directory: URL
@@ -24,6 +25,13 @@ struct TripPersistenceStore {
     init(directory: URL? = nil) {
         if let directory {
             self.directory = directory
+            return
+        }
+        // Общий контейнер нужен виджетам: они читают current-trip.json и delay.json оттуда.
+        if let group = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: "group.com.example.konduktor"
+        ) {
+            self.directory = group
             return
         }
         let base = FileManager.default
@@ -49,6 +57,19 @@ struct TripPersistenceStore {
         write(data, to: FileName.currentTrip)
     }
 
+    // MARK: Delay
+
+    func saveDelay(_ delay: Delay?) {
+        guard let delay else {
+            remove(FileName.delay)
+            return
+        }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(delay) else { return }
+        write(data, to: FileName.delay)
+    }
+
     // MARK: History
 
     func loadHistory() -> [TripRecord] {
@@ -67,6 +88,7 @@ struct TripPersistenceStore {
     func clear() {
         remove(FileName.currentTrip)
         remove(FileName.history)
+        remove(FileName.delay)
     }
 
     // MARK: Files

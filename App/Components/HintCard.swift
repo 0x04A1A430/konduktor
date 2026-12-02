@@ -32,11 +32,11 @@ struct HintCard: View {
             IconBadge(symbol: symbol)
 
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(Theme.Typo.subhead.weight(.semibold))
                     .foregroundStyle(Theme.Color.textPrimary)
 
-                Text(message)
+                Text(LocalizedStringKey(message))
                     .font(Theme.Typo.footnote)
                     .foregroundStyle(Theme.Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

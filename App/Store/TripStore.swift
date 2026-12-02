@@ -172,6 +172,7 @@ final class TripStore: ObservableObject {
         self.trip = trip
         self.delay = nil
         self.delayMinutes = 0
+        disk?.saveDelay(nil)
         self.now = clock.now
         self.selectedStationID = nil
         self.isShowingNewTrip = false
@@ -194,6 +195,7 @@ final class TripStore: ObservableObject {
         self.trip = nil
         self.runtime = nil
         self.delay = nil
+        disk?.saveDelay(nil)
         self.delayMinutes = 0
         self.selectedStationID = nil
         self.isShowingDelaySheet = false

@@ -75,7 +75,7 @@ struct Chip: View {
                 Image(systemName: symbol)
                     .font(Theme.Typo.caption)
             }
-            Text(text)
+            Text(LocalizedStringKey(text))
                 .font(Theme.Typo.footnote.weight(.semibold))
                 .lineLimit(1)
         }
@@ -131,7 +131,7 @@ struct StatusChip: View {
             HStack(spacing: Theme.Space.xs) {
                 Image(systemName: symbol)
                     .font(Theme.Typo.caption)
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(Theme.Typo.footnote.weight(.semibold))
                     .lineLimit(1)
             }

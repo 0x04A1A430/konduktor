@@ -14,6 +14,9 @@ CATALOG = ROOT / "App/Resources/Localizable.xcstrings"
 SOURCES = [ROOT / "App", ROOT / "Shared", ROOT / "Widget"]
 
 CYRILLIC = re.compile(r"[А-Яа-яЁё]")
+NUMERIC = ("dwell", "minutes", "count", "Count", "delayMinutes")
+
+
 STRING_LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 
 # Данные, а не UI: названия станций, имена, тестовые фикстуры.
@@ -29,6 +32,33 @@ SKIP_FILES = {
 }
 # Ключи-форматы и служебные строки.
 SKIP_LITERALS = {"ru", "ru_RU", "ru_RU@calendar=gregorian", "Россия"}
+
+
+def normalize(value: str) -> str:
+    """Заменяет Swift-интерполяции на %lld/%@, разбирая вложенные скобки."""
+    result = []
+    index = 0
+    length = len(value)
+    while index < length:
+        if value[index] == "\\" and index + 1 < length and value[index + 1] == "(":
+            depth = 0
+            cursor = index + 1
+            while cursor < length:
+                char = value[cursor]
+                if char == "(":
+                    depth += 1
+                elif char == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                cursor += 1
+            expression = value[index + 2:cursor]
+            result.append("%lld" if any(token in expression for token in NUMERIC) else "%@")
+            index = cursor + 1
+            continue
+        result.append(value[index])
+        index += 1
+    return "".join(result).strip()
 
 
 def catalog_keys() -> set[str]:
@@ -47,7 +77,7 @@ def swift_literals(path: Path) -> list[tuple[int, str]]:
             if value in SKIP_LITERALS:
                 continue
             if CYRILLIC.search(value):
-                out.append((number, value))
+                out.append((number, normalize(value)))
     return out
 
 

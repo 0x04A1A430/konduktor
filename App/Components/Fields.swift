@@ -57,7 +57,7 @@ struct LabeledField<Content: View>: View {
         let shape = RoundedRectangle(cornerRadius: FieldMetrics.radius, style: .continuous)
         let focused = isFocused.wrappedValue
         return VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(Theme.Typo.caption)
                 .textCase(.uppercase)
                 .tracking(0.8)

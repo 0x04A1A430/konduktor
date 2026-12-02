@@ -12,6 +12,14 @@ struct RouteRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var haloOn = false
 
+    init(station: StationRuntime, isFirst: Bool, isLast: Bool, isCurrent: Bool, isNext: Bool) {
+        self.station = station
+        self.isFirst = isFirst
+        self.isLast = isLast
+        self.isCurrent = isCurrent
+        self.isNext = isNext
+    }
+
     private var isHighlighted: Bool { isCurrent || isNext }
 
     var body: some View {
@@ -20,9 +28,9 @@ struct RouteRow: View {
             railColumn
             textColumn
         }
-        .padding(Theme.Space.s)
-        .frame(minHeight: Metrics.minHeight, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: Metrics.innerMinHeight, alignment: .leading)
         .background(rowBackground)
+        .padding(Theme.Space.s)
         .contentShape(Rectangle())
     }
 
@@ -186,6 +194,7 @@ struct RouteRow: View {
 
 private enum Metrics {
     static let minHeight: CGFloat = 64
+    static let innerMinHeight: CGFloat = minHeight - 2 * 8
     static let timeWidth: CGFloat = 56
     static let railWidth: CGFloat = 24
     static let nodeHeight: CGFloat = 24
