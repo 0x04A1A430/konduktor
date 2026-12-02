@@ -1,0 +1,15 @@
+.DS_Store
+build/
+DerivedData/
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+*.ipa
+*.p12
+*.mobileprovision
+*.cer
+.env
+artifacts/
+App/Assets.xcassets/AppIcon.appiconset/*.png

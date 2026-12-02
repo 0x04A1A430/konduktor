@@ -1,0 +1,195 @@
+//
+//  LiveActivityService.swift
+//  Konduktor — Live Activity (Dynamic Island / lock screen) control.
+//
+//  Deployment target is iOS 16.0, so EVERY ActivityKit call is behind
+//  `#available(iOS 16.2, *)`. Nothing here throws to the caller: failures are
+//  logged and swallowed.
+//
+
+#if canImport(ActivityKit) && !os(watchOS)
+
+import Foundation
+import ActivityKit
+import os
+import Core
+
+@MainActor
+final class LiveActivityService {
+
+    static let shared = LiveActivityService()
+
+    /// Минимальный интервал между обновлениями (одно обновление на 30 с).
+    private let minimumUpdateInterval: TimeInterval = 30
+
+    /// Отметка последнего обновления. Считается по `runtime.now` (инжектированные
+    /// часы), чтобы не обращаться к `Date()` вне `SystemClock`.
+    private var lastUpdate: Date?
+
+    private let logger = Logger(subsystem: "com.example.konduktor", category: "LiveActivity")
+
+    private init() {}
+
+    // MARK: - Public
+
+    /// Запускает или обновляет Live Activity по текущему состоянию рейса.
+    /// Вызывать, когда рейс активен; при завершённом/пустом рейсе активность закрывается.
+    func startOrUpdate(runtime: TripRuntime, delayMinutes: Int) {
+        guard #available(iOS 16.2, *) else { return }
+        guard runtime.hasActiveTrip, runtime.phase != .finished else {
+            end()
+            return
+        }
+        guard ActivityAuthorizationInfo.shared.activitiesEnabled else {
+            logger.debug("Live Activities disabled — nothing to start")
+            end()
+            return
+        }
+        if let lastUpdate, runtime.now.timeIntervalSince(lastUpdate) < minimumUpdateInterval {
+            return
+        }
+        lastUpdate = runtime.now
+
+        let attributes = TripActivityAttributes(
+            trainNumber: runtime.trip.trainNumber,
+            routeTitle: runtime.trip.routeTitle
+        )
+        let state = Self.contentState(runtime: runtime, delayMinutes: delayMinutes)
+        let staleDate = state.eventDate.addingTimeInterval(30 * 60)
+
+        Task {
+            await self.apply(attributes: attributes, state: state, staleDate: staleDate)
+        }
+    }
+
+    /// Закрывает все активности рейса, оставляя финальное состояние на экране до
+    /// немедленного снятия (`.immediate`).
+    func end() {
+        lastUpdate = nil
+        guard #available(iOS 16.2, *) else { return }
+        let activities = Activity<TripActivityAttributes>.activities
+        guard !activities.isEmpty else { return }
+
+        Task {
+            for activity in activities {
+                let content = ActivityContent(state: activity.content.state, staleDate: nil)
+                await activity.end(content, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
+    /// Снимает все активности сразу, без финального состояния.
+    func endAllImmediately() {
+        lastUpdate = nil
+        guard #available(iOS 16.2, *) else { return }
+        let activities = Activity<TripActivityAttributes>.activities
+        guard !activities.isEmpty else { return }
+
+        Task {
+            for activity in activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
+    // MARK: - Apply
+
+    @available(iOS 16.2, *)
+    private func apply(
+        attributes: TripActivityAttributes,
+        state: TripActivityAttributes.ContentState,
+        staleDate: Date
+    ) async {
+        let content = ActivityContent(state: state, staleDate: staleDate)
+        let existing = Activity<TripActivityAttributes>.activities
+
+        guard let current = existing.first else {
+            requestNew(attributes: attributes, content: content)
+            return
+        }
+
+        for extra in existing.dropFirst() {
+            await extra.end(nil, dismissalPolicy: .immediate)
+        }
+
+        if current.attributes.trainNumber == attributes.trainNumber {
+            await current.update(content)
+        } else {
+            // Другой поезд — старую активность снимаем и просим новую.
+            await current.end(nil, dismissalPolicy: .immediate)
+            requestNew(attributes: attributes, content: content)
+        }
+    }
+
+    @available(iOS 16.2, *)
+    private func requestNew(
+        attributes: TripActivityAttributes,
+        content: ActivityContent<TripActivityAttributes.ContentState>
+    ) {
+        do {
+            _ = try Activity<TripActivityAttributes>.request(
+                attributes: attributes,
+                content: content,
+                pushType: nil
+            )
+        } catch {
+            logger.error("Live Activity request failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    // MARK: - State mapping
+
+    @available(iOS 16.2, *)
+    private static func contentState(
+        runtime: TripRuntime,
+        delayMinutes: Int
+    ) -> TripActivityAttributes.ContentState {
+        let eventDate = runtime.nextEvent?.date ?? runtime.now
+        let stationName = stationName(for: runtime)
+
+        var plannedDate: Date?
+        if delayMinutes != 0, runtime.delay != nil {
+            plannedDate = eventDate.addingTimeInterval(-Double(delayMinutes) * 60)
+        }
+
+        return TripActivityAttributes.ContentState(
+            stationName: stationName,
+            eventDate: eventDate,
+            plannedDate: plannedDate,
+            delayMinutes: delayMinutes,
+            progress: min(max(runtime.progress, 0), 1),
+            phaseLabel: phaseLabel(for: runtime.phase)
+        )
+    }
+
+    @available(iOS 16.2, *)
+    private static func stationName(for runtime: TripRuntime) -> String {
+        if let index = runtime.nextEvent?.stationIndex,
+           runtime.trip.stations.indices.contains(index) {
+            return runtime.trip.stations[index].name
+        }
+        if let next = runtime.nextStation {
+            return next.name
+        }
+        if let current = runtime.currentStation {
+            return current.name
+        }
+        return runtime.trip.routeTitle
+    }
+
+    @available(iOS 16.2, *)
+    private static func phaseLabel(for phase: TripPhase) -> String {
+        switch phase {
+        case .beforeDeparture:
+            return "До отправления"
+        case .inTransit:
+            return "В пути"
+        case .dwelling:
+            return "Стоянка"
+        case .finished:
+            return "Рейс завершён"
+        }
+    }
+}
+
+#endif

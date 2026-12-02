@@ -1,0 +1,36 @@
+name: Core Tests
+
+on:
+  push:
+    paths:
+      - "Packages/Core/**"
+      - ".github/workflows/core.yml"
+  pull_request:
+    paths:
+      - "Packages/Core/**"
+      - ".github/workflows/core.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: swift test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Build Core
+        run: swift build --package-path Packages/Core
+
+      - name: Test Core
+        run: swift test --package-path Packages/Core

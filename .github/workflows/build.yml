@@ -1,0 +1,119 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          XCODE=$(ls /Applications | grep -E '^Xcode_26' | sort -V | tail -1 | sed 's/\.app$//')
+          if [ -z "$XCODE" ]; then
+            echo "::error::No Xcode 26 installation found under /Applications"
+            ls /Applications
+            exit 1
+          fi
+          echo "Using $XCODE"
+          sudo xcode-select -s "/Applications/$XCODE.app"
+          xcodebuild -version
+
+      - name: Cache SPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            Packages/Core/.build
+            ~/Library/Caches/org.swift.swiftpm
+          key: ${{ runner.os }}-spm-${{ hashFiles('Packages/Core/Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install xcodegen
+
+      - name: Install Pillow
+        run: python3 -m pip install --break-system-packages pillow
+
+      - name: Generate app icons
+        run: python3 Tools/make_icon.py
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: SwiftLint
+        run: swiftlint --reporter github-actions-logging || true
+
+      - name: Resolve Swift packages
+        run: xcodebuild -resolvePackageDependencies -scheme App -project Konduktor.xcodeproj
+
+      - name: Run app tests
+        run: |
+          xcodebuild test \
+            -project Konduktor.xcodeproj \
+            -scheme App \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Run Core tests
+        run: swift test --package-path Packages/Core
+
+      - name: Archive (unsigned)
+        run: |
+          xcodebuild archive \
+            -project Konduktor.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Konduktor.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS=""
+
+      - name: Package IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/Konduktor.xcarchive/Products/Applications/Konduktor.app build/Payload/
+          cd build
+          ditto -c -k --sequesterRsrc --keepParent Payload Konduktor.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: build/Konduktor.ipa
+          retention-days: 14
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            TestResults.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

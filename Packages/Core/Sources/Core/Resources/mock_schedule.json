@@ -1,0 +1,92 @@
+{
+  "schema": "Demo timetable, same data as DemoData.trip016A. Shape: {\"trips\":[Trip]}. Dates are seconds since 2001-01-01T00:00:00Z (Foundation reference date), decoded by the default JSONDecoder; nil fields are omitted. Extra trips may be appended; MockProvider matches train number + start day loosely and otherwise falls back to the first trip.",
+  "trips": [
+    {
+      "id": "6f7b1a0e-0c1d-4a1e-9d3b-016a00000001",
+      "trainNumber": "016А",
+      "startDate": 817980000.0,
+      "stations": [
+        {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "name": "Москва-Павелецкая",
+          "timeZoneID": "Europe/Moscow",
+          "platform": "unknown",
+          "isTechnical": false,
+          "departure": 817980000.0
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000002",
+          "name": "Рязань-1",
+          "timeZoneID": "Europe/Moscow",
+          "platform": "unknown",
+          "isTechnical": false,
+          "arrival": 817988520.0,
+          "departure": 817988760.0
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000003",
+          "name": "Ряжск-1",
+          "timeZoneID": "Europe/Moscow",
+          "platform": "left",
+          "isTechnical": false,
+          "arrival": 817993860.0,
+          "departure": 817994040.0
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000004",
+          "name": "Мичуринск-Воронежский",
+          "timeZoneID": "Europe/Moscow",
+          "platform": "unknown",
+          "isTechnical": false,
+          "arrival": 818002020.0,
+          "departure": 818002500.0
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000005",
+          "name": "Ртищево-1",
+          "timeZoneID": "Europe/Moscow",
+          "platform": "right",
+          "isTechnical": false,
+          "arrival": 818014740.0,
+          "departure": 818015040.0
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000006",
+          "name": "Вертуновка",
+          "timeZoneID": "Europe/Moscow",
+          "platform": "unknown",
+          "isTechnical": false,
+          "arrival": 818019480.0,
+          "departure": 818019600.0
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000007",
+          "name": "Аткарск",
+          "timeZoneID": "Europe/Moscow",
+          "platform": "unknown",
+          "isTechnical": false,
+          "arrival": 818022540.0,
+          "departure": 818022780.0,
+          "note": "Стоп-кран у третьего вагона"
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000008",
+          "name": "Татищево",
+          "timeZoneID": "Europe/Moscow",
+          "platform": "unknown",
+          "isTechnical": true,
+          "arrival": 818026860.0,
+          "departure": 818026980.0
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000009",
+          "name": "Саратов-1",
+          "timeZoneID": "Europe/Saratov",
+          "platform": "unknown",
+          "isTechnical": false,
+          "arrival": 818035920.0
+        }
+      ]
+    }
+  ]
+}
