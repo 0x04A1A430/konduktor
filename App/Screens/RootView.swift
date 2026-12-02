@@ -36,6 +36,34 @@ struct RootView: View {
         }
         .tint(Theme.Color.accent)
         .preferredColorScheme(.dark)
+        .fullScreenCover(isPresented: $store.isShowingNewTrip, onDismiss: {
+            store.isShowingNewTrip = false
+        }) {
+            NewTripScreen(now: store.now) { trip in
+                store.startTrip(trip)
+                store.isShowingNewTrip = false
+            }
+        }
+        .sheet(isPresented: $store.isShowingDelaySheet) {
+            DelaySheet(initialMinutes: store.delayMinutes) { minutes in
+                store.setDelay(minutes)
+            }
+            .sheetBackground()
+        }
+        .sheet(isPresented: stationSheetBinding) {
+            if let id = store.selectedStationID {
+                StationSheet(store: store, stationID: id)
+                    .sheetBackground()
+                    .presentationDetents([.medium, .large])
+            }
+        }
+    }
+
+    private var stationSheetBinding: Binding<Bool> {
+        Binding(
+            get: { store.selectedStationID != nil },
+            set: { if !$0 { store.selectedStationID = nil } }
+        )
     }
 
     private var tabs: some View {
