@@ -1935,7 +1935,7 @@ private func ntCard<Content: View>(
     padding: CGFloat = Theme.Space.xl,
     @ViewBuilder content: () -> Content
 ) -> some View {
-    NTCard(padding: padding) { content }
+    NTCard(padding: padding) { content() }
 }
 
 /// Выпадающий список подсказок: тихая карточка без тени, строки 52 pt.
