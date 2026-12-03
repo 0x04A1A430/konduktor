@@ -12,13 +12,12 @@ private enum StationSheetMetrics {
     static let plannedHeight: CGFloat = 16
     static let actualHeight: CGFloat = 34
     static let timeSpacing: CGFloat = 2
-    /// Трек сегментов: 36 pt, выбранный сегмент внутри.
-    static let segmentHeight: CGFloat = 36
+    /// Трек сегментов: 32 pt, выбранный сегмент внутри.
+    static let segmentHeight: CGFloat = 32
     static let segmentInset: CGFloat = 2
     static let border: CGFloat = 1
     static let noteLimit = 280
-    static let noteMinHeight: CGFloat = 120
-    static let notePadding: CGFloat = 12
+    static let noteMinHeight: CGFloat = 64
     static let editorInset: CGFloat = 4
     static let editorTopInset: CGFloat = 4
     static let animation: Double = 0.2
@@ -87,20 +86,22 @@ struct StationSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Space.l) {
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
                 header
 
                 timesGroup
 
                 platformSection
 
-                noteSection
+                reminderSection
 
-                reminderRow
+                // До поля заметки 6 pt при общих зазорах 8.
+                noteSection
+                    .padding(.top, Theme.Space.inline - Theme.Space.s)
             }
             .padding(.horizontal, Theme.Space.xl)
-            .padding(.top, Theme.Space.l)
-            .padding(.bottom, Theme.Space.l)
+            .padding(.top, Theme.Space.m)
+            .padding(.bottom, Theme.Space.s)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .scrollIndicators(.hidden)
@@ -143,7 +144,7 @@ struct StationSheet: View {
                     .foregroundStyle(Theme.Color.textTertiary)
                     .lineLimit(2)
             } else {
-                Text("Время местное, \(zoneLabel) · \(cityLabel)")
+                Text(headerTimeNote)
                     .font(Theme.Typo.caption)
                     .foregroundStyle(Theme.Color.textTertiary)
             }
@@ -151,18 +152,30 @@ struct StationSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// «4 декабря, пт · время местное UTC+4 · Саратов».
+    /// «4 декабря, пт · местное UTC+4 · Саратов» — подпись пояса по режиму времени.
     private func dateLine(_ date: Date) -> String {
-        let full = DayBoundaries.fullDate(date, in: timeZone)
-        let weekday = DayBoundaries.weekdayShort(date, in: timeZone)
-        return "\(full), \(weekday) · время местное \(zoneLabel) · \(cityLabel)"
+        let zone = TimeDisplay.zone(for: timeZone)
+        let full = DayBoundaries.fullDate(date, in: zone)
+        let weekday = DayBoundaries.weekdayShort(date, in: zone)
+        var parts = ["\(full), \(weekday)"]
+        if let note = TimeDisplay.zoneNote(at: timeZone) {
+            parts.append(note)
+        }
+        parts.append(cityLabel)
+        return parts.joined(separator: " · ")
+    }
+
+    /// Подпись, когда даты ещё нет: «МСК · Саратов» или «местное UTC+4 · Саратов».
+    private var headerTimeNote: String {
+        guard let note = TimeDisplay.zoneNote(at: timeZone) else { return cityLabel }
+        return "\(note) · \(cityLabel)"
     }
 
     // MARK: Times
 
     /// Времена — две равные колонки в одной тихой карточке.
     private var timesGroup: some View {
-        Panel {
+        Panel(padding: Theme.Space.m) {
             HStack(alignment: .top, spacing: 0) {
                 timeColumn(
                     title: "Прибытие",
@@ -221,7 +234,7 @@ struct StationSheet: View {
     // MARK: Platform
 
     private var platformSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
             SectionLabel("Сторона платформы")
 
             platformControl
@@ -284,23 +297,39 @@ struct StationSheet: View {
 
     // MARK: Note
 
+    /// Без отдельной строки-лейбла: счётчик висит в углу поля и только при непустой заметке.
     private var noteSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            SectionLabel(
-                "Заметка",
-                value: "\(note.count)/\(StationSheetMetrics.noteLimit)"
-            )
-
-            StationNoteField(text: $note)
-                .onChangeCompat(of: note) { newValue in
-                    if newValue.count > StationSheetMetrics.noteLimit {
-                        note = String(newValue.prefix(StationSheetMetrics.noteLimit))
-                    }
+        StationNoteField(text: $note)
+            .overlay(alignment: .bottomTrailing) {
+                if !note.isEmpty {
+                    Text("\(note.count)/\(StationSheetMetrics.noteLimit)")
+                        .font(Theme.Typo.data)
+                        .foregroundStyle(Theme.Color.textSecondary)
+                        .padding(.trailing, Theme.Space.s)
+                        .padding(.bottom, Theme.Space.xs)
+                        .allowsHitTesting(false)
                 }
-        }
+            }
+            .onChangeCompat(of: note) { newValue in
+                if newValue.count > StationSheetMetrics.noteLimit {
+                    note = String(newValue.prefix(StationSheetMetrics.noteLimit))
+                }
+            }
     }
 
     // MARK: Reminder
+
+    /// Тумблер напоминания стоит сразу после платформы, под волосяной линией.
+    private var reminderSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            Rectangle()
+                .fill(Theme.Color.borderSubtle)
+                .frame(height: Theme.Metric.hairline)
+                .accessibilityHidden(true)
+
+            reminderRow
+        }
+    }
 
     private var reminderRow: some View {
         Toggle(isOn: $remind) {
@@ -310,7 +339,6 @@ struct StationSheet: View {
         }
         .tint(Theme.Color.accent)
         .padding(.horizontal, Theme.Space.xs)
-        .frame(minHeight: Theme.Metric.routeRowHeight)
         .onAppear {
             guard let key = reminderKey else { return }
             remind = UserDefaults.standard.bool(forKey: key)
@@ -366,20 +394,6 @@ struct StationSheet: View {
         station?.timeZone ?? TimeZone(identifier: "Europe/Moscow") ?? .current
     }
 
-    private var zoneLabel: String {
-        if let station, station.arrival != nil || station.departure != nil {
-            return station.shortZoneLabel
-        }
-        let seconds = timeZone.secondsFromGMT(for: runtime.now)
-        let hours = seconds / 3600
-        let minutes = abs(seconds % 3600) / 60
-        let sign = hours >= 0 ? "+" : "−"
-        if minutes == 0 {
-            return "UTC\(sign)\(abs(hours))"
-        }
-        return "UTC\(sign)\(abs(hours)):\(String(format: "%02d", minutes))"
-    }
-
     private var cityLabel: String {
         let identifier = station?.timeZoneID ?? "Europe/Moscow"
         switch identifier {
@@ -391,11 +405,7 @@ struct StationSheet: View {
     }
 
     private func clock(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "HH:mm"
-        return formatter.string(from: date)
+        TimeDisplay.clock(date, at: timeZone)
     }
 
     private func save() {
@@ -407,46 +417,35 @@ struct StationSheet: View {
 
 // MARK: - Note field
 
-/// Заметка: утопленное поле r14, минимум 120, плейсхолдер подписью.
+/// Заметка: утопленное поле r12, минимум 64, без плейсхолдера.
 private struct StationNoteField: View {
     @Binding var text: String
     @FocusState private var isFocused: Bool
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-        return ZStack(alignment: .topLeading) {
-            TextEditor(text: $text)
-                .focused($isFocused)
-                .font(Theme.Typo.body)
-                .foregroundStyle(Theme.Color.textPrimary)
-                .tint(Theme.Color.accent)
-                .scrollContentBackground(.hidden)
-                .background(Color.clear)
-                .padding(.horizontal, StationSheetMetrics.editorInset)
-                .padding(.vertical, StationSheetMetrics.editorTopInset)
-
-            if text.isEmpty {
-                Text("Например: стоп-кран у третьего вагона")
-                    .font(Theme.Typo.footnote)
-                    .foregroundStyle(Theme.Color.textTertiary)
-                    .padding(.horizontal, StationSheetMetrics.notePadding)
-                    .padding(.vertical, StationSheetMetrics.notePadding)
-                    .allowsHitTesting(false)
-            }
-        }
-        .frame(
-            maxWidth: .infinity,
-            minHeight: StationSheetMetrics.noteMinHeight,
-            alignment: .topLeading
-        )
-        .background(shape.fill(Theme.Color.inset))
-        .clipShape(shape)
-        .overlay(
-            shape.strokeBorder(
-                isFocused ? Theme.Color.accent : Theme.Color.borderSubtle,
-                lineWidth: StationSheetMetrics.border
+        return TextEditor(text: $text)
+            .focused($isFocused)
+            .font(Theme.Typo.body)
+            .foregroundStyle(Theme.Color.textPrimary)
+            .tint(Theme.Color.accent)
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
+            .padding(.horizontal, StationSheetMetrics.editorInset)
+            .padding(.vertical, StationSheetMetrics.editorTopInset)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: StationSheetMetrics.noteMinHeight,
+                alignment: .topLeading
             )
-        )
-        .animation(.easeOut(duration: StationSheetMetrics.focusAnimation), value: isFocused)
+            .background(shape.fill(Theme.Color.inset))
+            .clipShape(shape)
+            .overlay(
+                shape.strokeBorder(
+                    isFocused ? Theme.Color.accent : Theme.Color.borderSubtle,
+                    lineWidth: StationSheetMetrics.border
+                )
+            )
+            .animation(.easeOut(duration: StationSheetMetrics.focusAnimation), value: isFocused)
     }
 }

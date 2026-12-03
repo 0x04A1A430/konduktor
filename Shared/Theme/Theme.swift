@@ -44,6 +44,9 @@ enum SharedDefaultsKey {
 
     /// Выбранная палитра акцента (`Theme.AccentChoice.rawValue`).
     static let accentColor = "display.accent"
+    /// Пользовательский акцент, `#RRGGBB` (читается только при
+    /// `display.accent == "custom"`).
+    static let accentCustom = "display.accentCustom"
     /// Тумблер liquid glass (по умолчанию включён).
     static let glassEnabled = "display.glass"
     /// Тема интерфейса (`Theme.Appearance.rawValue`) — копируется ради виджета.
@@ -68,7 +71,7 @@ enum SharedDefaultsKey {
         let group = store
         guard group !== standard else { return }
 
-        for key in [accentColor, glassEnabled, appearance] {
+        for key in [accentColor, accentCustom, glassEnabled, appearance] {
             guard let value = standard.object(forKey: key) else { continue }
             if let current = group.object(forKey: key) {
                 if !overwrite { continue }
@@ -450,6 +453,8 @@ enum Theme {
         case rose
         case blue
         case green
+        /// Пользовательский цвет: вся палитра выводится из `customHex`.
+        case custom
 
         var id: String { rawValue }
 
@@ -461,13 +466,126 @@ enum Theme {
             case .rose: return "Розовый"
             case .blue: return "Синий"
             case .green: return "Зелёный"
+            case .custom: return "Свой цвет"
             }
         }
 
         /// Значение из хранилища; янтарь, если ничего не выбрано.
+        /// `"custom"` → `.custom` (цвет берётся из `customHex`).
         static var current: AccentChoice {
             let raw = SharedDefaultsKey.string(forKey: SharedDefaultsKey.accentColor) ?? ""
             return AccentChoice(rawValue: raw) ?? .amber
+        }
+
+        // MARK: Свой цвет
+
+        /// Янтарь — значение по умолчанию для `.custom`.
+        static let customDefaultHex = "#E3B267"
+
+        /// HEX пользовательского акцента, `#RRGGBB`. Читает и пишет App Group
+        /// (его видят виджет и Live Activity). Сеттер синхронизирует `.standard`
+        /// → группу и полагается на `UserDefaults.didChangeNotification`:
+        /// `AccentObserver` ловит его, перерисовывает дерево и обновляет
+        /// виджет + Dynamic Island. Невалидная строка → янтарь.
+        static var customHex: String {
+            get {
+                let raw = SharedDefaultsKey.string(forKey: SharedDefaultsKey.accentCustom) ?? ""
+                return normalizedHex(raw) ?? customDefaultHex
+            }
+            set {
+                let value = normalizedHex(newValue) ?? customDefaultHex
+                SharedDefaultsKey.syncFromStandard()
+                UserDefaults.standard.set(value, forKey: SharedDefaultsKey.accentCustom)
+                SharedDefaultsKey.store.set(value, forKey: SharedDefaultsKey.accentCustom)
+            }
+        }
+
+        /// Цвет из строки `#RRGGBB` (принимает и `RRGGBB`, и `#RGB`);
+        /// `nil` — строка не похожа на HEX.
+        static func color(fromHex hex: String) -> SwiftUI.Color? {
+            guard let value = rgbValue(fromHex: hex) else { return nil }
+            return SwiftUI.Color(hex: value)
+        }
+
+        /// `#RRGGBB` в верхнем регистре; `nil` — не HEX.
+        static func normalizedHex(_ raw: String) -> String? {
+            guard let value = rgbValue(fromHex: raw) else { return nil }
+            return hex(value)
+        }
+
+        /// `#RGB` / `#RRGGBB` → 0xRRGGBB.
+        static func rgbValue(fromHex hex: String) -> UInt32? {
+            var body = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            if body.hasPrefix("#") { body.removeFirst() }
+            if body.count == 3 {
+                body = body.map { "\($0)\($0)" }.joined()
+            }
+            guard body.count == 6, let value = UInt32(body, radix: 16) else { return nil }
+            return value
+        }
+
+        /// Производная палитра `.custom` из одного HEX.
+        ///
+        /// - `base`      — сам цвет;
+        /// - `pressed`   — затемнён на 12 % (каждый канал × 0.88);
+        /// - `textDark`  — 70 % к белому: c + (1 − c) × 0.70 (тёмная схема);
+        /// - `textLight` — 30 % к чёрному: c × 0.70 (светлая схема);
+        /// - `ink`       — чёрный или белый по WCAG-яркости базы
+        ///                 (чёрный, если L > 0.179 — порог контраста 4.5:1);
+        /// - `disabled`  — 40 % к собственной серости
+        ///                 (luma = 0.2126R + 0.7152G + 0.0722B).
+        ///
+        /// База, pressed и disabled одинаковы в обеих схемах: пользователь
+        /// выбирает один цвет, а не пару; от схемы зависит только текст.
+        private struct CustomTones {
+            let base: UInt32
+            let pressed: UInt32
+            let ink: UInt32
+            let textLight: UInt32
+            let textDark: UInt32
+            let disabled: UInt32
+        }
+
+        private static var customTones: CustomTones {
+            let value = rgbValue(fromHex: customHex) ?? 0xE3B267
+            let r = Double((value >> 16) & 0xFF) / 255
+            let g = Double((value >> 8) & 0xFF) / 255
+            let b = Double(value & 0xFF) / 255
+
+            func pack(_ r: Double, _ g: Double, _ b: Double) -> UInt32 {
+                func channel(_ c: Double) -> UInt32 {
+                    UInt32((min(max(c, 0), 1) * 255).rounded())
+                }
+                return (channel(r) << 16) | (channel(g) << 8) | channel(b)
+            }
+
+            let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            let luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+            let ink: UInt32 = luminance > 0.179 ? 0x000000 : 0xFFFFFF
+
+            return CustomTones(
+                base: value,
+                pressed: pack(r * 0.88, g * 0.88, b * 0.88),
+                ink: ink,
+                textLight: pack(r * 0.70, g * 0.70, b * 0.70),
+                textDark: pack(
+                    r + (1 - r) * 0.70,
+                    g + (1 - g) * 0.70,
+                    b + (1 - b) * 0.70
+                ),
+                disabled: pack(
+                    r + (luma - r) * 0.40,
+                    g + (luma - g) * 0.40,
+                    b + (luma - b) * 0.40
+                )
+            )
+        }
+
+        /// Линеаризация sRGB для WCAG-яркости.
+        private static func linear(_ channel: Double) -> Double {
+            channel <= 0.03928
+                ? channel / 12.92
+                : pow((channel + 0.055) / 1.055, 2.4)
         }
 
         // MARK: Палитра
@@ -481,6 +599,9 @@ enum Theme {
             case .rose: return (0xA33B5C, 0xC2556F)
             case .blue: return (0x3B4C9E, 0x5F78C8)
             case .green: return (0x3F6B4A, 0x8FC49B)
+            case .custom:
+                let tones = Self.customTones
+                return (tones.base, tones.base)
             }
         }
 
@@ -492,6 +613,9 @@ enum Theme {
             case .rose: return (0x8B2F4C, 0xCB5F7A)
             case .blue: return (0x2F3D82, 0x6B84D0)
             case .green: return (0x355B3F, 0x9ED1A9)
+            case .custom:
+                let tones = Self.customTones
+                return (tones.pressed, tones.pressed)
             }
         }
 
@@ -503,6 +627,9 @@ enum Theme {
             case .rose: return (0x7C2A45, 0xF8C6D4)
             case .blue: return (0x2B3873, 0xC6D1F9)
             case .green: return (0x30573B, 0xA9D6B3)
+            case .custom:
+                let tones = Self.customTones
+                return (tones.textLight, tones.textDark)
             }
         }
 
@@ -514,6 +641,9 @@ enum Theme {
             case .rose: return (0xFFF9FB, 0xFFF9FB)
             case .blue: return (0xF9FAFF, 0xF9FAFF)
             case .green: return (0xF7FCF8, 0x102414)
+            case .custom:
+                let ink = Self.customTones.ink
+                return (ink, ink)
             }
         }
 
@@ -525,6 +655,9 @@ enum Theme {
             case .rose: return (0xD2A2B1, 0x6B4150)
             case .blue: return (0xA6AFD2, 0x4A5580)
             case .green: return (0xA2BEAA, 0x4E6B57)
+            case .custom:
+                let disabled = Self.customTones.disabled
+                return (disabled, disabled)
             }
         }
 
@@ -547,9 +680,10 @@ enum Theme {
             Self.resolve(pressedTone, scheme)
         }
 
-        /// 16% основного тона: тональные кнопки, выбранные чипы (primaryContainer).
+        /// 16% основного тона (у `.custom` — 12%, как задано для своего цвета):
+        /// тональные кнопки, выбранные чипы (primaryContainer).
         func soft(for scheme: ColorScheme) -> SwiftUI.Color {
-            color(for: scheme).opacity(0.16)
+            color(for: scheme).opacity(self == .custom ? 0.12 : 0.16)
         }
 
         /// Читаемый текст на сплошной акцентной заливке (onPrimary).
@@ -578,8 +712,15 @@ enum Theme {
         }
 
         /// 16% заливки; в светлой схеме чуть тише — как было у янтаря.
+        /// У `.custom` — 12% в обеих схемах.
         var dynamicSoft: SwiftUI.Color {
-            adaptiveColor(
+            if self == .custom {
+                return adaptiveColor(
+                    light: tone.light, lightAlpha: 0.12,
+                    dark: tone.dark, darkAlpha: 0.12
+                )
+            }
+            return adaptiveColor(
                 light: tone.light, lightAlpha: 0.14,
                 dark: tone.dark, darkAlpha: 0.16
             )

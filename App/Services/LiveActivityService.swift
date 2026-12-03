@@ -224,6 +224,10 @@ final class LiveActivityService {
             stationName: stationName,
             eventDate: eventDate,
             plannedDate: plannedDate,
+            // Данные устаревают ровно в момент события: если к этому времени
+            // приложение не прислало следующую станцию, старый баннер не должен
+            // выглядеть текущим.
+            staleAfter: eventDate,
             delayMinutes: delayMinutes,
             progress: progress,
             phaseLabel: phaseLabel(for: runtime.phase),

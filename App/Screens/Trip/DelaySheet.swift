@@ -31,6 +31,7 @@ struct DelaySheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var minutes: Int
+    @State private var mode: DelayInputMode = .manual
     @State private var holdTask: Task<Void, Never>?
     @State private var isHolding = false
 
@@ -52,24 +53,36 @@ struct DelaySheet: View {
             modeSelector
                 .padding(.top, Theme.Space.l)
 
-            stepperRow
-                .padding(.top, Theme.Space.xl)
+            if mode == .manual {
+                stepperRow
+                    .padding(.top, Theme.Space.xl)
 
-            quickChips
-                .padding(.top, Theme.Space.l)
+                quickChips
+                    .padding(.top, Theme.Space.l)
+            }
 
             Spacer(minLength: 0)
 
-            Button("Применить") {
-                apply()
+            if mode == .manual {
+                Button("Применить") {
+                    apply()
+                }
+                .buttonStyle(PrimaryButton())
+            } else {
+                DelayGPSPanel { estimate in
+                    applyEstimate(estimate)
+                }
             }
-            .buttonStyle(PrimaryButton())
         }
         .padding(Theme.Space.xl)
         .padding(.bottom, Theme.Space.s)
         .background(Theme.Color.sheet.ignoresSafeArea())
         .presentationDetents([.height(DelaySheetMetrics.sheetHeight)])
         .sheetBackground()
+        .onChange(of: mode) { _ in
+            isHolding = false
+            stopRepeating()
+        }
         .onDisappear {
             isHolding = false
             stopRepeating()
@@ -78,31 +91,11 @@ struct DelaySheet: View {
 
     // MARK: Mode
 
-    /// Два режима одним треком: выбранный — surface с линией, GPS заблокирован.
+    /// Два режима одним треком: выбранный — surface с линией.
     private var modeSelector: some View {
         HStack(spacing: DelaySheetMetrics.segmentInset) {
-            Text("Вручную")
-                .font(Theme.Typo.footnote.weight(.semibold))
-                .foregroundStyle(Theme.Color.textPrimary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-                .frame(height: DelaySheetMetrics.segmentHeight - DelaySheetMetrics.segmentInset * 2)
-                .background(selectedThumb)
-
-            HStack(spacing: Theme.Space.xs) {
-                Image(systemName: "lock.fill")
-                    .font(Theme.Typo.caption)
-                Text("По GPS")
-                    .font(Theme.Typo.footnote.weight(.semibold))
-                Text("скоро")
-                    .font(Theme.Typo.caption)
-                    .foregroundStyle(Theme.Color.textTertiary)
-            }
-            .foregroundStyle(Theme.Color.textTertiary)
-            .frame(maxWidth: .infinity)
-            .frame(height: DelaySheetMetrics.segmentHeight - DelaySheetMetrics.segmentInset * 2)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("По GPS, скоро")
+            segmentButton("Вручную", target: .manual)
+            segmentButton("По GPS", target: .gps)
         }
         .padding(DelaySheetMetrics.segmentInset)
         .frame(height: DelaySheetMetrics.segmentHeight)
@@ -114,6 +107,28 @@ struct DelaySheet: View {
             RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
                 .strokeBorder(Theme.Color.borderSubtle, lineWidth: DelaySheetMetrics.border)
         )
+    }
+
+    private func segmentButton(_ title: LocalizedStringKey, target: DelayInputMode) -> some View {
+        Button {
+            guard mode != target else { return }
+            Haptics.selection()
+            mode = target
+        } label: {
+            Text(title)
+                .font(Theme.Typo.footnote.weight(.semibold))
+                .foregroundStyle(mode == target ? Theme.Color.textPrimary : Theme.Color.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+                .frame(height: DelaySheetMetrics.segmentHeight - DelaySheetMetrics.segmentInset * 2)
+                .background {
+                    if mode == target { selectedThumb }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(mode == target ? [.isSelected] : [])
     }
 
     private var selectedThumb: some View {
@@ -253,6 +268,14 @@ struct DelaySheet: View {
         stopRepeating()
         Haptics.impact()
         onApply(minutes)
+        dismiss()
+    }
+
+    /// Применение оценки GPS: тот же путь, что и ручное «Применить», но число
+    /// пришло из оценки — клампим его диапазоном шита.
+    private func applyEstimate(_ estimate: Int) {
+        stopRepeating()
+        onApply(clamp(estimate))
         dismiss()
     }
 }

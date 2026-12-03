@@ -33,6 +33,14 @@ public struct TripActivityAttributes: ActivityAttributes {
         public var eventDate: Date
         /// Время события по графику, если есть опоздание.
         public var plannedDate: Date?
+        /// Момент, после которого данные активности считаются устаревшими
+        /// (это `eventDate` события, а не `staleDate` у `ActivityContent`).
+        /// Если телефон долго не разблокировали, приложение не успело
+        /// переслать следующую станцию — вью показывает «ОБНОВИТЕ ПРИЛОЖЕНИЕ»
+        /// и гасит станцию, вместо того чтобы выдавать старую за текущую.
+        /// Опциональна: активность старой версии декодируется без неё (nil —
+        /// данные никогда не считаются устаревшими).
+        public var staleAfter: Date?
         /// Опоздание в минутах, 0 — по графику.
         public var delayMinutes: Int
         /// Прогресс рейса 0...1.
@@ -69,6 +77,7 @@ public struct TripActivityAttributes: ActivityAttributes {
             stationName: String,
             eventDate: Date,
             plannedDate: Date?,
+            staleAfter: Date? = nil,
             delayMinutes: Int,
             progress: Double,
             phaseLabel: String,
@@ -82,6 +91,7 @@ public struct TripActivityAttributes: ActivityAttributes {
             self.stationName = stationName
             self.eventDate = eventDate
             self.plannedDate = plannedDate
+            self.staleAfter = staleAfter
             self.delayMinutes = delayMinutes
             self.progress = progress
             self.phaseLabel = phaseLabel
@@ -97,6 +107,7 @@ public struct TripActivityAttributes: ActivityAttributes {
             case stationName
             case eventDate
             case plannedDate
+            case staleAfter
             case delayMinutes
             case progress
             case phaseLabel
@@ -116,6 +127,7 @@ public struct TripActivityAttributes: ActivityAttributes {
             stationName = try container.decode(String.self, forKey: .stationName)
             eventDate = try container.decode(Date.self, forKey: .eventDate)
             plannedDate = try container.decodeIfPresent(Date.self, forKey: .plannedDate)
+            staleAfter = try container.decodeIfPresent(Date.self, forKey: .staleAfter)
             delayMinutes = try container.decode(Int.self, forKey: .delayMinutes)
             progress = try container.decode(Double.self, forKey: .progress)
             phaseLabel = try container.decode(String.self, forKey: .phaseLabel)
@@ -134,6 +146,7 @@ public struct TripActivityAttributes: ActivityAttributes {
             try container.encode(stationName, forKey: .stationName)
             try container.encode(eventDate, forKey: .eventDate)
             try container.encodeIfPresent(plannedDate, forKey: .plannedDate)
+            try container.encodeIfPresent(staleAfter, forKey: .staleAfter)
             try container.encode(delayMinutes, forKey: .delayMinutes)
             try container.encode(progress, forKey: .progress)
             try container.encode(phaseLabel, forKey: .phaseLabel)

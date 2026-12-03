@@ -735,15 +735,9 @@ struct RouteMapCard: View {
         RouteMapPalette(style: colorScheme == .dark ? .dark : .light)
     }
 
-    /// Отступы камеры: заголовок сверху, кнопка снизу, воздух по бокам.
+    /// Отступы камеры: воздух сверху (подписи убраны), кнопка снизу, поля по бокам.
     private var insets: UIEdgeInsets {
         UIEdgeInsets(top: 64, left: 32, bottom: 40, right: 32)
-    }
-
-    /// Рейс завершён — позиция поезда уже не «по расписанию».
-    private var isFinished: Bool {
-        if case .finished = runtime.phase { return true }
-        return false
     }
 
     var body: some View {
@@ -814,88 +808,16 @@ struct RouteMapCard: View {
 
     // MARK: Chrome
 
+    /// На карточке остаётся только кнопка «на весь экран»: подписи и бейдж
+    /// сверху убраны — карта говорит сама за себя.
     private func chrome(_ snapshot: RouteMapSnapshot) -> some View {
         ZStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("КАРТА")
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(1.2)
-                    .foregroundStyle(Color(uiColor: palette.tertiary))
-
-                if let line = relativeLine(snapshot) {
-                    line
-                        .font(Theme.Typo.sectionTitle)
-                        .foregroundStyle(Color(uiColor: palette.label))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-
-                if !isFinished {
-                    Text("позиция по расписанию")
-                        .font(.system(size: 10, weight: .regular))
-                        .foregroundStyle(Color(uiColor: palette.tertiary))
-                        .lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color(uiColor: palette.bg).opacity(0.8))
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(Theme.Space.m)
-            .allowsHitTesting(false)
-
-            if snapshot.isApproximate {
-                simplifiedBadge(snapshot)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(Theme.Space.m)
-                    .allowsHitTesting(false)
-            }
-
             if onOpen != nil {
                 expandButton
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(Theme.Space.m)
             }
-
         }
-    }
-
-    /// «до Ртищево-1 · 41 мин» — честный ответ, что происходит, без открытия.
-    private func relativeLine(_ snapshot: RouteMapSnapshot) -> Text? {
-        guard let name = snapshot.nextStationName else { return nil }
-        guard let countdown = snapshot.countdown, countdown > 0 else {
-            return Text(name)
-        }
-        let minutes = max(1, Int((countdown / 60).rounded(.up)))
-        if minutes < 60 {
-            return Text("до \(name) · \(minutes) мин")
-        }
-        if minutes % 60 == 0 {
-            return Text("до \(name) · \(minutes / 60) ч")
-        }
-        return Text("до \(name) · \(minutes / 60) ч \(minutes % 60) мин")
-    }
-
-    /// Линия приблизительная: прямые между станциями или выкинутые перегоны.
-    private func simplifiedBadge(_ snapshot: RouteMapSnapshot) -> some View {
-        Text("схема")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Color(uiColor: palette.accentText))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color(uiColor: palette.accentSubtle))
-            )
-            .fixedSize()
-            .accessibilityLabel(
-                snapshot.gapCount > 0
-                    ? Text("Схема: часть пути не показана")
-                    : Text("Схема: линия упрощена")
-            )
     }
 
     private var expandButton: some View {

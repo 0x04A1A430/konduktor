@@ -281,6 +281,23 @@
         }
       }
     },
+    "%lld из %lld обязательных": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld required"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld обязательных"
+          }
+        }
+      }
+    },
     "%lld мин": {
       "extractionState": "manual",
       "localizations": {
@@ -327,6 +344,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld ст."
+          }
+        }
+      }
+    },
+    "%lld/%lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld"
           }
         }
       }
@@ -400,6 +434,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esri, HERE, Garmin, © участники OpenStreetMap"
+          }
+        }
+      }
+    },
+    "GPS-оценка выключена в настройках": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPS estimate is off in Settings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPS-оценка выключена в настройках"
           }
         }
       }
@@ -564,6 +615,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auto-scroll to the current stop"
+          }
+        }
+      }
+    },
+    "Адаптивно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaptive"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адаптивно"
+          }
+        }
+      }
+    },
+    "Адаптивно — время устройства, если разница с поясом станции меньше часа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaptive — device time when it is less than an hour away from the station zone."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адаптивно — время устройства, если разница с поясом станции меньше часа."
           }
         }
       }
@@ -782,6 +867,23 @@
         }
       }
     },
+    "Включить GPS-оценку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on GPS estimate"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включить GPS-оценку"
+          }
+        }
+      }
+    },
     "Включить подсказку на экране рейса": {
       "extractionState": "manual",
       "localizations": {
@@ -913,6 +1015,23 @@
         }
       }
     },
+    "Время на экранах: по Москве, по поясу станции или адаптивно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time on screens: Moscow, station time zone, or adaptive."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время на экранах: по Москве, по поясу станции или адаптивно."
+          }
+        }
+      }
+    },
     "Вручную": {
       "extractionState": "manual",
       "localizations": {
@@ -952,6 +1071,23 @@
         }
       }
     },
+    "Выбрать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать"
+          }
+        }
+      }
+    },
     "Выключены в системе": {
       "extractionState": "manual",
       "localizations": {
@@ -987,6 +1123,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Done"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done %lld of %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово %lld из %lld"
           }
         }
       }
@@ -1042,6 +1195,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "DEPARTURE DATE"
+          }
+        }
+      }
+    },
+    "ДО КОНЦА РЕЙСА": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UNTIL TRIP END"
           }
         }
       }
@@ -1366,6 +1530,23 @@
         }
       }
     },
+    "Ждём сигнал GPS": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for GPS signal"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём сигнал GPS"
+          }
+        }
+      }
+    },
     "ЗАМЕТКА": {
       "extractionState": "manual",
       "localizations": {
@@ -1422,6 +1603,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Завершить"
+          }
+        }
+      }
+    },
+    "Завершить и обратно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End and return"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершить и обратно"
+          }
+        }
+      }
+    },
+    "Завершить приёмку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish acceptance"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершить приёмку"
           }
         }
       }
@@ -2078,6 +2292,23 @@
         }
       }
     },
+    "МСК": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MSK"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "МСК"
+          }
+        }
+      }
+    },
     "Магадан": {
       "localizations": {
         "en": {
@@ -2284,6 +2515,23 @@
         }
       }
     },
+    "Напоминания и виды": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminders and types"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминания и виды"
+          }
+        }
+      }
+    },
     "Напоминания приходят до прибытия и отправления.": {
       "extractionState": "manual",
       "localizations": {
@@ -2352,6 +2600,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Начало рейса"
+          }
+        }
+      }
+    },
+    "Начать заново": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start over"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать заново"
           }
         }
       }
@@ -2637,6 +2902,23 @@
         }
       }
     },
+    "Нет рейса — учёт доступен в рейсе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trip — checks are available during a trip"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет рейса — учёт доступен в рейсе"
+          }
+        }
+      }
+    },
     "Нет сети.": {
       "extractionState": "manual",
       "localizations": {
@@ -2727,6 +3009,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "About"
+          }
+        }
+      }
+    },
+    "ОБНОВИТЕ ПРИЛОЖЕНИЕ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UPDATE THE APP"
+          }
+        }
+      }
+    },
+    "ОК": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ОК"
           }
         }
       }
@@ -3312,6 +3622,23 @@
         }
       }
     },
+    "Оценка по скорости, GPS работает только в поездке": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate from speed; GPS works only during the trip"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оценка по скорости, GPS работает только в поездке"
+          }
+        }
+      }
+    },
     "Очистить": {
       "extractionState": "manual",
       "localizations": {
@@ -3532,6 +3859,23 @@
         }
       }
     },
+    "По Москве": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moscow time"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По Москве"
+          }
+        }
+      }
+    },
     "По графику": {
       "extractionState": "manual",
       "localizations": {
@@ -3539,6 +3883,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "On time"
+          }
+        }
+      }
+    },
+    "По местному": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local time"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По местному"
           }
         }
       }
@@ -3600,6 +3961,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Train %@"
+          }
+        }
+      }
+    },
+    "Поезд %@ · приёмка и сдача вагона": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Train %@ · wagon acceptance and handover"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поезд %@ · приёмка и сдача вагона"
           }
         }
       }
@@ -3952,6 +4330,40 @@
         }
       }
     },
+    "Применить оценку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply estimate"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить оценку"
+          }
+        }
+      }
+    },
+    "Приёмка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acceptance"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приёмка"
+          }
+        }
+      }
+    },
     "Проверить подключение": {
       "extractionState": "manual",
       "localizations": {
@@ -4098,6 +4510,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Расписание РЖД"
+          }
+        }
+      }
+    },
+    "Режим времени": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time mode"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим времени"
           }
         }
       }
@@ -4514,6 +4943,74 @@
         }
       }
     },
+    "Свой цвет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom colour"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой цвет"
+          }
+        }
+      }
+    },
+    "Свой цвет перекрашивает интерфейс, виджеты и остров; иконка становится серой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A custom colour repaints the interface, widgets and the island; the icon turns grey."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой цвет перекрашивает интерфейс, виджеты и остров; иконка становится серой."
+          }
+        }
+      }
+    },
+    "Сдать вагон": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand over wagon"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сдать вагон"
+          }
+        }
+      }
+    },
+    "Сдача": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handover"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сдача"
+          }
+        }
+      }
+    },
     "Секунды в таймере": {
       "extractionState": "manual",
       "localizations": {
@@ -4571,6 +5068,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Системный"
+          }
+        }
+      }
+    },
+    "Скорость %@ км/ч · оценка %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed %@ km/h · estimate %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скорость %@ км/ч · оценка %@"
+          }
+        }
+      }
+    },
+    "Скорость %@ км/ч · по графику": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed %@ km/h · on schedule"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скорость %@ км/ч · по графику"
           }
         }
       }
@@ -4860,6 +5391,23 @@
         }
       }
     },
+    "Тема, акцент, язык": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme, accent, language"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тема, акцент, язык"
+          }
+        }
+      }
+    },
     "Томск": {
       "localizations": {
         "en": {
@@ -4931,6 +5479,23 @@
         }
       }
     },
+    "Увеличить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увеличить"
+          }
+        }
+      }
+    },
     "Удалить": {
       "extractionState": "manual",
       "localizations": {
@@ -4976,6 +5541,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ульяновск"
+          }
+        }
+      }
+    },
+    "Уменьшить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decrease"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уменьшить"
+          }
+        }
+      }
+    },
+    "Учёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учёт"
+          }
+        }
+      }
+    },
+    "Учёт закрыт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handover closed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учёт закрыт"
+          }
+        }
+      }
+    },
+    "Учёт закрыт. Отметки сохранены в рейсе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handover closed. Checks are saved with the trip."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учёт закрыт. Отметки сохранены в рейсе."
           }
         }
       }
@@ -5256,6 +5889,23 @@
         }
       }
     },
+    "местное %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "local %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "местное %@"
+          }
+        }
+      }
+    },
     "мин": {
       "extractionState": "manual",
       "localizations": {
@@ -5263,6 +5913,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "min"
+          }
+        }
+      }
+    },
+    "обяз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "req."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обяз."
+          }
+        }
+      }
+    },
+    "обязательная отметка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "required check"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обязательная отметка"
           }
         }
       }

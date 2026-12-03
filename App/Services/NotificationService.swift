@@ -559,8 +559,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
             content.subtitle = subtitle
         }
         content.body = body
-        // В бандле нет аудиофайлов: только системный звук, кастомных .caf нет.
-        content.sound = Self.soundEnabled ? .default : nil
+        content.sound = sound(for: kind)
         content.categoryIdentifier = kind.categoryIdentifier
         // Все баннеры рейса — в одну группу.
         content.threadIdentifier = "trip-\(trip.id.uuidString)"
@@ -588,6 +587,34 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
 
     static var soundEnabled: Bool {
         UserDefaults.standard.object(forKey: StorageKey.notifSound) as? Bool ?? true
+    }
+
+    /// Звук по виду уведомления. Файлы синтезирует `Tools/make_sounds.py`
+    /// и кладёт в `App/Sounds`; XcodeGen тянет их из `sources: App`, поэтому
+    /// в бандле они лежат в корне под своими именами. Выключенный тумблер
+    /// `notif.sound` даёт `nil` — уведомление приходит молча.
+    static func sound(for kind: NotificationKind) -> UNNotificationSound? {
+        guard soundEnabled else { return nil }
+
+        switch kind {
+        case .arrivalLead:
+            return customSound("arrival.wav")
+        case .departureLead:
+            return customSound("departure.wav")
+        case .stationReminder:
+            return customSound("reminder.wav")
+        case .delayChanged, .tripStarted, .tripFinished:
+            return .default
+        }
+    }
+
+    /// Файла нет (старая сборка без генератора) — лучше системный звук, чем тишина.
+    private static func customSound(_ name: String) -> UNNotificationSound {
+        let base = (name as NSString).deletingPathExtension
+        guard Bundle.main.url(forResource: base, withExtension: "wav") != nil else {
+            return .default
+        }
+        return UNNotificationSound(named: UNNotificationSoundName(name))
     }
 
     /// Флаг «Напомнить на этой станции» из StationSheet. Ключ `reminder.<uuid>`,

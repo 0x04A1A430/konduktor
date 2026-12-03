@@ -60,6 +60,9 @@ jobs:
       - name: Generate app icons
         run: python3 Tools/make_icon.py
 
+      - name: Generate notification sounds
+        run: python3 Tools/make_sounds.py
+
       - name: Generate Xcode project
         run: xcodegen generate
 
@@ -76,6 +79,7 @@ jobs:
             -scheme App \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/dd \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Archive (unsigned)
@@ -87,10 +91,25 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/Konduktor.xcarchive \
             -derivedDataPath build/dd-archive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGN_ENTITLEMENTS=""
+
+      - name: Print versions
+        run: |
+          APP_PATH=build/Konduktor.xcarchive/Products/Applications/Konduktor.app
+          MARKETING=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
+          echo "Version: $MARKETING ($BUILD)"
+          {
+            echo "### Konduktor $MARKETING ($BUILD)"
+            echo "| Key | Value |"
+            echo "| --- | --- |"
+            echo "| CFBundleShortVersionString | $MARKETING |"
+            echo "| CFBundleVersion | $BUILD |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Package IPA
         run: |

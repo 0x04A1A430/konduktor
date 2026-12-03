@@ -1,95 +1,214 @@
+import Combine
 import Core
 import SwiftUI
 import UIKit
 
-// MARK: - GPS-контрол для DelaySheet
+/// Шаг живого обновления оценки в GPS-вкладке: 2 с.
+private let gpsRefreshInterval: TimeInterval = 2
 
-/// Аддитивный блок «По GPS» для шита задержки.
+// MARK: - Mode
+
+/// Режим шита задержки: ручной степпер или оценка по GPS.
+enum DelayInputMode: Hashable {
+    case manual
+    case gps
+}
+
+// MARK: - GPS-блок
+
+/// Блок «По GPS» для шита задержки.
 ///
-/// Не владеет сервисом: экран создаёт одну `LocationService` на свой жизненный цикл
-/// и передаёт сюда. Применение оценки — явное, по тапу на чип.
+/// Владеет одной `LocationService` на время показа шита: стартует обновления,
+/// когда включён `StorageKey.gpsDelayEnabled` и выдано разрешение, и гасит их
+/// при уходе (смена вкладки или закрытие шита). Ничего в системе разрешений
+/// не блокирует: без GPS шит работает как раньше, ручным режимом.
 ///
-/// Слот в `DelaySheet`: внутри контентного `VStack`, сразу после ручного выбора
-/// задержки (степпер/пресеты) и выше кнопки применения.
-struct GPSTrackingControl: View {
-    @ObservedObject var location: LocationService
+/// Оценка считается здесь, а не в сервисе: остаток пути зависит от прогресса
+/// рейса и меняется каждую минуту, а плановые минуты плеча — от расписания.
+/// Шаг обновления — 2 с (таймер), данные — `Core.SpeedSample` из сервиса.
+struct DelayGPSPanel: View {
+    @EnvironmentObject private var store: TripStore
+    @ObservedObject private var loader = RouteGeometryLoader.shared
+
+    /// Ключ из настроек: пока выключен, обновления не стартуют.
+    @AppStorage(StorageKey.gpsDelayEnabled) private var gpsEnabled = false
+    @StateObject private var location = LocationService()
+    @State private var now = Date()
+
     let onApplyEstimate: (Int) -> Void
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            chip
+    private let refreshTimer = Timer
+        .publish(every: gpsRefreshInterval, on: .main, in: .common)
+        .autoconnect()
 
-            switch location.authorization {
-            case .denied:
+    // MARK: Body
+
+    var body: some View {
+        let current = estimate(at: now)
+
+        return VStack(alignment: .leading, spacing: Theme.Space.m) {
+            stateContent(current)
+
+            Button("Применить оценку") {
+                guard let current else { return }
+                Haptics.impact()
+                onApplyEstimate(current)
+            }
+            .buttonStyle(PrimaryButton())
+            .disabled(current == nil)
+
+            Text("Оценка по скорости, GPS работает только в поездке")
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onReceive(refreshTimer) { now = $0 }
+        .onAppear {
+            now = Date()
+            syncTracking()
+        }
+        .onDisappear {
+            location.reset()
+        }
+        .onChange(of: gpsEnabled) { _ in syncTracking() }
+        .onChange(of: location.authorization) { _ in syncTracking() }
+    }
+
+    // MARK: Permission states
+
+    @ViewBuilder
+    private func stateContent(_ minutes: Int?) -> some View {
+        switch location.authorization {
+        case .notDetermined:
+            Button("Разрешить геопозицию") {
+                Haptics.selection()
+                location.requestAuthorization()
+            }
+            .buttonStyle(SecondaryButton())
+
+        case .denied:
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
                 Text("Разреши геопозицию в Настройках")
                     .font(Theme.Typo.subhead)
                     .foregroundStyle(Theme.Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Button("Открыть Настройки") {
+                Button("Открыть настройки") {
                     Haptics.selection()
                     openSystemSettings()
                 }
                 .buttonStyle(SecondaryButton())
+            }
 
-            case .notDetermined:
-                Button("Разрешить геопозицию") {
-                    Haptics.selection()
-                    location.requestAuthorization()
-                }
-                .buttonStyle(SecondaryButton())
-
-            case .authorized:
-                Toggle(isOn: trackingBinding) {
-                    Text("Отслеживать скорость")
+        case .authorized:
+            if gpsEnabled {
+                liveContent(minutes)
+            } else {
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    Text("GPS-оценка выключена в настройках")
                         .font(Theme.Typo.subhead)
                         .foregroundStyle(Theme.Color.textSecondary)
-                }
-                .tint(Theme.Color.accent)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                if let minutes = location.estimatedDelayMinutes {
-                    HStack(spacing: Theme.Space.xs) {
-                        Text("Отставание:")
-                            .font(Theme.Typo.subhead)
-                            .foregroundStyle(Theme.Color.textSecondary)
-                        Text(TripFormat.signedMinutes(minutes))
-                            .font(Theme.Typo.headline)
-                            .foregroundStyle(estimateColor(minutes))
-                            .monospacedDigit()
-                        Spacer(minLength: 0)
+                    Button("Включить GPS-оценку") {
+                        Haptics.selection()
+                        gpsEnabled = true
                     }
+                    .buttonStyle(SecondaryButton())
                 }
-
-                Text("Считается по скорости поезда, нужен сигнал GPS")
-                    .font(Theme.Typo.footnote)
-                    .foregroundStyle(Theme.Color.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    // MARK: Chip
 
     @ViewBuilder
-    private var chip: some View {
-        if location.authorization == .authorized {
-            if let minutes = location.estimatedDelayMinutes {
-                Chip(
-                    text: "По GPS",
-                    symbol: "location.fill",
-                    tone: .accent,
-                    onTap: { onApplyEstimate(minutes) }
-                )
-            } else {
-                Chip(text: "По GPS", symbol: "location", tone: .neutral)
+    private func liveContent(_ minutes: Int?) -> some View {
+        if let minutes {
+            let delayText = TripFormat.signedMinutes(minutes)
+            let line: LocalizedStringKey = minutes == 0
+                ? "Скорость \(speedText) км/ч · по графику"
+                : "Скорость \(speedText) км/ч · оценка \(delayText)"
+            HStack(spacing: Theme.Space.xs) {
+                Image(systemName: "location.fill")
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.Color.accent)
+
+                Text(line)
+                    .font(Theme.Typo.headline)
+                    .foregroundStyle(estimateColor(minutes))
+                    .monospacedDigit()
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
             }
         } else {
-            Chip(text: "По GPS · скоро", symbol: "lock.fill", tone: .neutral)
+            Text("Ждём сигнал GPS")
+                .font(Theme.Typo.subhead)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    // MARK: Helpers
+    // MARK: Estimate
+
+    /// Оценка отставания в минутах.
+    ///
+    /// 1. Есть геометрия рейса → `DelayEstimator` по реальному остатку пути:
+    ///    `remainingKm = total × (1 − progress)`, в метрах.
+    /// 2. Геометрии нет (линия не загружена/прогресс неизвестен) → фолбэк по скорости:
+    ///    `(nominalSpeed − emaSpeed) / nominalSpeed × plannedLegMinutes`,
+    ///    где `plannedLegMinutes` — расписание от отправления текущей станции
+    ///    до прибытия следующей.
+    private func estimate(at now: Date) -> Int? {
+        guard gpsEnabled, location.isTracking else { return nil }
+
+        let remainingMetres = remainingKilometres * 1000
+        if remainingMetres > 0,
+           let minutes = DelayEstimator.estimate(
+               samples: location.samples,
+               plannedDistanceRemaining: remainingMetres,
+               now: now
+           ) {
+            return minutes
+        }
+
+        guard plannedLegMinutes > 0,
+              let speed = location.smoothedSpeed(now: now) else {
+            return nil
+        }
+
+        let nominal = DelayEstimator.nominalSpeed
+        let raw = (nominal - speed) / nominal * plannedLegMinutes
+        let rounded = Int(raw.rounded())
+        let deadbanded = abs(rounded) < DelayEstimator.deadbandMinutes ? 0 : rounded
+        return min(max(deadbanded, DelayEstimator.resultRange.lowerBound), DelayEstimator.resultRange.upperBound)
+    }
+
+    /// Остаток планового пути: полная длина линии × (1 − прогресс рейса).
+    private var remainingKilometres: Double {
+        guard let runtime = store.runtime else { return 0 }
+        let remainingFraction = 1 - min(max(runtime.progress, 0), 1)
+        let points: [Coordinate] = loader.path?.points ?? []
+        let total = RouteGeometry.totalKilometres(points)
+        return max(0, total * remainingFraction)
+    }
+
+    /// Минуты между отправлением текущей станции и прибытием следующей.
+    private var plannedLegMinutes: Double {
+        guard let runtime = store.runtime,
+              let index = runtime.currentIndex,
+              runtime.trip.stations.indices.contains(index + 1),
+              let departure = runtime.trip.stations[index].departure,
+              let arrival = runtime.trip.stations[index + 1].arrival else {
+            return 0
+        }
+        let minutes = arrival.timeIntervalSince(departure) / 60
+        return minutes > 0 ? minutes : 0
+    }
+
+    private var speedText: String {
+        let kilometresPerHour = location.currentSpeedKilometresPerHour ?? 0
+        return String(Int(kilometresPerHour.rounded()))
+    }
 
     private func estimateColor(_ minutes: Int) -> Color {
         if minutes > 0 { return Theme.Color.late }
@@ -97,18 +216,14 @@ struct GPSTrackingControl: View {
         return Theme.Color.ok
     }
 
-    private var trackingBinding: Binding<Bool> {
-        Binding(
-            get: { location.isTracking },
-            set: { isOn in
-                Haptics.selection()
-                if isOn {
-                    location.start()
-                } else {
-                    location.stop()
-                }
-            }
-        )
+    // MARK: Lifecycle
+
+    private func syncTracking() {
+        if gpsEnabled, location.authorization == .authorized {
+            location.start()
+        } else {
+            location.stop()
+        }
     }
 
     private func openSystemSettings() {

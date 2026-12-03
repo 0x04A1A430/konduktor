@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Core
 
 // MARK: - Countdown text
@@ -74,6 +75,7 @@ struct HeroCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(Metrics.timerScale)
                 .modifier(CountdownTransition())
+                .frame(width: timerWidth, alignment: .leading)
                 .frame(height: Metrics.timerHeight, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Metrics.timerTop)
@@ -132,12 +134,16 @@ struct HeroCard: View {
     /// Время и, если день известен, подпись дня в одну строку: «14:32 · завтра».
     private var arrivalText: String {
         guard let moment = arrivalMoment else { return "—" }
-        let clock = TripFormat.clock(moment.date, in: moment.timeZone)
+        let clock = TimeDisplay.clock(moment.date, at: moment.timeZone)
         let day = DayBoundaries.relativeLabel(
             for: moment.date,
-            in: moment.timeZone,
+            in: TimeDisplay.zone(for: moment.timeZone),
             now: runtime.now
         )
+        // «МСК» — только в режиме «По Москве»: время местное понятно и так.
+        if TimeDisplay.mode == .moscow, let note = TimeDisplay.zoneNote(at: moment.timeZone) {
+            return "\(clock) \(note) · \(day)"
+        }
         return "\(clock) · \(day)"
     }
 
@@ -217,8 +223,19 @@ struct HeroCard: View {
     // MARK: - Texts
 
     /// Крупный или компактный таймер — настройка `display.bigTimer`.
+    /// Размер зашит здесь: герой крупнее общего токена `Theme.Typo.hero`.
     private var timerFont: Font {
-        bigTimer ? Theme.Typo.hero : Theme.Typo.timerCompact
+        .system(size: timerPointSize, weight: .semibold).monospacedDigit()
+    }
+
+    private var timerPointSize: CGFloat {
+        bigTimer ? Metrics.timerLargeSize : Metrics.timerCompactSize
+    }
+
+    /// Фиксированная ширина под самую длинную строку: цифры не дёргают вёрстку
+    /// при переходе «59:59 → 1:00:00».
+    private var timerWidth: CGFloat {
+        bigTimer ? Metrics.timerWidthLarge : Metrics.timerWidthCompact
     }
 
     private var timerValue: String {
@@ -301,10 +318,26 @@ private enum Metrics {
     static let stationTop: CGFloat = 2
     static let captionTop: CGFloat = 8
 
-    static let timerHeight: CGFloat = 66
-    static let timerScale: CGFloat = 0.55
+    static let timerHeight: CGFloat = 76
+    static let timerScale: CGFloat = 0.5
     static let timerTop: CGFloat = 4
     static let timerAnimation: Double = 0.25
+
+    /// Кегль таймера и ширина его колонки.
+    static let timerLargeSize: CGFloat = 64
+    static let timerCompactSize: CGFloat = 40
+    /// Самая длинная строка формата `TripFormat.countdown`: «1:12:40».
+    static let timerSample = "88:88:88"
+
+    static let timerWidthLarge: CGFloat = timerWidth(size: timerLargeSize)
+    static let timerWidthCompact: CGFloat = timerWidth(size: timerCompactSize)
+
+    /// Ширина образца моноширинными цифрами — считается один раз на кегль.
+    static func timerWidth(size: CGFloat) -> CGFloat {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)
+        let width = (timerSample as NSString).size(withAttributes: [.font: font]).width
+        return ceil(width)
+    }
 
     static let arrivalTop: CGFloat = 2
     static let progressTop: CGFloat = 14

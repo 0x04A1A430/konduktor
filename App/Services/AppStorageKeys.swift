@@ -35,6 +35,9 @@ enum StorageKey {
     static let showSeconds = "display.showSeconds"
     static let showDepartureTime = "display.showDepartureTime"
 
+    /// Режим показа времени (`TimeMode.rawValue`): по Москве / по местному / адаптивно.
+    static let timeMode = "display.timeMode"
+
     /// Крупный таймер в герое (false → компактный).
     static let bigTimer = "display.bigTimer"
     /// Дополнительный тумблер Reduce Motion поверх системного.
@@ -47,6 +50,11 @@ enum StorageKey {
     /// Палитра акцента (`Theme.AccentChoice.rawValue`, по умолчанию `amber`).
     /// Дублируется в `SharedDefaultsKey.accentColor` для Shared/Widget-кода.
     static let accentColor = "display.accent"
+    /// HEX пользовательского акцента (`#RRGGBB`, по умолчанию янтарь).
+    /// Читается только при `accentColor == "custom"`; дублируется в
+    /// `SharedDefaultsKey.accentCustom`. Писать лучше через
+    /// `Theme.AccentChoice.customHex` — он синхронизирует App Group.
+    static let accentCustom = "display.accentCustom"
     /// Liquid glass (iOS 26+), по умолчанию включён.
     /// Дублируется в `SharedDefaultsKey.glassEnabled`.
     static let glassEnabled = "display.glass"
@@ -67,6 +75,10 @@ enum StorageKey {
     static let showMap = "trip.showMap"
     /// Подтверждение завершения рейса.
     static let confirmEnd = "trip.confirmEnd"
+
+    /// Оценка задержки по GPS (`DelayGPSPanel`). По умолчанию выключена:
+    /// пока флаг снят, шит задержки не поднимает обновления локации.
+    static let gpsDelayEnabled = "trip.gpsDelay"
 
     /// Contract: HintCard flag is `@AppStorage("hint.trip.widget")`.
     static let hintWidget = "hint.trip.widget"

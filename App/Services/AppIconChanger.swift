@@ -4,6 +4,8 @@ import UIKit
 ///
 /// Наборы `AppIcon<Accent>` лежат в `App/Assets.xcassets` и собираются
 /// `Tools/make_icon.py`; имена совпадают с `Theme.AccentChoice.rawValue`.
+/// Исключение — `.custom`: свой цвет перекрашивает интерфейс, а иконка
+/// становится нейтрально-серой (`AppIconGrey`).
 /// `CFBundleAlternateIcons` Xcode выводит сам из
 /// `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` в `project.yml`.
 @MainActor
@@ -18,6 +20,7 @@ enum AppIconChanger {
         case .rose: return "AppIconRose"
         case .blue: return "AppIconBlue"
         case .green: return "AppIconGreen"
+        case .custom: return "AppIconGrey"
         }
     }
 

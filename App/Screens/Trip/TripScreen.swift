@@ -13,9 +13,8 @@ struct TripScreen: View {
     @State private var isConfirmingEnd = false
     @State private var isShowingMap = false
     @AppStorage(StorageKey.showMap) private var showMap = true
-    /// Второй вопрос после завершения: предложить обратный рейс.
-    @State private var isConfirmingReverse = false
-    @State private var offersReverse = false
+    /// Подтверждение «Завершить и обратно» из меню.
+    @State private var isConfirmingEndAndReverse = false
 
     @AppStorage(StorageKey.hintWidget) private var hintWidgetDismissed = false
 
@@ -50,32 +49,29 @@ struct TripScreen: View {
         } message: {
             Text("Рейс уйдёт в историю, напоминания отключатся.")
         }
-        .alert("Начать обратный рейс?", isPresented: $isConfirmingReverse) {
-            Button("Начать обратный") {
-                Haptics.impact()
-                store.startReverseTrip(turnaround: Metrics.reverseTurnaround)
+        .alert("Начать обратный рейс?", isPresented: $isConfirmingEndAndReverse) {
+            Button("Завершить и обратно", role: .destructive) {
+                finishTripAndReturn()
             }
-            Button("Позже", role: .cancel) { }
+            Button("Отмена", role: .cancel) { }
         } message: {
             reversePromptMessage
-        }
-        .onChangeCompat(of: isConfirmingEnd) { presented in
-            // Второй вопрос задаём, когда первый alert уже ушёл с экрана.
-            guard !presented, offersReverse else { return }
-            offersReverse = false
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: Metrics.reversePromptDelay)
-                isConfirmingReverse = true
-            }
         }
     }
 
     // MARK: - Reverse trip
 
-    /// Завершение рейса: запоминаем, стоит ли предложить обратный.
+    /// Завершение рейса: без вопросов, экран уходит в пустое состояние.
     private func finishTrip() {
         store.endTrip()
-        offersReverse = store.canStartReverseTrip
+    }
+
+    /// Завершение и сразу обратный рейс из того же поезда.
+    private func finishTripAndReturn() {
+        guard store.trip != nil else { return }
+        Haptics.impact()
+        store.endTrip()
+        store.startReverseTrip(turnaround: Metrics.reverseTurnaround)
     }
 
     /// «Поезд возвращается: 016А Саратов-1 → Москва-Павелецкая, отправление в 03:42».
@@ -86,10 +82,10 @@ struct TripScreen: View {
         }
     }
 
-    /// Обратный рейс по последнему завершённому — только для показа в вопросе.
+    /// Обратный рейс по текущему — только для показа в подтверждении.
     private var reversePreview: ReversePreview? {
-        guard let finished = store.lastFinishedTrip else { return nil }
-        let reversed = TripReversal.reversed(finished, turnaround: Metrics.reverseTurnaround)
+        guard let trip = store.trip else { return nil }
+        let reversed = TripReversal.reversed(trip, turnaround: Metrics.reverseTurnaround)
         guard let first = reversed.stations.first,
               let last = reversed.stations.last,
               let departure = reversed.firstDeparture
@@ -177,7 +173,7 @@ struct TripScreen: View {
         }
     }
 
-    /// Меню действий рейса: завершение и правка задержки.
+    /// Меню действий рейса: завершение, завершение с обратным и правка задержки.
     private var tripMenu: some View {
         Menu {
             Button(role: .destructive) {
@@ -185,6 +181,14 @@ struct TripScreen: View {
                 isConfirmingEnd = true
             } label: {
                 Label("Завершить рейс", systemImage: "flag.checkered")
+            }
+            if store.trip != nil {
+                Button(role: .destructive) {
+                    Haptics.selection()
+                    isConfirmingEndAndReverse = true
+                } label: {
+                    Label("Завершить и обратно", systemImage: "arrow.uturn.backward")
+                }
             }
             Button {
                 Haptics.selection()
@@ -537,8 +541,6 @@ private enum Metrics {
 
     /// Стоянка перед обратным рейсом та же, что считает `TripStore`.
     static let reverseTurnaround: TimeInterval = TripReversal.defaultTurnaround
-    /// Пауза, чтобы первый alert успел уйти до второго вопроса: 0,35 с.
-    static let reversePromptDelay: UInt64 = 350_000_000
 
     static let autoScrollDelay: UInt64 = 70_000_000
     static let scrollAnimation: Double = 0.35

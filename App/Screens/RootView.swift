@@ -3,11 +3,13 @@ import Core
 
 enum AppTab: String, CaseIterable, Hashable {
     case trip
+    case checks
     case settings
 
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
         case .trip: return "Рейс"
+        case .checks: return "Учёт"
         case .settings: return "Настройки"
         }
     }
@@ -15,6 +17,7 @@ enum AppTab: String, CaseIterable, Hashable {
     var symbol: String {
         switch self {
         case .trip: return "tram.fill"
+        case .checks: return "checklist"
         case .settings: return "gearshape.fill"
         }
     }
@@ -114,6 +117,10 @@ struct RootView: View {
                 .tag(AppTab.trip)
                 .tabItem { Label(AppTab.trip.title, systemImage: AppTab.trip.symbol) }
 
+            ChecksScreen()
+                .tag(AppTab.checks)
+                .tabItem { Label(AppTab.checks.title, systemImage: AppTab.checks.symbol) }
+
             SettingsScreen()
                 .tag(AppTab.settings)
                 .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.symbol) }
@@ -130,6 +137,8 @@ struct RootView: View {
             switch AppTab(rawValue: name) ?? .trip {
             case .trip:
                 TripScreen()
+            case .checks:
+                ChecksScreen()
             case .settings:
                 SettingsScreen()
             }
@@ -176,12 +185,12 @@ private struct HistorySheet: View {
 
 @available(iOS 17.0, *)
 #Preview {
-    RootView()
-        .environmentObject(
-            TripStore(
-                clock: FixedClock(now: DemoData.fixedNow),
-                persistence: .none
-            )
-        )
+    let trips = TripStore(
+        clock: FixedClock(now: DemoData.fixedNow),
+        persistence: .none
+    )
+    return RootView()
+        .environmentObject(trips)
+        .environmentObject(ChecklistStore(trips: trips, persistence: false))
         .preferredColorScheme(.dark)
 }

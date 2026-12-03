@@ -644,30 +644,6 @@ struct LockInlineView: View {
 
 #if canImport(ActivityKit) && !os(watchOS)
 
-/// Опоздание числом: «+12» / «−3», 0 — ничего не рисуем.
-/// Цифры табличные и не сжимаются: блок не дёргается при смене значения.
-@available(iOS 16.2, *)
-struct DelayText: View {
-    let minutes: Int
-    var size: CGFloat = 11
-    /// Цвет раннего прибытия: в Live Activity — `onAccentHex` из контента,
-    /// у виджетов остаётся палитра из App Group.
-    var onAccent: Color = QuietCards.accentText
-
-    var body: some View {
-        if minutes != 0 {
-            Text(minutes > 0 ? "+\(minutes)" : "\u{2212}\(abs(minutes))")
-                .font(.system(size: size, weight: .semibold).monospacedDigit())
-                .foregroundStyle(minutes > 0 ? QuietCards.error : onAccent)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .accessibilityLabel(
-                    TripFormat.signedMinutes(minutes)
-                )
-        }
-    }
-}
-
 /// Плашка опоздания в первой строке баннера: «+12 мин» / «−3 мин»,
 /// 12 % тона ok/error под текстом. Ноль минут — плашки нет вовсе.
 @available(iOS 16.2, *)
@@ -690,10 +666,47 @@ struct DelayChip: View {
     private var tone: Color { minutes > 0 ? QuietCards.error : QuietCards.ok }
 }
 
+// MARK: - Staleness
+
+/// Данные активности могли устареть: телефон долго лежал заблокированным,
+/// приложение не успело прислать следующую станцию, а время события уже
+/// прошло. Считается по `ContentState.eventDate` (момент события с учётом
+/// опоздания), а не по `ActivityContent.staleDate` — тот живёт на 30 минут
+/// дольше и всё это время показывает устаревшую станцию как текущую.
+@available(iOS 16.2, *)
+enum TripActivityStaleness {
+    /// Минута после события — запас на обновление приложения.
+    static let grace: TimeInterval = 60
+
+    /// Время события прошло больше минуты назад.
+    static func isStale(eventDate: Date, at date: Date) -> Bool {
+        date > eventDate.addingTimeInterval(grace)
+    }
+
+    /// Подпись перед таймером: к чему именно идёт отсчёт. До старта и на
+    /// стоянке ближайшее событие — отправление (так его и считает движок),
+    /// поэтому «ДО ОТПРАВЛЕНИЯ»; на финише считать уже некуда — «ДО КОНЦА
+    /// РЕЙСА».
+    static func timerLabel(
+        for phase: TripActivityAttributes.ContentState.Phase?
+    ) -> LocalizedStringKey {
+        switch phase {
+        case .some(.beforeDeparture), .some(.dwelling): return "ДО ОТПРАВЛЕНИЯ"
+        case .some(.finished): return "ДО КОНЦА РЕЙСА"
+        default: return "ДО ПРИБЫТИЯ"
+        }
+    }
+}
+
 /// Баннер Live Activity на экране блокировки — спокойная редакционная строка:
-/// тонкая акцентная линия слева, три строки данных (шапка с плашкой опоздания,
-/// станция и время прибытия, таймер с остатком пути) и плоский прогресс.
+/// тонкая акцентная линия слева, три строки данных и плоский прогресс.
 /// Без карточек, стекла и градиентов.
+///
+///  1. номер поезда + плашка опоздания;
+///  2. станция слева, остаток пути и время события справа;
+///  3. подпись «ДО ПРИБЫТИЯ / ДО ОТПРАВЛЕНИЯ / ДО КОНЦА РЕЙСА» вплотную
+///     перед таймером, таймер в своём слоте 118pt. Когда данные протухли,
+///     подпись сменяется на «ОБНОВИТЕ ПРИЛОЖЕНИЕ», таймер — на «—».
 @available(iOS 16.2, *)
 struct TripLiveActivityLockView: View {
     let state: TripActivityAttributes.ContentState
@@ -708,90 +721,11 @@ struct TripLiveActivityLockView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
-                // Строка 1: номер поезда + подпись фазы слева, плашка опоздания справа.
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if let trainNumber = state.trainNumber, !trainNumber.isEmpty {
-                        Text(trainNumber)
-                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(QuietCards.textTertiary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-
-                    Text(caption)
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.6)
-                        .foregroundStyle(QuietCards.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-
-                    Spacer(minLength: 6)
-
-                    DelayChip(minutes: state.delayMinutes)
-                }
-
-                // Строка 2: станция слева, время прибытия справа.
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(state.stationName)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(QuietCards.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .layoutPriority(1)
-
-                    Spacer(minLength: 8)
-
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(QuietCards.textTertiary)
-                        .layoutPriority(2)
-
-                    Text(TripFormat.clock(state.eventDate, in: .current))
-                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(QuietCards.textSecondary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .layoutPriority(2)
-                }
-
-                // Строка 3: таймер в своём слоте, подпись сразу за ним, остаток пути справа.
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(state.eventDate, style: .timer)
-                        .font(.system(size: 28, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(width: 118, alignment: .trailing)
-                        .layoutPriority(2)
-
-                    Text("ОСТАЛОСЬ")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.6)
-                        .foregroundStyle(QuietCards.textTertiary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-
-                    Spacer(minLength: 6)
-
-                    if let kilometres = state.remainingKilometres {
-                        Text("\(String(kilometres)) км")
-                            .font(.system(size: 11, weight: .regular).monospacedDigit())
-                            .foregroundStyle(QuietCards.textSecondary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                }
-
-                QuietProgressBar(
-                    value: state.progress,
-                    height: 2,
-                    track: QuietCards.track,
-                    accent: accent
-                )
-                .padding(.top, 3)
+            // Таймер идёт сам, а подпись и станция — нет: раз в 15 с проверяем,
+            // не протухли ли данные, пока телефон лежал заблокированным.
+            TimelineView(.periodic(from: .now, by: 15)) { timeline in
+                content(at: timeline.date)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 13)
@@ -802,19 +736,112 @@ struct TripLiveActivityLockView: View {
         .accessibilityElement(children: .combine)
     }
 
+    // MARK: Content
+
+    @ViewBuilder
+    private func content(at date: Date) -> some View {
+        let stale = TripActivityStaleness.isStale(eventDate: state.eventDate, at: date)
+
+        VStack(alignment: .leading, spacing: 4) {
+            // Строка 1: номер поезда слева, плашка опоздания справа.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let trainNumber = state.trainNumber, !trainNumber.isEmpty {
+                    Text(trainNumber)
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(QuietCards.textTertiary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+
+                Spacer(minLength: 6)
+
+                DelayChip(minutes: state.delayMinutes)
+            }
+
+            // Строка 2: станция слева, остаток пути и время события справа.
+            // Станция на экране могла остаться прежней, пока телефон лежал
+            // заблокированным: при устаревших данных гасим её до 0.6.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(state.stationName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(QuietCards.textPrimary.opacity(stale ? 0.6 : 1))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .layoutPriority(1)
+
+                Spacer(minLength: 8)
+
+                if let kilometres = state.remainingKilometres {
+                    Text("\(String(kilometres)) км")
+                        .font(.system(size: 11, weight: .regular).monospacedDigit())
+                        .foregroundStyle(QuietCards.textTertiary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(2)
+                }
+
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(QuietCards.textTertiary)
+                    .layoutPriority(2)
+
+                Text(TripFormat.clock(state.eventDate, in: .current))
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(QuietCards.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(2)
+            }
+
+            // Строка 3: подпись вплотную перед таймером, на одной базовой линии.
+            // При устаревших данных вместо подписи фазы — «ОБНОВИТЕ ПРИЛОЖЕНИЕ»,
+            // а вместо идущего таймера — «—»: цифры уже не про эту станцию.
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(
+                    stale
+                        ? LocalizedStringKey("ОБНОВИТЕ ПРИЛОЖЕНИЕ")
+                        : TripActivityStaleness.timerLabel(for: state.phase)
+                )
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(QuietCards.textTertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .layoutPriority(1)
+
+                if stale {
+                    Text("—")
+                        .font(.system(size: 28, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(QuietCards.textTertiary)
+                        .lineLimit(1)
+                        .frame(width: 118, alignment: .leading)
+                        .layoutPriority(2)
+                } else {
+                    Text(state.eventDate, style: .timer)
+                        .font(.system(size: 28, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: 118, alignment: .leading)
+                        .layoutPriority(2)
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            QuietProgressBar(
+                value: state.progress,
+                height: 2,
+                track: QuietCards.track,
+                accent: accent
+            )
+            .padding(.top, 3)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// Акцент из контента активности: не зависит от App Group и entitlement.
     private var accent: Color { Color(hex: state.accentHex) }
-
-    /// Подпись фазы: приходит из приложения на выбранном языке.
-    /// `nil` (активность старой версии) — подпись по фазе.
-    private var caption: String {
-        if let caption = state.caption, !caption.isEmpty { return caption }
-        switch state.phase {
-        case .some(.dwelling): return "СТОЯНКА"
-        case .some(.finished): return "РЕЙС ЗАВЕРШЁН"
-        default: return "ДО ПРИБЫТИЯ"
-        }
-    }
 }
 
 #endif

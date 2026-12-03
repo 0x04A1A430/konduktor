@@ -5,7 +5,10 @@ struct KonduktorApp: App {
     /// Только для быстрых действий с иконки (ярлыки из `project.yml`).
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
-    @StateObject private var store = TripStore.bootstrap()
+    @StateObject private var store: TripStore
+
+    /// Учёт вагона: живёт рядом с рейсом и хранит отметки по его `id`.
+    @StateObject private var checks: ChecklistStore
 
     /// Закреплённые расписания — общий экземпляр для списка новых рейсов.
     @StateObject private var pinnedRoutes = PinnedRoutesStore.shared
@@ -20,6 +23,13 @@ struct KonduktorApp: App {
     @StateObject private var accentObserver = AccentObserver()
 
     init() {
+        let trips = TripStore.bootstrap()
+        _store = StateObject(wrappedValue: trips)
+        // Демо-рейс не пишет отметки на диск: он живёт только в памяти.
+        _checks = StateObject(
+            wrappedValue: ChecklistStore(trips: trips, persistence: !trips.demoFlags.demo)
+        )
+
         // App Group видит выбранный акцент/стекло/тему (виджет, Live Activity).
         SharedDefaultsKey.syncFromStandard()
         // Один раз за запуск: недельная уборка кэшей (рейс и история не трогаются).
@@ -32,6 +42,7 @@ struct KonduktorApp: App {
         WindowGroup {
             root
                 .environmentObject(store)
+                .environmentObject(checks)
                 .environmentObject(pinnedRoutes)
                 .preferredColorScheme(Theme.Appearance.apply(appearanceRaw))
         }
@@ -43,11 +54,11 @@ struct KonduktorApp: App {
         let language = AppLanguage(rawValue: languageRaw) ?? .system
         if let locale = language.locale {
             RootView()
-                .id(accentObserver.choice)
+                .id(accentObserver.identity)
                 .environment(\.locale, locale)
         } else {
             RootView()
-                .id(accentObserver.choice)
+                .id(accentObserver.identity)
         }
     }
 }

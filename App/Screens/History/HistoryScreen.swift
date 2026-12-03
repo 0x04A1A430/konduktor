@@ -437,13 +437,13 @@ private struct HistoryTripCard: View {
     private var departureTime: String? {
         guard let station = record.trip.stations.first(where: { $0.departure != nil }),
               let date = station.departure else { return nil }
-        return TripFormat.clock(date, in: station.timeZone)
+        return TimeDisplay.clock(date, at: station.timeZone)
     }
 
     private var arrivalTime: String? {
         guard let station = record.trip.stations.last(where: { $0.arrival != nil }),
               let date = station.arrival else { return nil }
-        return TripFormat.clock(date, in: station.timeZone)
+        return TimeDisplay.clock(date, at: station.timeZone)
     }
 
     private var timesText: String? {

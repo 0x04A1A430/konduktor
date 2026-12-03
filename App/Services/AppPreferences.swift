@@ -6,8 +6,9 @@ import WidgetKit
 // MARK: - Accent
 
 /// Палитра акцента выбирается в настройках и живёт в `UserDefaults`
-/// (`StorageKey.accentColor`). Само определение — в Shared
-/// (`Theme.AccentChoice`), чтобы его видел и Widget-таргет.
+/// (`StorageKey.accentColor`; пользовательский цвет — `StorageKey.accentCustom`).
+/// Само определение — в Shared (`Theme.AccentChoice`), чтобы его видел и
+/// Widget-таргет.
 typealias AccentChoice = Theme.AccentChoice
 
 // MARK: - Language
@@ -101,12 +102,21 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 /// Следит за сменой палитры акцента. `Theme.Color.accent*` читают групповое
 /// хранилище (`SharedDefaultsKey.store`) при каждом обращении, но SwiftUI о
-/// ключе не знает: `KonduktorApp` вешает `.id(observer.choice)` на `RootView`,
+/// ключе не знает: `KonduktorApp` вешает `.id(observer.identity)` на `RootView`,
 /// чтобы всё дерево перерисовалось после выбора в настройках.
 /// Настройки пишут в `.standard` через `@AppStorage`, поэтому наблюдатель
 /// сначала переносит выбор в App Group — его же читают виджет и Live Activity.
 final class AccentObserver: ObservableObject {
     @Published private(set) var choice: Theme.AccentChoice
+    /// HEX пользовательского цвета (`Theme.AccentChoice.customHex`).
+    /// Меняется вместе с выбором `.custom`, чтобы `.id` перерисовал дерево.
+    @Published private(set) var customHex: String
+
+    /// Значение для `.id(...)`: у `.custom` `rawValue` не меняется при смене
+    /// цвета, поэтому в идентичность входит и HEX.
+    var identity: String {
+        choice == .custom ? "custom:\(customHex)" : choice.rawValue
+    }
 
     private var token: NSObjectProtocol?
 
@@ -115,6 +125,7 @@ final class AccentObserver: ObservableObject {
         // поэтому на старте выбор переносится в App Group поверх старого.
         SharedDefaultsKey.syncFromStandard(overwrite: true)
         choice = Theme.AccentChoice.current
+        customHex = Theme.AccentChoice.customHex
         // object: nil — ловим и `.standard` (настройки), и запись в App Group.
         token = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
@@ -124,8 +135,10 @@ final class AccentObserver: ObservableObject {
             guard let self else { return }
             SharedDefaultsKey.syncFromStandard(overwrite: true)
             let next = Theme.AccentChoice.current
-            if next != self.choice {
+            let nextHex = Theme.AccentChoice.customHex
+            if next != self.choice || nextHex != self.customHex {
                 self.choice = next
+                self.customHex = nextHex
                 // Домашний виджет перерисуется сразу, не ждём timeline.
                 WidgetCenter.shared.reloadAllTimelines()
                 // Уже показанная Live Activity сама не перерисуется: отправляем

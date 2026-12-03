@@ -156,10 +156,10 @@ struct RouteRow: View {
                 }
             }
 
-            if !metaParts.isEmpty || countdownText != nil {
+            if metaText != nil || countdownText != nil {
                 HStack(spacing: Theme.Space.s) {
-                    if !metaParts.isEmpty {
-                        Text(metaParts.joined(separator: Metrics.metaSeparator))
+                    if let text = metaText {
+                        text
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -170,7 +170,7 @@ struct RouteRow: View {
                     }
                 }
                 .font(Theme.Typo.footnote)
-                .foregroundStyle(Theme.Color.textTertiary)
+                .foregroundStyle(Theme.Color.textSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,18 +187,35 @@ struct RouteRow: View {
     }
 
     /// «214 км · стоянка 4 мин · Левая» — только известные части.
-    private var metaParts: [String] {
-        var parts: [String] = []
+    /// Само значение стоянки — акцентом и полужирным: это главная цифра строки.
+    private var metaText: Text? {
+        var pieces: [AttributedString] = []
         if let text = distanceText {
-            parts.append(text)
+            pieces.append(AttributedString(text))
         }
-        if let dwell = station.station.dwellMinutes, dwell > 0 {
-            parts.append("стоянка \(dwell) мин")
+        if let dwell = dwellMinutes {
+            var piece = AttributedString("стоянка ")
+            var value = AttributedString("\(dwell) мин")
+            value.foregroundColor = Theme.Color.accent
+            value.font = Theme.Typo.footnote.weight(.semibold)
+            piece.append(value)
+            pieces.append(piece)
         }
         if let text = platformText {
-            parts.append(text)
+            pieces.append(AttributedString(text))
         }
-        return parts
+        guard var result = pieces.first else { return nil }
+        for piece in pieces.dropFirst() {
+            result.append(AttributedString(Metrics.metaSeparator))
+            result.append(piece)
+        }
+        return Text(result)
+    }
+
+    /// Минуты стоянки: 0 и отсутствие значения — не показываем вовсе.
+    private var dwellMinutes: Int? {
+        guard let dwell = station.station.dwellMinutes, dwell > 0 else { return nil }
+        return dwell
     }
 
     private var distanceText: String? {
@@ -243,12 +260,12 @@ struct RouteRow: View {
 
     private var mainTime: String {
         guard let date = station.arrival ?? station.departure else { return "" }
-        return TripFormat.clock(date, in: station.station.timeZone)
+        return TimeDisplay.clock(date, at: station.station.timeZone)
     }
 
     private var secondaryTime: String? {
         guard station.arrival != nil, let departure = station.departure else { return nil }
-        return TripFormat.clock(departure, in: station.station.timeZone)
+        return TimeDisplay.clock(departure, at: station.station.timeZone)
     }
 
     // MARK: - State

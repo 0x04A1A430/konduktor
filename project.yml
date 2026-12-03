@@ -35,6 +35,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Рейс
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:
@@ -74,9 +76,13 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Alternate icons for the accent palette; Xcode turns these into
         # CFBundleAlternateIcons. Sets are built by Tools/make_icon.py.
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconAmber AppIconLavender AppIconTeal AppIconRose AppIconBlue AppIconGreen"
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconAmber AppIconLavender AppIconTeal AppIconRose AppIconBlue AppIconGreen AppIconGrey"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO
+        # Version is bumped by hand (MARKETING_VERSION); the build number comes
+        # from the CI run number (CURRENT_PROJECT_VERSION overridden in build.yml).
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "1"
     dependencies:
       - package: Core
       - target: Widget
@@ -97,6 +103,8 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Рейс
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
@@ -110,6 +118,9 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: NO
+        # Kept in sync with the App target: widget version must match the host.
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "1"
     dependencies:
       - package: Core
 

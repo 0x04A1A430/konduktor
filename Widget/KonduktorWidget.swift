@@ -57,88 +57,89 @@ struct TripLiveActivityWidget: Widget {
             .activityBackgroundTint(Theme.Color.elevated)
         } dynamicIsland: { context in
             DynamicIsland {
-                // Замыкающая зона: только опоздание, без дублирования таймера.
-                DynamicIslandExpandedRegion(.trailing) {
-                    DelayText(
-                        minutes: context.state.delayMinutes,
-                        size: 12,
-                        onAccent: Color(hex: context.state.onAccentHex)
-                    )
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
+                // Левая зона: транспорт и номер поезда, без станции.
+                DynamicIslandExpandedRegion(.leading) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "tram.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color(hex: context.state.accentHex))
 
-                // Нижняя зона во всю ширину: одна строка «трамвай + номер … таймер
-                // у правого края», ниже станция и плоский прогресс. Таймер живёт
-                // в одном HStack с левым блоком, поэтому центрироваться не может.
-                DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "tram.fill")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(Color(hex: context.state.accentHex))
-
-                                Text(context.attributes.trainNumber)
-                                    .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(QuietCards.textSecondary)
-                                    .lineLimit(1)
-                            }
-
-                            Spacer(minLength: 8)
-
-                            Text(context.state.eventDate, style: .timer)
-                                .font(.system(size: 24, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(Color(hex: context.state.accentHex))
-                                .frame(minWidth: 96, alignment: .trailing)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .layoutPriority(2)
-                        }
-
-                        Text(context.state.stationName)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(QuietCards.textPrimary)
+                        Text(context.attributes.trainNumber)
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(QuietCards.textSecondary)
                             .lineLimit(1)
-                            .truncationMode(.tail)
-                            .minimumScaleFactor(0.85)
-
-                        QuietProgressBar(
-                            value: context.state.progress,
-                            height: 2,
-                            track: QuietCards.track,
-                            accent: Color(hex: context.state.accentHex)
-                        )
-                        .padding(.top, 1)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
+
+                // Правая зона: подпись «ДО ПРИБЫТИЯ / ДО ОТПРАВЛЕНИЯ / ДО КОНЦА
+                // РЕЙСА» и таймер в слоте 96pt. Нижней зоны нет: остров
+                // читается компактной строкой, а не панелью во всю ширину.
+                DynamicIslandExpandedRegion(.trailing) {
+                    TimelineView(.periodic(from: .now, by: 15)) { timeline in
+                        expandedTrailing(at: timeline.date, state: context.state)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             } compactLeading: {
-                HStack(spacing: 4) {
-                    Image(systemName: "tram.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(hex: context.state.accentHex))
-
-                    Spacer(minLength: 0)
-                }
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(hex: context.state.accentHex))
             } compactTrailing: {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-
-                    Text(context.state.eventDate, style: .timer)
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(Color(hex: context.state.accentHex))
-                        .frame(minWidth: 54, alignment: .trailing)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .layoutPriority(2)
-                }
+                Text(context.state.eventDate, style: .timer)
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color(hex: context.state.accentHex))
+                    .frame(width: 54, alignment: .trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .layoutPriority(2)
             } minimal: {
                 Image(systemName: "tram.fill")
                     .foregroundStyle(Color(hex: context.state.accentHex))
             }
             .keylineTint(Color(hex: context.state.accentHex))
         }
+    }
+
+    // MARK: Expanded trailing
+
+    /// Подпись и таймер раскрытого острова. Когда данные протухли, подпись
+    /// убираем и гасим цифры: станция на экране уже не текущая.
+    @ViewBuilder
+    private func expandedTrailing(
+        at date: Date,
+        state: TripActivityAttributes.ContentState
+    ) -> some View {
+        let stale = TripActivityStaleness.isStale(eventDate: state.eventDate, at: date)
+        let accent = Color(hex: state.accentHex)
+
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if !stale {
+                Text(TripActivityStaleness.timerLabel(for: state.phase))
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundStyle(QuietCards.textTertiary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if stale {
+                Text("—")
+                    .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(QuietCards.textTertiary)
+                    .frame(width: 96, alignment: .trailing)
+                    .lineLimit(1)
+            } else {
+                Text(state.eventDate, style: .timer)
+                    .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(accent)
+                    .frame(width: 96, alignment: .trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .layoutPriority(2)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 

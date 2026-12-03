@@ -879,7 +879,7 @@ struct NewTripScreen: View {
 
     private func schedulePreview(_ template: ScheduleTemplate) -> some View {
         let start = TripBuilder.makeTrip(template: template, departureDay: departureDay).startDate
-        let clock = TripFormat.clock(start, in: zone(for: template.stops.first))
+        let clock = TimeDisplay.clock(start, at: zone(for: template.stops.first))
         let stops = template.stops
 
         return VStack(alignment: .leading, spacing: 0) {
@@ -921,7 +921,7 @@ struct NewTripScreen: View {
     private func stopRow(_ stop: ScheduleStop, start: Date) -> some View {
         let offset = stop.departureOffset ?? stop.arrivalOffset ?? 0
         let stamp = start.addingTimeInterval(TimeInterval(offset * 60))
-        let time = TripFormat.clock(stamp, in: zone(for: stop))
+        let time = TimeDisplay.clock(stamp, at: zone(for: stop))
         let isEdge = matchesStation(stop.name, station: fromStation)
             || matchesStation(stop.name, station: toStation)
 

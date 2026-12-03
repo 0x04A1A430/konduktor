@@ -42,6 +42,8 @@ Alternate icons: one app-icon set per accent choice (``AppIconAmber``,
 ``AppIconLavender``, ...). Each set is a single 1024 px all-purpose slot
 holding the same railcar with the stripe repainted. Set names match
 ``Theme.AccentChoice`` raw values so ``AppIconChanger`` can map them 1:1.
+A custom accent (``.custom``) gets ``AppIconGrey``: the same geometry in a
+flat greyscale, so the home screen keeps a neutral mark instead of a tint.
 
 Usage:
     python3 Tools/make_icon.py            # rewrite every icon PNG
@@ -107,6 +109,34 @@ ACCENTS = (
     ("Blue", (0x8F, 0xB3, 0xE8)),
     ("Green", (0x8F, 0xC4, 0x9B)),
 )
+
+# Grey alternate (`AppIconGrey`): the railcar in strict greyscale, for the
+# custom accent. Same geometry; roles map onto the icon brief's clock palette:
+# plate #2A2A2C, ring #4A4A4E (body), ticks #5E5E63 (rim, wheels),
+# hour hand #E6E6E6 (headlight), minute hand #9A9A9E (stripe),
+# cap #CFCFD2 (headlight ring), windscreen = plate.
+GREY_TILE = (0x2A, 0x2A, 0x2C)
+GREY_RING = (0x4A, 0x4A, 0x4E)
+GREY_TICKS = (0x5E, 0x5E, 0x63)
+GREY_HOUR = (0xE6, 0xE6, 0xE6)
+GREY_MINUTE = (0x9A, 0x9A, 0x9E)
+GREY_CAP = (0xCF, 0xCF, 0xD2)
+
+GREY_NAME = "Grey"
+
+GREY_PALETTE = {
+    "flat": True,
+    "tile_edge": GREY_TILE,
+    "tile_centre": GREY_TILE,
+    "body": GREY_RING,
+    "rim": GREY_TICKS,
+    "glass": GREY_TILE,
+    "stripe": GREY_MINUTE,
+    "headlight": GREY_HOUR,
+    "headlight_alpha": HEADLIGHT_ALPHA,
+    "ring": GREY_CAP,
+    "wheel": GREY_TICKS,
+}
 
 # --- geometry ------------------------------------------------------------
 
@@ -360,6 +390,10 @@ def make_tinted():
     return _render(TINTED_PALETTE)
 
 
+def make_grey():
+    return _render(GREY_PALETTE)
+
+
 def alternate_palette(accent):
     return default_palette(accent)
 
@@ -405,13 +439,18 @@ def generate():
         _write_png(ICONSET_DIR / name, icon)
 
     for name, accent in ACCENTS:
-        directory = alternate_set_dir(name)
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / ALTERNATE_CONTENTS).write_text(
-            json.dumps(alternate_contents(), indent=2) + "\n",
-            encoding="utf-8",
-        )
-        _write_png(directory / ALTERNATE_PNG, _render(alternate_palette(accent)))
+        _write_alternate(name, _render(alternate_palette(accent)))
+    _write_alternate(GREY_NAME, make_grey())
+
+
+def _write_alternate(name, image):
+    directory = alternate_set_dir(name)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / ALTERNATE_CONTENTS).write_text(
+        json.dumps(alternate_contents(), indent=2) + "\n",
+        encoding="utf-8",
+    )
+    _write_png(directory / ALTERNATE_PNG, image)
 
 
 def _blend(over, under, alpha):
@@ -428,6 +467,14 @@ PROBES = (
     (_headlight_x(0), HEADLIGHT_CY, _blend(HEADLIGHT, BODY, HEADLIGHT_ALPHA), 10),
     (_wheel_x(0), WHEEL_TOP + WHEEL_H / 2.0, WHEEL, 8),  # wheel
     (150, 150, TILE_EDGE, 6),  # open tile, outside the mark
+)
+
+# Greyscale spot checks on AppIconGrey: body, windscreen, stripe, plate.
+GREY_PROBES = (
+    (512, 340, GREY_RING, 6),
+    (512, 445, GREY_TILE, 6),
+    (512, 549, GREY_MINUTE, 10),
+    (150, 150, GREY_TILE, 6),
 )
 
 
@@ -492,13 +539,22 @@ def _check_primary_contents():
 
 
 def _check_geometry():
-    path = ICONSET_DIR / "icon-default.png"
+    return _check_probes(ICONSET_DIR / "icon-default.png", PROBES, "AppIcon/icon-default.png")
+
+
+def _check_grey_geometry():
+    return _check_probes(
+        alternate_set_dir(GREY_NAME) / ALTERNATE_PNG, GREY_PROBES, f"AppIcon{GREY_NAME}"
+    )
+
+
+def _check_probes(path, probes, label):
     if not path.is_file():
         return False
     failures = 0
     with Image.open(path) as image:
         tile = image.convert("RGB")
-        for x, y, expected, tolerance in PROBES:
+        for x, y, expected, tolerance in probes:
             actual = tile.getpixel((int(round(x)), int(round(y))))
             delta = max(abs(a - b) for a, b in zip(actual, expected))
             if delta > tolerance:
@@ -508,7 +564,7 @@ def _check_geometry():
                 )
                 failures += 1
     if not failures:
-        print(f"OK   AppIcon/icon-default.png: {len(PROBES)} geometry probes")
+        print(f"OK   {label}: {len(probes)} geometry probes")
     return failures == 0
 
 
@@ -565,6 +621,16 @@ def check():
             failures += 1
         if not _check_alternate_contents(name):
             failures += 1
+
+    grey_directory = alternate_set_dir(GREY_NAME)
+    if not _check_png(
+        grey_directory / ALTERNATE_PNG, f"AppIcon{GREY_NAME}/{ALTERNATE_PNG}"
+    ):
+        failures += 1
+    if not _check_alternate_contents(GREY_NAME):
+        failures += 1
+    if not _check_grey_geometry():
+        failures += 1
 
     if failures:
         print(f"check failed: {failures} problem(s)")
