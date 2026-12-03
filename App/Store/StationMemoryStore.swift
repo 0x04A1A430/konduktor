@@ -105,7 +105,7 @@ final class StationMemoryStore: ObservableObject {
 
     // MARK: Persistence
 
-    private static func makeFileURL() -> URL? {
+    nonisolated private static func makeFileURL() -> URL? {
         let manager = FileManager.default
         guard let base = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
@@ -116,7 +116,7 @@ final class StationMemoryStore: ObservableObject {
         return base.appendingPathComponent(StorageKey.stationMemoryFile)
     }
 
-    private static func load(from url: URL?) -> [StationMemoryEntry] {
+    nonisolated private static func load(from url: URL?) -> [StationMemoryEntry] {
         guard let url, let data = try? Data(contentsOf: url) else { return [] }
         guard let decoded = try? StationMemoryCodec.decode(data) else { return [] }
 
