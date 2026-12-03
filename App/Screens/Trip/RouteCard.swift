@@ -11,6 +11,7 @@ struct RouteCard: View {
     @State private var appeared: Set<UUID> = []
     @State private var visible: Set<UUID> = []
     @State private var rowTops: [Int: CGFloat] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         runtime: TripRuntime,
@@ -31,18 +32,37 @@ struct RouteCard: View {
             Text("Маршрут")
                 .sectionHeader()
 
-            VStack(spacing: 0) {
-                ForEach(rows.indices, id: \.self) { index in
-                    rowView(rows[index], index: index)
-                }
-            }
-            .background(railLine)
-            .coordinateSpace(name: Metrics.space)
-            .onPreferenceChange(RowTopKey.self) { tops in
-                rowTops = tops
-            }
-            .cardStyle()
+            innerRail
+                .padding(Metrics.pageInset)
+                .background(pageShape.fill(Theme.Color.surface))
+                .clipShape(pageShape)
+                .overlay(pageShape.strokeBorder(Theme.Color.stroke, lineWidth: Metrics.hairline))
         }
+    }
+
+    /// Внутренний контейнер со сплошной заливкой: строки и рельс живут в нём.
+    private var innerRail: some View {
+        VStack(spacing: 0) {
+            ForEach(rows.indices, id: \.self) { index in
+                rowView(rows[index], index: index)
+            }
+        }
+        .padding(.vertical, Metrics.innerVPad)
+        .background(railLine)
+        .coordinateSpace(name: Metrics.space)
+        .onPreferenceChange(RowTopKey.self) { tops in
+            rowTops = tops
+        }
+        .background(innerShape.fill(Theme.Color.surface2))
+        .clipShape(innerShape)
+    }
+
+    private var pageShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+    }
+
+    private var innerShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Metrics.innerRadius, style: .continuous)
     }
 
     // MARK: - Rail
@@ -95,7 +115,7 @@ struct RouteCard: View {
         )
         .id(row.id)
         .opacity(visible.contains(row.id) ? 1 : 0)
-        .offset(y: visible.contains(row.id) ? 0 : Metrics.revealOffset)
+        .offset(y: reduceMotion || visible.contains(row.id) ? 0 : Metrics.revealOffset)
         .contentShape(Rectangle())
         .onTapGesture {
             Haptics.selection()
@@ -121,6 +141,10 @@ struct RouteCard: View {
     private func reveal(_ id: UUID, index: Int) {
         guard !appeared.contains(id) else { return }
         appeared.insert(id)
+        if reduceMotion {
+            visible.insert(id)
+            return
+        }
         let delay = Double(index) * Metrics.stagger
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -149,6 +173,11 @@ private enum Metrics {
     /// 8 (padding строки) + 56 (время) + 12 + 12 (середина колонки рельса 24).
     static let lineX: CGFloat = 8 + 56 + 12 + 12 - 1
     static let passedLineOpacity: Double = 0.35
+
+    static let pageInset: CGFloat = 8
+    static let innerRadius: CGFloat = 20
+    static let innerVPad: CGFloat = 4
+    static let hairline: CGFloat = 1
 
     static let stagger: Double = 0.04
     static let revealOffset: CGFloat = 12

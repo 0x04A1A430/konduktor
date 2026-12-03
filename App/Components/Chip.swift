@@ -30,12 +30,14 @@ enum ChipTone {
 // MARK: - Metrics
 
 private enum ChipMetrics {
-    static let height: CGFloat = 28
+    static let height: CGFloat = Theme.Metric.chipHeight
     static let hPadding: CGFloat = 10
+    static let radius: CGFloat = Theme.Radius.chip
 }
 
 // MARK: - Chip
 
+/// Тональная метка: радиус 8, высота 28, заливка тона 14 %, текст тем же тоном.
 struct Chip: View {
     let text: String
     var symbol: String?
@@ -73,17 +75,21 @@ struct Chip: View {
         HStack(spacing: Theme.Space.xs) {
             if let symbol {
                 Image(systemName: symbol)
-                    .font(Theme.Typo.caption)
+                    .font(Theme.Typo.caption2.weight(.semibold))
             }
             Text(LocalizedStringKey(text))
                 .font(Theme.Typo.footnote.weight(.semibold))
+                .tracking(0.2)
                 .lineLimit(1)
         }
         .foregroundStyle(tone.foreground)
         .padding(.horizontal, ChipMetrics.hPadding)
         .frame(minHeight: ChipMetrics.height)
-        .background(Capsule().fill(tone.background))
-        .overlay(Capsule().strokeBorder(Theme.Color.stroke, lineWidth: 1))
-        .contentShape(Capsule())
+        .background(chipShape.fill(tone.background))
+        .contentShape(chipShape)
+    }
+
+    private var chipShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: ChipMetrics.radius, style: .continuous)
     }
 }

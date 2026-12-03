@@ -184,7 +184,7 @@ struct RouteRow: View {
     private var rowBackground: some View {
         if isCurrent {
             RoundedRectangle(cornerRadius: Metrics.currentCorner, style: .continuous)
-                .fill(Theme.Color.accentSoft)
+                .fill(Theme.Color.accent.opacity(Metrics.currentFillOpacity))
         } else {
             Color.clear
         }
@@ -217,6 +217,7 @@ private enum Metrics {
     static let diamondRotation: Double = 45
 
     static let currentCorner: CGFloat = 16
+    static let currentFillOpacity: Double = 0.16
     static let techChipHPadding: CGFloat = 6
     static let techChipVPadding: CGFloat = 2
 }

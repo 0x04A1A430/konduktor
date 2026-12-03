@@ -27,9 +27,9 @@ struct HintCard: View {
     }
 
     private var card: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         return HStack(alignment: .top, spacing: Theme.Space.m) {
-            IconBadge(symbol: symbol)
+            IconBadge(symbol: symbol, size: 24)
 
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 Text(LocalizedStringKey(title))
@@ -50,7 +50,7 @@ struct HintCard: View {
                 }
             } label: {
                 Image(systemName: "xmark")
-                    .font(Theme.Typo.caption)
+                    .font(Theme.Typo.caption2.weight(.semibold))
                     .foregroundStyle(Theme.Color.textTertiary)
                     .frame(width: Theme.Space.xxl, height: Theme.Space.xxl)
                     .contentShape(Rectangle().inset(by: -10))
@@ -58,15 +58,10 @@ struct HintCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Скрыть подсказку")
         }
-        .padding(Theme.Space.l)
-        .background(
-            ZStack {
-                shape.fill(Theme.Color.surface2)
-                shape.fill(Theme.Fill.card)
-            }
-        )
+        .padding(Theme.Space.card)
+        .background(shape.fill(Theme.Color.surface2))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: 1))
+        .overlay(shape.strokeBorder(Theme.Color.outline, lineWidth: 1))
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
     }
 }

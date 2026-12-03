@@ -26,6 +26,7 @@ struct HeroCard: View {
     let showSeconds: Bool
 
     @State private var displayedTime: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(runtime: TripRuntime, showSeconds: Bool = true) {
         self.runtime = runtime
@@ -86,7 +87,7 @@ struct HeroCard: View {
         .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: Metrics.border))
         .shadow(color: Theme.Color.heroShadow, radius: Metrics.shadowRadius, x: 0, y: Metrics.shadowY)
         .onChangeCompat(of: timerValue) { newValue in
-            withAnimation(.easeInOut(duration: Metrics.timerAnimation)) {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: Metrics.timerAnimation)) {
                 displayedTime = newValue
             }
         }
@@ -100,13 +101,7 @@ struct HeroCard: View {
 
     private var heroBackground: some View {
         ZStack {
-            shape.fill(
-                LinearGradient(
-                    colors: [Theme.Color.surface, Theme.Color.surface2],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
+            shape.fill(Theme.Color.surface)
             shape.fill(
                 RadialGradient(
                     colors: [
@@ -144,7 +139,10 @@ struct HeroCard: View {
                     .offset(x: fillWidth - Metrics.dot / 2)
             }
             .frame(width: width, height: Metrics.dot, alignment: .leading)
-            .animation(.easeInOut(duration: Metrics.barAnimation), value: fraction)
+            .animation(
+                reduceMotion ? nil : .easeInOut(duration: Metrics.barAnimation),
+                value: fraction
+            )
         }
         .frame(height: Metrics.dot)
         .allowsHitTesting(false)
@@ -252,17 +250,18 @@ private enum Metrics {
     static let tracking: CGFloat = 0.8
     static let stationFont = Font.system(size: 28, weight: .semibold)
     static let border: CGFloat = 1
-    static let shadowRadius: CGFloat = 24
-    static let shadowY: CGFloat = 10
     static let glowOpacity: Double = 0.08
     static let glowRadius: CGFloat = 240
+
+    /// e1: лёгкая тень покоя под карточкой.
+    static let shadowRadius: CGFloat = 12
+    static let shadowY: CGFloat = 4
 
     static let barHeight: CGFloat = 6
     static let dot: CGFloat = 14
     static let dotGlowOpacity: Double = 0.4
     static let dotGlowRadius: CGFloat = 8
     static let barAnimation: Double = 0.3
-
     static let timerAnimation: Double = 0.25
     static let lateThreshold: TimeInterval = 60
     static let accentThreshold: TimeInterval = 600

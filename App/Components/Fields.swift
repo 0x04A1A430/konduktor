@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Metrics
 
 private enum FieldMetrics {
-    static let minHeight: CGFloat = 52
+    static let minHeight: CGFloat = Theme.Metric.rowHeight
     static let radius: CGFloat = Theme.Radius.inner
     static let padding: CGFloat = 14
     static let border: CGFloat = 1
@@ -22,14 +22,14 @@ private struct StyledFieldModifier: ViewModifier {
             .padding(.horizontal, FieldMetrics.padding)
             .padding(.vertical, FieldMetrics.padding)
             .frame(maxWidth: .infinity, minHeight: FieldMetrics.minHeight, alignment: .leading)
-            .background(shape.fill(Theme.Color.surface2))
+            .background(shape.fill(Theme.Color.surface3))
             .clipShape(shape)
             .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: FieldMetrics.border))
     }
 }
 
 extension View {
-    /// Единая «коробка» поля: surface2, радиус 14, мин. высота 52.
+    /// Единая «коробка» поля: inset-поверхность, радиус 16, мин. высота 52.
     func styledField() -> some View {
         modifier(StyledFieldModifier())
     }
@@ -56,12 +56,11 @@ struct LabeledField<Content: View>: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: FieldMetrics.radius, style: .continuous)
         let focused = isFocused.wrappedValue
-        return VStack(alignment: .leading, spacing: Theme.Space.xs) {
+        return VStack(alignment: .leading, spacing: Theme.Space.s) {
             Text(LocalizedStringKey(title))
                 .font(Theme.Typo.caption)
-                .textCase(.uppercase)
-                .tracking(0.8)
-                .foregroundStyle(Theme.Color.textTertiary)
+                .tracking(Theme.Metric.sectionTracking)
+                .foregroundStyle(Theme.Color.textSecondary)
 
             content
                 .font(Theme.Typo.body)
@@ -71,7 +70,7 @@ struct LabeledField<Content: View>: View {
                 .padding(.horizontal, FieldMetrics.padding)
                 .padding(.vertical, FieldMetrics.padding)
                 .frame(maxWidth: .infinity, minHeight: FieldMetrics.minHeight, alignment: .leading)
-                .background(shape.fill(Theme.Color.surface2))
+                .background(shape.fill(Theme.Color.surface3))
                 .clipShape(shape)
                 .overlay(
                     shape.strokeBorder(
@@ -115,7 +114,7 @@ struct StationNoteEditor: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: FieldMetrics.editorMinHeight, alignment: .topLeading)
-        .background(shape.fill(Theme.Color.surface2))
+        .background(shape.fill(Theme.Color.surface3))
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
