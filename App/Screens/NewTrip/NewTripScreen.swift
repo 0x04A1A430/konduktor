@@ -19,12 +19,14 @@ private enum NTMetrics {
     /// Поле шторки.
     static let screenPadding: CGFloat = 14
     static let panelRadius: CGFloat = 12
-    /// Отступ выпадающего списка от верха поля (40 + 2).
-    static let overlayGap: CGFloat = 42
     static let stationLimit = 24
     static let trainLimit = 24
-    /// Прокручиваемая высота выпадающего списка (5 строк).
-    static let suggestionListHeight: CGFloat = rowHeight * 8
+    /// Куда можно уехать из выбранной станции: столько подсказок — не больше.
+    static let destinationLimit = 8
+    /// Строка встроенного списка подсказок — просторнее поля формы.
+    static let suggestionRowHeight: CGFloat = 44
+    /// Прокрутка включается только с девятой строки; до восьми — по контенту.
+    static let suggestionMaxRows = 8
     static let pinnedLimit = 4
     static let routeTrainCap = 200
     /// Колонка номера поезда в живой строке tutu.ru.
@@ -122,7 +124,7 @@ struct NewTripScreen: View {
                         pinnedSection
                     }
                     fieldsBlock
-                    if hasRoute {
+                    if hasRoute, tutuEnabled {
                         trainResultsBlock
                     }
                     if let template = selectedTemplate {
@@ -290,13 +292,12 @@ struct NewTripScreen: View {
                 )
             )
 
-            if showsStationOverlay(field) {
-                stationOverlay(field)
-                    .padding(.top, 4)
-                    .transition(.opacity)
+            if showsStationPanel(field) {
+                suggestionsPanel(field)
+                    .padding(.top, NTMetrics.blockSpacing - NTMetrics.labelSpacing)
             }
         }
-        .animation(.easeInOut(duration: 0.15), value: showsStationOverlay(field))
+        .animation(.easeInOut(duration: 0.15), value: showsStationPanel(field))
     }
 
     private var trainField: some View {
@@ -332,20 +333,13 @@ struct NewTripScreen: View {
                     lineWidth: isActive ? 1.5 : 1
                 )
             )
-            .overlay(
-                fieldShape.strokeBorder(
-                    isActive ? Theme.Color.primary : Theme.Color.outlineVariant,
-                    lineWidth: isActive ? 1.5 : 1
-                )
-            )
 
-            if showsTrainOverlay {
-                trainOverlay
-                    .padding(.top, 4)
-                    .transition(.opacity)
+            if showsTrainPanel {
+                suggestionsPanel(.train)
+                    .padding(.top, NTMetrics.blockSpacing - NTMetrics.labelSpacing)
             }
         }
-        .animation(.easeInOut(duration: 0.15), value: showsTrainOverlay)
+        .animation(.easeInOut(duration: 0.15), value: showsTrainPanel)
     }
 
     /// Дата отправления: компактная строка «ср, 4 декабря» с шевроном открывает
@@ -473,30 +467,49 @@ struct NewTripScreen: View {
         RoundedRectangle(cornerRadius: NTMetrics.panelRadius, style: .continuous)
     }
 
-    // MARK: Station suggestions
+    // MARK: Suggestion panels
 
-    /// Подсказки появляются с первого символа и не висят на выбранной станции.
-    private func showsStationOverlay(_ field: Field) -> Bool {
-        guard focus == field, !isStationChosen(field) else { return false }
+    /// Общая панель подсказок для всех трёх полей: карточка в потоке прямо под
+    /// полем. Раньше список рисовался оверлеем и получал в предложение рамку
+    /// поля — 40 pt, поэтому влезала ровно одна строка.
+    private func suggestionsPanel(_ field: Field) -> some View {
+        let rows = suggestionRows(field)
 
-        let query = trimmed(field == .from ? fromQuery : toQuery)
-        if !query.isEmpty { return true }
-        return field == .to && fromStation != nil
+        return Panel(padding: 0) {
+            if rows > NTMetrics.suggestionMaxRows {
+                ScrollView(.vertical) {
+                    suggestionRowsStack(field)
+                }
+                .frame(
+                    maxHeight: CGFloat(NTMetrics.suggestionMaxRows)
+                        * NTMetrics.suggestionRowHeight
+                )
+            } else {
+                suggestionRowsStack(field)
+            }
+        }
+        .transition(.opacity)
+        .animation(.easeInOut(duration: 0.15), value: rows)
     }
 
-    private func isStationChosen(_ field: Field) -> Bool {
-        let station = field == .from ? fromStation : toStation
-        guard let station else { return false }
-        let query = field == .from ? fromQuery : toQuery
-        return folded(station) == folded(query)
+    /// Строк в панели — то же число двигает анимацию высоты.
+    private func suggestionRows(_ field: Field) -> Int {
+        field == .train ? trainSuggestions.count : stationSuggestions(field).count
     }
 
-    private func stationOverlay(_ field: Field) -> some View {
+    @ViewBuilder
+    private func suggestionRowsStack(_ field: Field) -> some View {
+        if field == .train {
+            trainSuggestionRows
+        } else {
+            stationSuggestionRows(field)
+        }
+    }
+
+    private func stationSuggestionRows(_ field: Field) -> some View {
         let items = stationSuggestions(field)
-        let shape = RoundedRectangle(cornerRadius: NTMetrics.panelRadius, style: .continuous)
 
-        return ScrollView(.vertical, showsIndicators: true) {
-            VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             if items.isEmpty {
                 emptyRow
             } else {
@@ -510,7 +523,7 @@ struct NewTripScreen: View {
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, NTMetrics.fieldPadding)
-                            .frame(height: NTMetrics.rowHeight)
+                            .frame(height: NTMetrics.suggestionRowHeight)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -520,14 +533,40 @@ struct NewTripScreen: View {
                     }
                 }
             }
+        }
+    }
+
+    private var trainSuggestionRows: some View {
+        let items = trainSuggestions
+
+        return VStack(spacing: 0) {
+            if items.isEmpty {
+                emptyRow
+            } else {
+                ForEach(Array(items.indices), id: \.self) { index in
+                    trainRow(
+                        items[index],
+                        selected: selectedTemplate == items[index],
+                        height: NTMetrics.suggestionRowHeight
+                    ) {
+                        pickTrain(items[index])
+                    }
+                    if index < items.count - 1 {
+                        Rule(color: Theme.Color.outlineVariant, height: 0.5)
+                    }
+                }
             }
         }
-        .frame(maxHeight: NTMetrics.suggestionListHeight)
-        .scrollIndicators(.visible)
-        .background(shape.fill(Theme.Color.elevated))
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.Color.outlineVariant, lineWidth: 1))
-        .shadow(color: Theme.Color.shadowSoft, radius: 12, x: 0, y: 4)
+    }
+
+    /// Подсказки станции: с первого символа, а «Куда» — ещё и до ввода,
+    /// если «Откуда» уже выбрана (достижимые конечные).
+    private func showsStationPanel(_ field: Field) -> Bool {
+        guard focus == field else { return false }
+
+        let query = trimmed(field == .from ? fromQuery : toQuery)
+        if !query.isEmpty { return true }
+        return field == .to && fromStation != nil
     }
 
     private func stationSuggestions(_ field: Field) -> [String] {
@@ -544,79 +583,67 @@ struct NewTripScreen: View {
         return []
     }
 
-    /// Куда реально ходят поезда из выбранной станции: конечные остановки,
-    /// по алфавиту, первые 8 — поле «Куда» никогда не остаётся пустым.
+    /// Куда реально ходят поезда из выбранной станции: все станции, которые
+    /// встречаются ПОСЛЕ неё хотя бы в одном графике, по алфавиту, первые 8 —
+    /// не только конечные, поезд может останавливаться и дальше по пути.
     private func destinations(from station: String) -> [String] {
+        let stationKey = folded(station)
         let trains = ScheduleCatalog.trains(from: station, limit: NTMetrics.routeTrainCap)
         var names: [String] = []
         var seen = Set<String>()
 
         for template in trains {
-            guard let last = template.stops.last else { continue }
-            let key = folded(last.name)
-            guard key != folded(station), seen.insert(key).inserted else { continue }
-            names.append(last.name)
+            guard
+                let start = template.stops.firstIndex(where: { folded($0.name) == stationKey })
+            else { continue }
+
+            for stop in template.stops.dropFirst(start + 1) {
+                let key = folded(stop.name)
+                guard key != stationKey, seen.insert(key).inserted else { continue }
+                names.append(stop.name)
+            }
         }
 
         return Array(
-            names.sorted { folded($0) < folded($1) }.prefix(NTMetrics.stationLimit)
+            names.sorted { folded($0) < folded($1) }.prefix(NTMetrics.destinationLimit)
         )
     }
 
     // MARK: Train suggestions
 
-    private var showsTrainOverlay: Bool {
-        focus == .train && !trimmed(trainQuery).isEmpty
-    }
-
-    private var trainOverlay: some View {
-        let items = ScheduleCatalog.suggestTrains(trainQuery, limit: NTMetrics.trainLimit)
-        let shape = RoundedRectangle(cornerRadius: NTMetrics.panelRadius, style: .continuous)
-
-        return ScrollView(.vertical, showsIndicators: true) {
-            VStack(spacing: 0) {
-                if items.isEmpty {
-                    emptyRow
-                } else {
-                    ForEach(Array(items.indices), id: \.self) { index in
-                        trainRow(items[index], selected: selectedTemplate == items[index]) {
-                            pickTrain(items[index])
-                        }
-                        if index < items.count - 1 {
-                            Rule(color: Theme.Color.outlineVariant, height: 0.5)
-                        }
-                    }
-                }
-            }
+    /// Маршрут выбран — список поездов виден всегда, а ввод фильтрует его
+    /// сверху. Пока маршрута нет, список появляется на ввод номера.
+    private var showsTrainPanel: Bool {
+        if let selected = selectedTemplate, trimmed(trainQuery) == selected.trainNumber {
+            return false
         }
-        .frame(maxHeight: NTMetrics.suggestionListHeight)
-        .scrollIndicators(.visible)
-        .background(shape.fill(Theme.Color.elevated))
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.Color.outlineVariant, lineWidth: 1))
-        .shadow(color: Theme.Color.shadowSoft, radius: 12, x: 0, y: 4)
+        if hasRoute { return !routeTrains.isEmpty }
+        return focus == .train && !trimmed(trainQuery).isEmpty
     }
 
-    /// «Поезда»: живой график tutu.ru, когда источник включён, иначе офлайн-список.
+    private var trainSuggestions: [ScheduleTemplate] {
+        if hasRoute { return visibleTrains }
+
+        let query = trimmed(trainQuery)
+        guard !query.isEmpty else { return [] }
+        return ScheduleCatalog.suggestTrains(query, limit: NTMetrics.trainLimit)
+    }
+
+    /// «Поезда · tutu»: живой график. Когда источник выключен, поезда маршрута
+    /// живут карточкой прямо под полем «Поезд».
     private var trainResultsBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if tutuEnabled {
-                tutuHeader
-                    .padding(.bottom, 6)
+            tutuHeader
+                .padding(.bottom, 6)
 
-                tutuBody
-            } else {
-                SectionLabel("Поезда")
-                    .padding(.bottom, 6)
-
-                offlinePanel
-            }
+            tutuBody
         }
     }
 
     private func trainRow(
         _ template: ScheduleTemplate,
         selected: Bool,
+        height: CGFloat = NTMetrics.rowHeight,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -634,12 +661,13 @@ struct NewTripScreen: View {
 
                 Spacer(minLength: 6)
 
-                Text(verbatim: departureClock(template))
+                Text(verbatim: segmentClock(template) ?? departureClock(template))
                     .font(Theme.Typo.time)
                     .foregroundStyle(Theme.Color.textTertiary)
+                    .lineLimit(1)
             }
             .padding(.horizontal, NTMetrics.fieldPadding)
-            .frame(height: NTMetrics.rowHeight)
+            .frame(height: height)
             .background(selected ? Theme.Color.selected : Color.clear)
             .contentShape(Rectangle())
         }
@@ -652,7 +680,7 @@ struct NewTripScreen: View {
             .foregroundStyle(Theme.Color.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, NTMetrics.fieldPadding)
-            .frame(height: NTMetrics.rowHeight)
+            .frame(height: NTMetrics.suggestionRowHeight)
     }
 
     // MARK: Offline schedule
@@ -1097,7 +1125,8 @@ struct NewTripScreen: View {
     }
 
     /// Список под полем «Поезд»: без запроса — первые поезда маршрута,
-    /// с запросом — фильтр по номеру/маршруту/остановке.
+    /// с номером — фильтр того же списка по номеру (допускается «47», «047»,
+    /// «47ж», «047Ж»), с текстом — поиск по маршруту/остановкам.
     private var visibleTrains: [ScheduleTemplate] {
         let all = routeTrains
         guard !all.isEmpty else { return [] }
@@ -1106,7 +1135,19 @@ struct NewTripScreen: View {
         if query.isEmpty {
             return Array(all.prefix(NTMetrics.trainLimit))
         }
-        return ScheduleCatalog.suggestTrains(query, in: all, limit: NTMetrics.trainLimit)
+
+        let wanted = ScheduleCatalog.normalizeTrainNumber(query)
+        guard !wanted.isEmpty else {
+            return ScheduleCatalog.suggestTrains(query, in: all, limit: NTMetrics.trainLimit)
+        }
+
+        return Array(
+            all.filter {
+                let number = ScheduleCatalog.normalizeTrainNumber($0.trainNumber)
+                return number == wanted || number.hasPrefix(wanted)
+            }
+            .prefix(NTMetrics.trainLimit)
+        )
     }
 
     private var showsNoSchedule: Bool {
@@ -1220,7 +1261,19 @@ struct NewTripScreen: View {
     private func start() {
         guard let template = selectedTemplate else { return }
 
-        let trip = TripBuilder.makeTrip(template: template, departureDay: departureDay)
+        let trip: Trip
+        if let from = fromStation,
+           let to = toStation,
+           let segment = TripBuilder.makeTrip(
+               template: template,
+               from: from,
+               to: to,
+               departureDay: departureDay
+           ) {
+            trip = segment
+        } else {
+            trip = TripBuilder.makeTrip(template: template, departureDay: departureDay)
+        }
 
         if let route = pinnedRoutes.routes.first(where: {
             SavedRoutesMatcher.matches(template, route: $0)
@@ -1311,6 +1364,26 @@ struct NewTripScreen: View {
     private func matchesStation(_ name: String, station: String?) -> Bool {
         guard let station, !station.isEmpty else { return false }
         return folded(name) == folded(station)
+    }
+
+    /// «08:12 → 10:40» для выбранного отрезка; nil — если отрезок не найден.
+    private func segmentClock(_ template: ScheduleTemplate) -> String? {
+        guard let from = fromStation, let to = toStation else { return nil }
+        guard let fromIndex = template.stops.firstIndex(where: { folded($0.name) == folded(from) }),
+              let toIndex = template.stops.firstIndex(where: { folded($0.name) == folded(to) }),
+              toIndex > fromIndex else { return nil }
+
+        let fromStop = template.stops[fromIndex]
+        let toStop = template.stops[toIndex]
+        let departure = template.departureMinutes + (fromStop.departureOffset ?? 0)
+        let arrival = template.departureMinutes + (toStop.arrivalOffset ?? toStop.departureOffset ?? 0)
+        guard arrival >= departure else { return nil }
+        return "\(clockText(departure)) → \(clockText(arrival))"
+    }
+
+    private func clockText(_ minutes: Int) -> String {
+        let wrapped = ((minutes % 1440) + 1440) % 1440
+        return String(format: "%02d:%02d", wrapped / 60, wrapped % 60)
     }
 
     private func departureClock(_ template: ScheduleTemplate) -> String {

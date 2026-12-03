@@ -968,12 +968,83 @@ public enum TripBuilder {
     /// calendar); the result starts at that day's `template.departureMinutes`
     /// wall clock in the first stop's time zone.
     public static func makeTrip(template: ScheduleTemplate, departureDay: Date) -> Trip {
-        guard let first = template.stops.first else {
-            return Trip(trainNumber: template.trainNumber, startDate: departureDay, stations: [])
-        }
+        let departure = anchoredDeparture(
+            template: template,
+            departureDay: departureDay,
+            timeZone: .current
+        )
+        return makeTrip(template: template, departure: departure)
+    }
+
+    /// Builds a trip over one segment of a template: from `from` to `to`.
+    ///
+    /// The train does not have to start at `from`: both names only have to be
+    /// stops of the template, with `from` ahead of `to`. Stop times stay the
+    /// template's own — the first station keeps the departure the full route
+    /// gives it, the last keeps the arrival, and every stop in between keeps
+    /// both, so absolute dates never shift. Technical flags, platforms and
+    /// coordinates are carried over untouched.
+    ///
+    /// `departureDay` is any instant on the calendar day the template's first
+    /// stop leaves on, read in `timeZone` (device zone by default).
+    ///
+    /// Returns `nil` when either name is not a stop of the template or `from`
+    /// does not come before `to`.
+    public static func makeTrip(
+        template: ScheduleTemplate,
+        from: String,
+        to: String,
+        departureDay: Date,
+        timeZone: TimeZone = .current
+    ) -> Trip? {
+        let fromKey = folded(from)
+        let toKey = folded(to)
+        guard !fromKey.isEmpty, !toKey.isEmpty else { return nil }
+
+        let names = template.stops.map { folded($0.name) }
+        guard
+            let start = names.firstIndex(of: fromKey),
+            let end = names.firstIndex(of: toKey),
+            start < end
+        else { return nil }
+
+        let departure = anchoredDeparture(
+            template: template,
+            departureDay: departureDay,
+            timeZone: timeZone
+        )
+        let full = makeTrip(template: template, departure: departure)
+        guard end < full.stations.count else { return nil }
+
+        var stations = Array(full.stations[start...end])
+        guard !stations.isEmpty else { return nil }
+
+        // Boarding stop: departure only. Alighting stop: arrival only.
+        stations[0].arrival = nil
+        stations[stations.count - 1].departure = nil
+        guard let firstDeparture = stations[0].departure else { return nil }
+
+        return Trip(
+            trainNumber: template.trainNumber,
+            startDate: firstDeparture,
+            stations: stations
+        )
+    }
+
+    /// Absolute departure of the template's first stop on the day `departureDay`
+    /// falls on in `timeZone`.
+    private static func anchoredDeparture(
+        template: ScheduleTemplate,
+        departureDay: Date,
+        timeZone: TimeZone
+    ) -> Date {
+        guard let first = template.stops.first else { return departureDay }
 
         let minutes = min(1439, max(0, template.departureMinutes))
-        var dayComponents = Calendar.current.dateComponents(
+        var dayCalendar = Calendar(identifier: .gregorian)
+        dayCalendar.timeZone = timeZone
+        dayCalendar.locale = Locale(identifier: "en_US_POSIX")
+        var dayComponents = dayCalendar.dateComponents(
             [.year, .month, .day],
             from: departureDay
         )
@@ -985,8 +1056,7 @@ public enum TripBuilder {
         zoneCalendar.timeZone = first.timeZone
         zoneCalendar.locale = Locale(identifier: "en_US_POSIX")
 
-        let departure = zoneCalendar.date(from: dayComponents) ?? departureDay
-        return makeTrip(template: template, departure: departure)
+        return zoneCalendar.date(from: dayComponents) ?? departureDay
     }
 
     /// Fallback trip when no template exists: two stations, a naive four-hour run.
@@ -1024,5 +1094,13 @@ public enum TripBuilder {
     /// knows it, otherwise the template zone the stop inherited.
     private static func displayZone(for stop: ScheduleStop) -> String {
         ScheduleCatalog.timeZoneID(forStop: stop.name) ?? stop.timeZoneID
+    }
+
+    /// Case- and diacritic-insensitive stop name, trimmed — the same folding the
+    /// catalog uses, so a segment matches the stops `trains(from:to:)` found.
+    private static func folded(_ text: String) -> String {
+        text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 }
