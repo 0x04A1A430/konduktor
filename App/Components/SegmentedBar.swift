@@ -13,15 +13,6 @@ struct SegmentedBar<Item: Hashable>: View {
     var floating: Bool
     private let title: (Item) -> String
 
-    private enum Metrics {
-        static let height: CGFloat = Theme.Metric.segmentHeight
-        static let inset: CGFloat = 2
-        static let radius: CGFloat = Theme.Radius.md
-        static let pillRadius: CGFloat = Theme.Radius.sm
-        static let animation: Double = 0.2
-        static let minScale: CGFloat = 0.75
-    }
-
     init(
         items: [Item],
         selection: Binding<Item>,
@@ -35,16 +26,16 @@ struct SegmentedBar<Item: Hashable>: View {
     }
 
     var body: some View {
-        let track = RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous)
+        let track = RoundedRectangle(cornerRadius: SegmentedBarMetrics.radius, style: .continuous)
         let content = HStack(spacing: 0) {
             ForEach(items, id: \.self) { item in
                 segment(item)
             }
         }
-        .padding(Metrics.inset)
-        .frame(height: Metrics.height)
+        .padding(SegmentedBarMetrics.inset)
+        .frame(height: SegmentedBarMetrics.height)
         .clipShape(track)
-        .animation(.easeInOut(duration: Metrics.animation), value: selection)
+        .animation(.easeInOut(duration: SegmentedBarMetrics.animation), value: selection)
 
         return content
             .modifier(SegmentTrack(shape: track, floating: floating))
@@ -52,7 +43,7 @@ struct SegmentedBar<Item: Hashable>: View {
 
     private func segment(_ item: Item) -> some View {
         let isSelected = item == selection
-        let pill = RoundedRectangle(cornerRadius: Metrics.pillRadius, style: .continuous)
+        let pill = RoundedRectangle(cornerRadius: SegmentedBarMetrics.pillRadius, style: .continuous)
 
         return Button {
             guard !isSelected else { return }
@@ -65,9 +56,9 @@ struct SegmentedBar<Item: Hashable>: View {
                     isSelected ? Theme.Color.textPrimary : Theme.Color.textSecondary
                 )
                 .lineLimit(1)
-                .minimumScaleFactor(Metrics.minScale)
+                .minimumScaleFactor(SegmentedBarMetrics.minScale)
                 .frame(maxWidth: .infinity)
-                .frame(height: Metrics.height - Metrics.inset * 2)
+                .frame(height: SegmentedBarMetrics.height - SegmentedBarMetrics.inset * 2)
                 .background {
                     if isSelected {
                         pill
@@ -97,4 +88,17 @@ private struct SegmentTrack<S: InsettableShape>: ViewModifier {
             content.background(shape.fill(Theme.Color.surfaceContainerHighest))
         }
     }
+}
+
+// MARK: - Metrics
+
+/// Статические размеры вне генерик-типа: Swift не разрешает
+/// статические хранимые свойства внутри генерик-структур.
+private enum SegmentedBarMetrics {
+    static let height: CGFloat = Theme.Metric.segmentHeight
+    static let inset: CGFloat = 2
+    static let radius: CGFloat = Theme.Radius.md
+    static let pillRadius: CGFloat = Theme.Radius.sm
+    static let animation: Double = 0.2
+    static let minScale: CGFloat = 0.75
 }
