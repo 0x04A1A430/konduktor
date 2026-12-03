@@ -137,11 +137,25 @@ struct StationSheet: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
 
-            Text("Время местное, \(zoneLabel) · \(cityLabel)")
-                .font(Theme.Typo.caption)
-                .foregroundStyle(Theme.Color.textTertiary)
+            if let date = stationDate {
+                Text(dateLine(date))
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.Color.textTertiary)
+                    .lineLimit(2)
+            } else {
+                Text("Время местное, \(zoneLabel) · \(cityLabel)")
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.Color.textTertiary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// «4 декабря, пт · время местное UTC+4 · Саратов».
+    private func dateLine(_ date: Date) -> String {
+        let full = DayBoundaries.fullDate(date, in: timeZone)
+        let weekday = DayBoundaries.weekdayShort(date, in: timeZone)
+        return "\(full), \(weekday) · время местное \(zoneLabel) · \(cityLabel)"
     }
 
     // MARK: Times
@@ -336,6 +350,12 @@ struct StationSheet: View {
     private var stationRuntime: StationRuntime? {
         guard runtime.stations.indices.contains(stationIndex) else { return nil }
         return runtime.stations[stationIndex]
+    }
+
+    /// Дата для строки под заголовком: фактическое время, если оно есть.
+    private var stationDate: Date? {
+        stationRuntime?.arrival ?? stationRuntime?.departure
+            ?? station?.arrival ?? station?.departure
     }
 
     private var isDelayed: Bool {

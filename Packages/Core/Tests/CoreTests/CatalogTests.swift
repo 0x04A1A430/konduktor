@@ -56,16 +56,16 @@ final class CatalogTests: XCTestCase {
         XCTAssertFalse(fromBalakovo.isEmpty)
         XCTAssertTrue(fromBalakovo.contains { numericPart($0.trainNumber).count == 4 })
 
-        // The authored block is back: 047Ж/047З to Москва, 047Б/047Д local.
+        // The authored block is back: 047Ж/047Й to Москва-Павелецкая, 047Б/047Д local.
         let present = Set(ScheduleCatalog.all.map(\.trainNumber))
-        for number in ["047Ж", "047З", "047Б", "047Д"] {
+        for number in ["047Ж", "047Й", "047Б", "047Д"] {
             XCTAssertTrue(present.contains(number), number)
         }
 
         let moscow = ScheduleCatalog.all.first { $0.trainNumber == "047Ж" }
-        XCTAssertEqual(moscow?.stops.count, 21)
+        XCTAssertEqual(moscow?.stops.count, 22)
         XCTAssertEqual(moscow?.stops.first?.name, "Балаково")
-        XCTAssertEqual(moscow?.stops.last?.name, "Москва-Казанская")
+        XCTAssertEqual(moscow?.stops.last?.name, "Москва-Павелецкая")
 
         // The other previously fabricated pairs stayed deleted.
         XCTAssertFalse(present.contains("009Д"))

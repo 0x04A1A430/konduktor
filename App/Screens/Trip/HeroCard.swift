@@ -116,7 +116,7 @@ struct HeroCard: View {
 
     // MARK: - Arrival
 
-    /// «прибытие 14:32» — тихая строка под таймером.
+    /// «прибытие 14:32 · сегодня» — тихая строка под таймером.
     private var arrivalLine: some View {
         HStack(spacing: Theme.Space.xs) {
             Text("прибытие")
@@ -129,19 +129,29 @@ struct HeroCard: View {
         .padding(.top, Metrics.arrivalTop)
     }
 
+    /// Время и, если день известен, подпись дня в одну строку: «14:32 · завтра».
     private var arrivalText: String {
-        guard let station = stationRuntime else { return "—" }
+        guard let moment = arrivalMoment else { return "—" }
+        let clock = TripFormat.clock(moment.date, in: moment.timeZone)
+        let day = DayBoundaries.relativeLabel(
+            for: moment.date,
+            in: moment.timeZone,
+            now: runtime.now
+        )
+        return "\(clock) · \(day)"
+    }
+
+    /// Что показываем как «прибытие»: до отправления — время отправления.
+    private var arrivalMoment: (date: Date, timeZone: TimeZone)? {
+        guard let station = stationRuntime else { return nil }
+        let zone = station.station.timeZone
         if case .beforeDeparture = runtime.phase {
-            guard let departure = station.departure else { return "—" }
-            return TripFormat.clock(departure, in: station.station.timeZone)
+            guard let departure = station.departure else { return nil }
+            return (departure, zone)
         }
-        if let arrival = station.arrival {
-            return TripFormat.clock(arrival, in: station.station.timeZone)
-        }
-        if let departure = station.departure {
-            return TripFormat.clock(departure, in: station.station.timeZone)
-        }
-        return "—"
+        if let arrival = station.arrival { return (arrival, zone) }
+        if let departure = station.departure { return (departure, zone) }
+        return nil
     }
 
     // MARK: - Micro row

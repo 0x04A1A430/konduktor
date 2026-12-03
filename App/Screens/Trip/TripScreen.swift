@@ -202,16 +202,28 @@ struct TripScreen: View {
         .accessibilityLabel("Действия рейса")
     }
 
+    /// «Саратов-1 — Москва-Павелецкая · 3 — 4 дек»: маршрут и дни рейса.
     private func routeSubhead(_ runtime: TripRuntime) -> String {
         let stations = runtime.trip.stations
         let first = stations.first?.name ?? runtime.trip.routeTitle
         let last = stations.last?.name ?? ""
-        let date = TripFormat.shortDate(
-            runtime.trip.startDate,
-            in: stations.first?.timeZone ?? .current
-        )
         let route = first == last || last.isEmpty ? first : "\(first) — \(last)"
-        return "\(route) · \(date)"
+        return "\(route) · \(tripDateRange(runtime))"
+    }
+
+    /// Дни рейса: первое отправление и последнее прибытие в их поясах.
+    private func tripDateRange(_ runtime: TripRuntime) -> String {
+        let stations = runtime.trip.stations
+        let departureStation = stations.first { $0.departure != nil || $0.arrival != nil }
+        let arrivalStation = stations.last { $0.arrival != nil || $0.departure != nil }
+        let departure = runtime.trip.firstDeparture ?? runtime.trip.startDate
+        let arrival = runtime.trip.lastArrival ?? departure
+        return DayBoundaries.dateRange(
+            from: departure,
+            in: departureStation?.timeZone ?? .current,
+            to: arrival,
+            in: arrivalStation?.timeZone ?? .current
+        )
     }
 
     // MARK: - Hero

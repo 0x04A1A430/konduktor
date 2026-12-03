@@ -58,16 +58,41 @@ struct RouteCard: View {
         Panel {
             VStack(spacing: 0) {
                 ForEach(Array(displayIndices.enumerated()), id: \.element) { position, index in
-                    rowView(
-                        rows[index],
-                        index: index,
-                        position: position,
-                        isFirst: position == 0,
-                        isLast: position == displayIndices.count - 1
-                    )
+                    VStack(spacing: 0) {
+                        if let day = dayMarkers[index] {
+                            DayDividerRow(day: day)
+                        }
+
+                        rowView(
+                            rows[index],
+                            index: index,
+                            position: position,
+                            isFirst: position == 0,
+                            isLast: position == displayIndices.count - 1,
+                            showsSeparator: separatorVisible(at: position)
+                        )
+                    }
                 }
             }
         }
+    }
+
+    /// Под разделителем дня линия строки не нужна: лишняя горизонталь.
+    private func separatorVisible(at position: Int) -> Bool {
+        let next = position + 1
+        guard displayIndices.indices.contains(next) else { return true }
+        return dayMarkers[displayIndices[next]] == nil
+    }
+
+    /// Станция → начало нового календарного дня. Считаем по видимым строкам:
+    /// если полночь пересекла скрытая техническая станция, разделитель встаёт
+    /// над первой видимой станцией нового дня.
+    private var dayMarkers: [Int: DayBoundaries.Day] {
+        var result: [Int: DayBoundaries.Day] = [:]
+        for day in DayBoundaries.days(in: runtime, indices: displayIndices) {
+            result[day.index] = day
+        }
+        return result
     }
 
     // MARK: - Rows
@@ -78,7 +103,8 @@ struct RouteCard: View {
         index: Int,
         position: Int,
         isFirst: Bool,
-        isLast: Bool
+        isLast: Bool,
+        showsSeparator: Bool
     ) -> some View {
         RouteRow(
             station: row,
@@ -87,7 +113,8 @@ struct RouteCard: View {
             isFirst: isFirst,
             isLast: isLast,
             distanceKilometres: distances[row.station.id],
-            countdown: isHighlighted(index: index) ? runtime.countdown : nil
+            countdown: isHighlighted(index: index) ? runtime.countdown : nil,
+            showsSeparator: showsSeparator
         )
         .id(row.id)
         .opacity(visible.contains(row.id) ? 1 : 0)
@@ -141,10 +168,45 @@ struct RouteCard: View {
     }
 }
 
+// MARK: - Day divider
+
+/// Разделитель календарного дня: тонкая линия и капс-дата над первой станцией
+/// нового дня. Рельс продолжается сквозь разделитель, поэтому таймлайн не рвётся.
+private struct DayDividerRow: View {
+    let day: DayBoundaries.Day
+
+    var body: some View {
+        HStack(spacing: RouteRow.Metrics.columnSpacing) {
+            Rectangle()
+                .fill(Theme.Color.line)
+                .frame(width: RouteRow.Metrics.railLineWidth)
+                .frame(width: RouteRow.Metrics.railColumnWidth)
+                .frame(maxHeight: .infinity)
+
+            HStack(spacing: Theme.Space.s) {
+                Text(day.fullDate.uppercased())
+                    .font(Theme.Typo.micro)
+                    .tracking(Theme.Metric.captionTracking)
+                    .foregroundStyle(Theme.Color.textTertiary)
+                    .fixedSize()
+                    .accessibilityAddTraits(.isHeader)
+
+                Rectangle()
+                    .fill(Theme.Color.separator.opacity(Metrics.dividerOpacity))
+                    .frame(height: Theme.Metric.hairline)
+            }
+        }
+        .frame(height: Metrics.dividerHeight)
+    }
+}
+
 // MARK: - Metrics
 
 private enum Metrics {
     static let stagger: Double = 0.02
     static let revealOffset: CGFloat = 4
     static let revealDuration: Double = 0.2
+
+    static let dividerHeight: CGFloat = 24
+    static let dividerOpacity: Double = 0.6
 }

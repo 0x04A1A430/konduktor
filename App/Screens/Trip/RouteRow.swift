@@ -13,6 +13,8 @@ struct RouteRow: View {
     let distanceKilometres: Double?
     /// Обратный отсчёт только у текущей/следующей станции.
     let countdown: TimeInterval?
+    /// Нижняя линия строки; под разделителем дня она не нужна.
+    let showsSeparator: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
@@ -24,7 +26,8 @@ struct RouteRow: View {
         isFirst: Bool = false,
         isLast: Bool = false,
         distanceKilometres: Double? = nil,
-        countdown: TimeInterval? = nil
+        countdown: TimeInterval? = nil,
+        showsSeparator: Bool = true
     ) {
         self.station = station
         self.isCurrent = isCurrent
@@ -33,6 +36,7 @@ struct RouteRow: View {
         self.isLast = isLast
         self.distanceKilometres = distanceKilometres
         self.countdown = countdown
+        self.showsSeparator = showsSeparator
     }
 
     var body: some View {
@@ -49,7 +53,7 @@ struct RouteRow: View {
         .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight, alignment: .leading)
         .background(railBackground)
         .overlay(alignment: .bottom) {
-            if !isLast {
+            if !isLast && showsSeparator {
                 Rectangle()
                     .fill(Theme.Color.separator.opacity(Metrics.separatorOpacity))
                     .frame(height: Theme.Metric.hairline)
