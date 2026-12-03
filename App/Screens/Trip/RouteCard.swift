@@ -2,6 +2,12 @@ import SwiftUI
 import Core
 
 /// Маршрут: тихая панель с таймлайном. Заголовок секции рисует экран.
+private enum RouteCardMetrics {
+    static let collapsedCount = 7
+    static let contextBefore = 3
+    static let disclosure: Double = 0.2
+}
+
 struct RouteCard: View {
     let runtime: TripRuntime
     let onSelect: (Station) -> Void
@@ -10,6 +16,7 @@ struct RouteCard: View {
 
     @State private var appeared: Set<UUID> = []
     @State private var visible: Set<UUID> = []
+    @State private var isExpanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Технические станции можно скрыть настройкой «Технические станции».
@@ -54,10 +61,28 @@ struct RouteCard: View {
         rows.indices.filter { showTechnical || !rows[$0].station.isTechnical }
     }
 
+    /// Свёрнутый вид: три станции позади, текущая и три впереди (7 строк).
+    private var collapsedIndices: [Int] {
+        let all = displayIndices
+        guard all.count > RouteCardMetrics.collapsedCount else { return all }
+
+        let currentIndex = runtime.currentIndex ?? 0
+        let position = all.firstIndex(of: currentIndex) ?? 0
+        let before = RouteCardMetrics.contextBefore
+        var start = max(0, position - before)
+        let end = min(all.count, start + RouteCardMetrics.collapsedCount)
+        start = max(0, end - RouteCardMetrics.collapsedCount)
+        return Array(all[start..<end])
+    }
+
+    private var shownIndices: [Int] {
+        isExpanded ? displayIndices : collapsedIndices
+    }
+
     var body: some View {
         Panel {
             VStack(spacing: 0) {
-                ForEach(Array(displayIndices.enumerated()), id: \.element) { position, index in
+                ForEach(Array(shownIndices.enumerated()), id: \.element) { position, index in
                     VStack(spacing: 0) {
                         if let day = dayMarkers[index] {
                             DayDividerRow(day: day)
@@ -68,10 +93,36 @@ struct RouteCard: View {
                             index: index,
                             position: position,
                             isFirst: position == 0,
-                            isLast: position == displayIndices.count - 1,
+                            isLast: position == shownIndices.count - 1,
                             showsSeparator: separatorVisible(at: position)
                         )
                     }
+                }
+                if displayIndices.count > RouteCardMetrics.collapsedCount {
+                    Rectangle()
+                        .fill(Theme.Color.borderSubtle)
+                        .frame(height: Theme.Metric.hairline)
+                        .padding(.leading, Theme.Space.m)
+
+                    Button {
+                        Haptics.selection()
+                        withAnimation(.easeInOut(duration: RouteCardMetrics.disclosure)) {
+                            isExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: Theme.Space.xs) {
+                            Text(isExpanded
+                                 ? "Свернуть маршрут"
+                                 : "Показать все \(displayIndices.count) станций")
+                                .font(Theme.Typo.subhead)
+                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.Color.accent)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -80,8 +131,8 @@ struct RouteCard: View {
     /// Под разделителем дня линия строки не нужна: лишняя горизонталь.
     private func separatorVisible(at position: Int) -> Bool {
         let next = position + 1
-        guard displayIndices.indices.contains(next) else { return true }
-        return dayMarkers[displayIndices[next]] == nil
+        guard shownIndices.indices.contains(next) else { return true }
+        return dayMarkers[shownIndices[next]] == nil
     }
 
     /// Станция → начало нового календарного дня. Считаем по видимым строкам:

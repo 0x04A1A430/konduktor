@@ -4378,6 +4378,23 @@
         }
       }
     },
+    "Показать все %lld станций": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all %lld stations"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать все %lld станций"
+          }
+        }
+      }
+    },
     "Показывается в экране нового рейса, когда есть сеть.": {
       "extractionState": "manual",
       "localizations": {
@@ -5111,6 +5128,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сбросить фильтры"
+          }
+        }
+      }
+    },
+    "Свернуть маршрут": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse route"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свернуть маршрут"
           }
         }
       }

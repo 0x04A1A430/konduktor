@@ -222,14 +222,16 @@ public enum ChecklistTemplate {
             title: "Подушки, одеяла, матрацы",
             kind: .number,
             unit: "шт.",
-            hint: "2/1/1 на место"
+            hint: "2/1/1 на место",
+            minimum: 1
         ),
         CheckItem(
             id: "acceptance.dishes",
             section: .acceptance,
             title: "Посуда и приборы",
             kind: .number,
-            unit: "компл."
+            unit: "компл.",
+            minimum: 1
         ),
         CheckItem(
             id: "acceptance.cleaningGear",
@@ -269,7 +271,8 @@ public enum ChecklistTemplate {
             section: .acceptance,
             title: "Туалеты и противозасорные вставки",
             kind: .number,
-            unit: "шт."
+            unit: "шт.",
+            minimum: 1
         ),
         CheckItem(
             id: "acceptance.cabinTemperature",
@@ -309,7 +312,8 @@ public enum ChecklistTemplate {
             title: "Уборка салона",
             kind: .number,
             unit: "раз/сутки",
-            hint: "≥2"
+            hint: "≥2",
+            minimum: 2
         ),
         CheckItem(
             id: "onRoute.toiletCleaning",
@@ -317,7 +321,8 @@ public enum ChecklistTemplate {
             title: "Уборка туалетов",
             kind: .number,
             unit: "раз/сутки",
-            hint: "≥4"
+            hint: "≥4",
+            minimum: 4
         ),
         CheckItem(
             id: "onRoute.bedding",
@@ -572,11 +577,11 @@ public struct ChecklistProgress: Hashable, Sendable {
         for section in CheckSection.allCases {
             let sectionItems = items.filter { $0.section == section }
             let done = sectionItems.filter {
-                Self.isComplete(entries.values[$0.id])
+                Self.isComplete(entries.values[$0.id], minimum: $0.minimum)
             }.count
             let requiredItems = sectionItems.filter(\.isRequired)
             let requiredDone = requiredItems.filter {
-                Self.isComplete(entries.values[$0.id])
+                Self.isComplete(entries.values[$0.id], minimum: $0.minimum)
             }.count
 
             sections[section] = SectionProgress(
@@ -596,19 +601,31 @@ public struct ChecklistProgress: Hashable, Sendable {
         self.required = totalRequired
     }
 
-    /// Пункт заполнен: переключатель включён, число конечно,
-    /// текст/выбор непустые.
+    /// Пункт заполнен: переключатель включён, число конечно и не ниже
+    /// минимума нормы (если норма задана), текст/выбор непустые.
     public static func isComplete(_ value: CheckValue?) -> Bool {
+        isComplete(value, minimum: nil)
+    }
+
+    /// То же с учётом минимума пункта: `number >= (minimum ?? 0)`.
+    /// Без нормы любое конечное значение (в том числе 0) считается заполненным.
+    public static func isComplete(_ value: CheckValue?, minimum: Double?) -> Bool {
         guard let value else { return false }
         switch value {
         case .flag(let on):
             return on
         case .number(let number):
-            return number.isFinite
+            guard number.isFinite else { return false }
+            return number >= (minimum ?? 0)
         case .text(let text):
             return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .choice(let choice):
             return !choice.isEmpty
         }
+    }
+
+    /// Пункт заполнен с учётом его собственной нормы — удобно вызывать из UI.
+    public static func isComplete(_ value: CheckValue?, item: CheckItem) -> Bool {
+        isComplete(value, minimum: item.minimum)
     }
 }

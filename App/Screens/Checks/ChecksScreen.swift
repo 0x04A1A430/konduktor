@@ -313,7 +313,9 @@ struct ChecksScreen: View {
 
                 }
 
-                hintLine(item, belowMinimum: belowMinimum)
+                if item.hint?.isEmpty == false || item.minimum != nil {
+                    hintLine(item, belowMinimum: belowMinimum)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -331,6 +333,7 @@ struct ChecksScreen: View {
         let hint = item.hint?.isEmpty == false ? item.hint : nil
 
         if hint != nil || item.minimum != nil {
+
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 if let hint {
                     Text(LocalizedStringKey(hint))

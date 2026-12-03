@@ -13,7 +13,7 @@ final class WagonChecklistTests: XCTestCase {
     private func filledValue(for item: CheckItem) -> CheckValue {
         switch item.kind {
         case .toggle: return .flag(true)
-        case .number: return .number(1)
+        case .number: return .number(max(1, item.minimum ?? 0))
         case .text: return .text("норма")
         case .choice: return .choice(item.choices.first ?? "—")
         }
@@ -77,8 +77,9 @@ final class WagonChecklistTests: XCTestCase {
     // MARK: 4
 
     func testNumberAndTextDoNotCompleteWithoutValue() {
+        // Пункт без нормы: 0 — валидное значение.
         let number = ChecklistTemplate.items.first {
-            $0.section == .acceptance && $0.kind == .number && $0.isRequired
+            $0.kind == .number && $0.isRequired && $0.minimum == nil
         }
         let text = ChecklistTemplate.items.first {
             $0.section == .acceptance && $0.kind == .text && $0.isRequired
@@ -170,5 +171,52 @@ final class WagonChecklistTests: XCTestCase {
         // Полузаполненный переключатель не закрывает пункт.
         entry.values[requiredItems[0].id] = .flag(false)
         XCTAssertLessThan(ChecklistProgress(entries: entry).percentage, 100)
+    }
+
+    // MARK: 7
+
+    func testNumberBelowMinimumIsNotComplete() throws {
+        let item = try XCTUnwrap(
+            ChecklistTemplate.items.first { $0.id == "acceptance.extinguishers" }
+        )
+        XCTAssertEqual(item.minimum ?? -1, 2, accuracy: 0.0001)
+
+        var entry = emptyEntry()
+        entry.values[item.id] = .number(1)
+
+        XCTAssertFalse(ChecklistProgress.isComplete(.number(1), minimum: item.minimum))
+        XCTAssertFalse(ChecklistProgress.isComplete(.number(1), item: item))
+        XCTAssertEqual(ChecklistProgress(entries: entry).requiredDone, 0)
+        XCTAssertFalse(ChecklistProgress(entries: entry).isComplete)
+    }
+
+    // MARK: 8
+
+    func testNumberEqualToMinimumIsComplete() throws {
+        let item = try XCTUnwrap(
+            ChecklistTemplate.items.first { $0.id == "acceptance.extinguishers" }
+        )
+
+        var entry = emptyEntry()
+        entry.values[item.id] = .number(item.minimum ?? 0)
+
+        XCTAssertTrue(ChecklistProgress.isComplete(.number(2), minimum: item.minimum))
+        XCTAssertTrue(ChecklistProgress.isComplete(.number(2), item: item))
+        XCTAssertEqual(ChecklistProgress(entries: entry).requiredDone, 1)
+    }
+
+    // MARK: 9
+
+    func testNumberWithoutMinimumAcceptsAnyFiniteValue() throws {
+        let item = try XCTUnwrap(
+            ChecklistTemplate.items.first {
+                $0.kind == .number && $0.minimum == nil
+            }
+        )
+
+        XCTAssertTrue(ChecklistProgress.isComplete(.number(0), item: item))
+        XCTAssertTrue(ChecklistProgress.isComplete(.number(0.5), item: item))
+        XCTAssertFalse(ChecklistProgress.isComplete(.number(.infinity), item: item))
+        XCTAssertFalse(ChecklistProgress.isComplete(.number(.nan), item: item))
     }
 }
