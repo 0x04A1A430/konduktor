@@ -179,8 +179,8 @@ final class LiveActivityService {
     }
 
     @available(iOS 16.2, *)
-    private static func phase(for phase: TripPhase) -> TripActivityAttributes.ContentState.Phase {
-        switch phase {
+    private static func phase(for tripPhase: TripPhase) -> TripActivityAttributes.ContentState.Phase {
+        switch tripPhase {
         case .beforeDeparture:
             return .beforeDeparture
         case .inTransit:

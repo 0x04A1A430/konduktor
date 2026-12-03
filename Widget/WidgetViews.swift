@@ -19,6 +19,8 @@ enum QuietCards {
     static let border = Theme.Color.line
     /// Трек прогресса и разделители.
     static let borderSubtle = Theme.Color.separator
+    /// Дорожка прогресса в Live Activity (спокойнее разделителя).
+    static let track = Theme.Color.surfaceSubtle
     /// «Утопленная» плашка внутри карточки.
     static let inset = Theme.Color.surface3
 
@@ -77,7 +79,7 @@ struct DigitText: View {
     enum Slot {
         /// Dynamic Island, компактное состояние.
         case islandCompact
-        /// Dynamic Island, раскрытое состояние.
+        /// Dynamic Island, раскрытое состояние (нижняя зона).
         case islandExpanded
         /// Аксессуар экрана блокировки (rectangular).
         case lockAccessory
@@ -93,25 +95,25 @@ struct DigitText: View {
         var width: CGFloat {
             switch self {
             case .islandCompact: return 46
-            case .islandExpanded: return 118
+            case .islandExpanded: return 96
             case .lockAccessory: return 96
             case .accessoryCircular: return 44
-            case .banner: return 148
+            case .banner: return 104
             case .home: return 118
             }
         }
 
-        /// Кегль проверен по «1:02:33»: 46/10, 118/27, 96/22, 44/10, 148/34, 118/27.
-        /// На 11/28/34 строка занимает 46.2/117.6/142.8 — вплотную к рамке,
-        /// поэтому компакт и остров опущены на шаг ниже, а баннеру дана
-        /// собственная ширина 148 (главное число остаётся 34).
+        /// Кегль проверен по «1:02:33»: 46/12, 96/24, 96/22, 44/10, 104/28, 118/27.
+        /// На длинной строке ширина даёт лёгкое сжатие (≈0.88–0.95), поэтому
+        /// `.minimumScaleFactor(0.8)` держит запас: строка не обрезается ни в
+        /// компакте, ни в раскрытом острове, ни в баннере.
         var size: CGFloat {
             switch self {
-            case .islandCompact: return 10
-            case .islandExpanded: return 27
+            case .islandCompact: return 12
+            case .islandExpanded: return 24
             case .lockAccessory: return 22
             case .accessoryCircular: return 10
-            case .banner: return 34
+            case .banner: return 28
             case .home: return 27
             }
         }
@@ -174,16 +176,17 @@ struct LockDigitText: View {
 
 // MARK: - Progress
 
-/// Плоский трек 3pt: borderSubtle + accent-заливка. Без градиентов.
+/// Плоский трек: `track` + accent-заливка. Без градиентов.
 struct QuietProgressBar: View {
     let value: Double
     var height: CGFloat = 3
+    var track: Color = QuietCards.borderSubtle
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(QuietCards.borderSubtle)
+                    .fill(track)
                 Capsule()
                     .fill(QuietCards.accent)
                     .frame(width: proxy.size.width * clamped)
@@ -456,6 +459,8 @@ struct WidgetStationRowView: View {
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
                 .foregroundStyle(QuietCards.textPrimary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 38, alignment: .leading)
 
             Text(row.name)
                 .font(.system(size: 13, weight: .regular))
@@ -609,110 +614,97 @@ struct LockInlineView: View {
 
 #if canImport(ActivityKit) && !os(watchOS)
 
-/// Плоский статус-бейдж Quiet Cards: капсула 11 semibold, точка, 12% заливки.
+/// Опоздание числом: «+12» / «−3», 0 — ничего не рисуем.
+/// Цифры табличные и не сжимаются: блок не дёргается при смене значения.
 @available(iOS 16.2, *)
-struct TripStatusBadge: View {
-    enum Tone {
-        case accent
-        case ok
-        case error
-    }
-
-    let title: String
-    let tone: Tone
-
-    private var foreground: Color {
-        switch tone {
-        case .accent: return QuietCards.accent
-        case .ok: return QuietCards.ok
-        case .error: return QuietCards.error
-        }
-    }
-
-    private var background: Color {
-        switch tone {
-        case .accent: return QuietCards.accentSubtle
-        case .ok: return QuietCards.okSubtle
-        case .error: return QuietCards.errorSubtle
-        }
-    }
+struct DelayText: View {
+    let minutes: Int
+    var size: CGFloat = 11
 
     var body: some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(foreground)
-                .frame(width: 5, height: 5)
-            Text(title)
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(foreground)
+        if minutes != 0 {
+            Text(minutes > 0 ? "+\(minutes)" : "\u{2212}\(abs(minutes))")
+                .font(.system(size: size, weight: .semibold).monospacedDigit())
+                .foregroundStyle(minutes > 0 ? QuietCards.error : QuietCards.accent)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
+                .accessibilityLabel(
+                    TripFormat.signedMinutes(minutes)
+                )
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(background))
-        .accessibilityElement(children: .combine)
     }
 }
 
-/// Баннер Live Activity на экране блокировки — тихая карточка, 4 строки.
+/// Баннер Live Activity на экране блокировки — спокойная редакционная строка:
+/// тонкая акцентная линия слева, капс-подпись, станция, таймер и время,
+/// плоский прогресс. Без карточек, плашек и градиентов.
 @available(iOS 16.2, *)
 struct TripLiveActivityLockView: View {
     let state: TripActivityAttributes.ContentState
     let attributes: TripActivityAttributes
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(attributes.trainNumber)
-                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(QuietCards.textPrimary)
-                    .lineLimit(1)
+        HStack(alignment: .top, spacing: 10) {
+            // Линия по высоте контента: HStack растягивает её сам.
+            Rectangle()
+                .fill(QuietCards.accent)
+                .frame(width: 3)
+                .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+                .accessibilityHidden(true)
 
-                TripStatusBadge(title: statusTitle, tone: statusTone)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(caption)
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(QuietCards.textSecondary)
+                        .lineLimit(1)
 
-                Spacer(minLength: 0)
-            }
+                    Spacer(minLength: 0)
 
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("Следующая ·")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(QuietCards.textSecondary)
-                    .lineLimit(1)
+                    DelayText(minutes: state.delayMinutes)
+                }
+
                 Text(state.stationName)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(QuietCards.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-            }
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                DigitText(date: state.eventDate, slot: .banner, color: QuietCards.accent)
-                Spacer(minLength: 8)
-                Text("прибытие \(TripFormat.clock(state.eventDate, in: .current))")
-                    .font(.system(size: 13, weight: .regular).monospacedDigit())
-                    .foregroundStyle(QuietCards.textSecondary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // Ширина 104 под «1:02:33»: цифры не переезжают между обновлениями.
+                    DigitText(date: state.eventDate, slot: .banner)
 
-            QuietProgressBar(value: state.progress, height: 3)
+                    Text("прибытие \(TripFormat.clock(state.eventDate, in: .current))")
+                        .font(.system(size: 11, weight: .regular).monospacedDigit())
+                        .foregroundStyle(QuietCards.textTertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+
+                QuietProgressBar(
+                    value: state.progress,
+                    height: 2,
+                    track: QuietCards.track
+                )
+                .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityElement(children: .combine)
     }
 
-    private var statusTitle: String {
-        state.delayMinutes == 0
-            ? state.phaseLabel
-            : TripFormat.signedMinutes(state.delayMinutes)
-    }
-
-    private var statusTone: TripStatusBadge.Tone {
-        if state.delayMinutes > 0 { return .error }
-        if state.delayMinutes < 0 { return .ok }
-        return .accent
+    /// Подпись фазы. `nil` (старая сохранённая активность) — как в пути.
+    private var caption: LocalizedStringKey {
+        switch state.phase {
+        case .some(.dwelling): return "СТОЯНКА"
+        case .some(.finished): return "РЕЙС ЗАВЕРШЁН"
+        default: return "ДО ПРИБЫТИЯ"
+        }
     }
 }
 
