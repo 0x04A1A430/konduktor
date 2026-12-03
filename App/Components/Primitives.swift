@@ -106,12 +106,6 @@ struct DataPair: View {
 struct BarChip<Content: View>: View {
     private let content: Content
 
-    private enum Metrics {
-        static let barWidth: CGFloat = 2
-        static let leadingInset: CGFloat = Theme.Space.s
-        static let verticalInset: CGFloat = Theme.Space.xs
-    }
-
     init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
@@ -120,13 +114,21 @@ struct BarChip<Content: View>: View {
         HStack(spacing: 0) {
             Rectangle()
                 .fill(Theme.Color.bar)
-                .frame(width: Metrics.barWidth)
+                .frame(width: BarChipMetrics.barWidth)
 
             content
-                .padding(.leading, Metrics.leadingInset)
-                .padding(.vertical, Metrics.verticalInset)
+                .padding(.leading, BarChipMetrics.leadingInset)
+                .padding(.vertical, BarChipMetrics.verticalInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Theme.Color.wash)
     }
+}
+
+// MARK: - BarChip metrics
+
+private enum BarChipMetrics {
+    static let barWidth: CGFloat = 2
+    static let leadingInset: CGFloat = Theme.Space.s
+    static let verticalInset: CGFloat = Theme.Space.xs
 }
