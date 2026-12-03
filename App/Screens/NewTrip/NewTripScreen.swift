@@ -24,7 +24,7 @@ private enum NTMetrics {
     static let stationLimit = 24
     static let trainLimit = 24
     /// Прокручиваемая высота выпадающего списка (5 строк).
-    static let suggestionListHeight: CGFloat = rowHeight * 5
+    static let suggestionListHeight: CGFloat = rowHeight * 8
     static let pinnedLimit = 4
     static let routeTrainCap = 200
     /// Колонка номера поезда в живой строке tutu.ru.
@@ -289,14 +289,14 @@ struct NewTripScreen: View {
                     lineWidth: isActive ? 1.5 : 1
                 )
             )
-            .overlay(alignment: .topLeading) {
-                if showsStationOverlay(field) {
-                    stationOverlay(field)
-                        .offset(y: NTMetrics.overlayGap)
-                }
+
+            if showsStationOverlay(field) {
+                stationOverlay(field)
+                    .padding(.top, 4)
+                    .transition(.opacity)
             }
         }
-        .zIndex(isActive ? 2 : 0)
+        .animation(.easeInOut(duration: 0.15), value: showsStationOverlay(field))
     }
 
     private var trainField: some View {
@@ -332,14 +332,20 @@ struct NewTripScreen: View {
                     lineWidth: isActive ? 1.5 : 1
                 )
             )
-            .overlay(alignment: .topLeading) {
-                if showsTrainOverlay {
-                    trainOverlay
-                        .offset(y: NTMetrics.overlayGap)
-                }
+            .overlay(
+                fieldShape.strokeBorder(
+                    isActive ? Theme.Color.primary : Theme.Color.outlineVariant,
+                    lineWidth: isActive ? 1.5 : 1
+                )
+            )
+
+            if showsTrainOverlay {
+                trainOverlay
+                    .padding(.top, 4)
+                    .transition(.opacity)
             }
         }
-        .zIndex(isActive ? 2 : 0)
+        .animation(.easeInOut(duration: 0.15), value: showsTrainOverlay)
     }
 
     /// Дата отправления: компактная строка «ср, 4 декабря» с шевроном открывает
@@ -560,7 +566,7 @@ struct NewTripScreen: View {
     // MARK: Train suggestions
 
     private var showsTrainOverlay: Bool {
-        focus == .train && !hasRoute && !trimmed(trainQuery).isEmpty
+        focus == .train && !trimmed(trainQuery).isEmpty
     }
 
     private var trainOverlay: some View {
