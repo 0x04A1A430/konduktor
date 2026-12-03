@@ -10,6 +10,10 @@ let package = Package(
             name: "Core",
             resources: [.process("Resources")]
         ),
-        .testTarget(name: "CoreTests", dependencies: ["Core"]),
+        .testTarget(
+            name: "CoreTests",
+            dependencies: ["Core"],
+            resources: [.process("Fixtures")]
+        ),
     ]
 )

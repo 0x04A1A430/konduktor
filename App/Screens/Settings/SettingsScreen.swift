@@ -120,10 +120,10 @@ private enum NotificationAccess {
     }
 }
 
-// MARK: - RZD check outcome
+// MARK: - tutu check outcome
 
-/// Итог проверки подключения к сайту РЖД: строка и её тон.
-private enum RZDCheckOutcome {
+/// Итог проверки подключения к tutu.ru: строка и её тон.
+private enum TutuCheckOutcome {
     case ok(String)
     case failure(String)
 
@@ -176,16 +176,16 @@ struct SettingsScreen: View {
     // Подсказки
     @AppStorage(StorageKey.hintWidget) private var hintWidget = false
 
-    // Онлайн-расписание РЖД
-    @AppStorage(StorageKey.rzdEnabled) private var rzdEnabled = false
+    // Онлайн-расписание tutu.ru
+    @AppStorage(StorageKey.tutuEnabled) private var tutuEnabled = false
 
     @State private var notificationAccess: NotificationAccess = .notAsked
     @State private var isShowingClearHistoryAlert = false
     @State private var isShowingLanguageAlert = false
     @State private var isDemoBlocked = false
     @State private var cacheLastRun: Date?
-    @State private var isCheckingRZD = false
-    @State private var rzdOutcome: RZDCheckOutcome?
+    @State private var isCheckingOnline = false
+    @State private var onlineOutcome: TutuCheckOutcome?
 
     private let arrivalLeads = [5, 10, 15, 30]
     private let departureLeads = [2, 5, 10]
@@ -206,10 +206,10 @@ struct SettingsScreen: View {
                         groupFooter("Хранится на устройстве.")
                     }
 
-                    group("Расписание РЖД") {
-                        rzdRows
+                    group("Онлайн-расписание") {
+                        onlineRows
                     } footer: {
-                        groupFooter("Данные с сайта РЖД. Без сети приложение работает по офлайн-графику.")
+                        groupFooter("Данные с tutu.ru. Без сети — офлайн-график.")
                     }
 
                     group("Уведомления") {
@@ -258,6 +258,9 @@ struct SettingsScreen: View {
             .navigationBarTitleDisplayMode(.large)
             .appNavBarBackground()
             .task {
+                TutuScheduleService.migrateLegacyDefaults()
+                let migrated = TutuScheduleService.isEnabled
+                if tutuEnabled != migrated { tutuEnabled = migrated }
                 cacheLastRun = CacheMaintenance.lastRunDate()
                 await refreshNotificationAccess()
             }
@@ -484,20 +487,20 @@ struct SettingsScreen: View {
         .accessibilityHint(Text("Открывает список завершённых рейсов."))
     }
 
-    // MARK: - Расписание РЖД
+    // MARK: - Онлайн-расписание
 
     @ViewBuilder
-    private var rzdRows: some View {
-        rzdToggleRow
+    private var onlineRows: some View {
+        onlineToggleRow
 
-        if rzdEnabled {
+        if tutuEnabled {
             separator
-            rzdCheckRow
+            onlineCheckRow
         }
     }
 
     /// Тумблер онлайн-графика: подпись строкой ниже, как у «Стекла».
-    private var rzdToggleRow: some View {
+    private var onlineToggleRow: some View {
         HStack(spacing: SettingsMetrics.iconGap) {
             Image(systemName: "calendar.badge.clock")
                 .font(.system(size: SettingsMetrics.iconSize, weight: .regular))
@@ -506,7 +509,7 @@ struct SettingsScreen: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Онлайн-график РЖД")
+                Text("Онлайн-график (tutu.ru)")
                     .font(Theme.Typo.body)
                     .foregroundStyle(Theme.Color.textPrimary)
 
@@ -518,7 +521,7 @@ struct SettingsScreen: View {
 
             Spacer(minLength: Theme.Space.s)
 
-            Toggle("Онлайн-график РЖД", isOn: $rzdEnabled)
+            Toggle("Онлайн-график (tutu.ru)", isOn: $tutuEnabled)
                 .labelsHidden()
                 .tint(Theme.Color.accent)
         }
@@ -528,9 +531,9 @@ struct SettingsScreen: View {
     }
 
     /// «Проверить подключение»: запрос за реальным расписанием, под строкой — итог.
-    private var rzdCheckRow: some View {
+    private var onlineCheckRow: some View {
         Button {
-            runRZDCheck()
+            runTutuCheck()
         } label: {
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 HStack(spacing: SettingsMetrics.iconGap) {
@@ -549,15 +552,15 @@ struct SettingsScreen: View {
 
                     ProgressView()
                         .controlSize(.small)
-                        .opacity(isCheckingRZD ? 1 : 0)
+                        .opacity(isCheckingOnline ? 1 : 0)
                         .accessibilityHidden(true)
                 }
                 .frame(minHeight: Theme.Metric.settingsRow)
 
-                if let rzdOutcome {
-                    Text(rzdOutcome.text)
+                if let onlineOutcome {
+                    Text(onlineOutcome.text)
                         .font(Theme.Typo.footnote)
-                        .foregroundStyle(rzdOutcome.tone)
+                        .foregroundStyle(onlineOutcome.tone)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, SettingsMetrics.iconSize + SettingsMetrics.iconGap)
                 }
@@ -568,9 +571,9 @@ struct SettingsScreen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(isCheckingRZD)
+        .disabled(isCheckingOnline)
         .accessibilityLabel(Text("Проверить подключение"))
-        .accessibilityHint(Text("Отправляет тестовый запрос расписания на сайт РЖД."))
+        .accessibilityHint(Text("Отправляет тестовый запрос расписания на tutu.ru."))
     }
 
     // MARK: - Уведомления
@@ -1043,36 +1046,37 @@ struct SettingsScreen: View {
         return "Последняя очистка: \(date) · \(time)"
     }
 
-    /// Проверка связи с сайтом РЖД: тестовый запрос «Балаково → Москва-Казанская»
+    /// Проверка связи с tutu.ru: тестовый запрос «Саратов-1 → Балаково»
     /// с защитой от повторного запуска.
-    private func runRZDCheck() {
-        guard !isCheckingRZD else { return }
-        isCheckingRZD = true
-        rzdOutcome = nil
+    private func runTutuCheck() {
+        guard !isCheckingOnline else { return }
+        isCheckingOnline = true
+        onlineOutcome = nil
 
         Task { @MainActor in
-            defer { isCheckingRZD = false }
+            defer { isCheckingOnline = false }
             do {
-                let timetable = try await RZDScheduleService.search(
-                    from: "Балаково",
-                    to: "Москва-Казанская",
-                    date: Date()
+                let schedule = try await TutuScheduleService.search(
+                    from: "Саратов-1",
+                    to: "Балаково",
+                    day: Date()
                 )
-                rzdOutcome = .ok(rzdSummary(timetable))
+                onlineOutcome = .ok(tutuSummary(schedule))
                 Haptics.success()
             } catch {
-                rzdOutcome = .failure(RZDScheduleService.describe(error))
+                onlineOutcome = .failure(TutuScheduleService.describe(error))
                 Haptics.warning()
             }
         }
     }
 
-    /// «Найдено 12 поездов · первый 047Ж 18:40».
-    private func rzdSummary(_ timetable: RZDTimetable) -> String {
-        guard let first = timetable.trains.first else {
+    /// «Найдено 12 поездов · первый 047Ж 14:16».
+    private func tutuSummary(_ schedule: TutuSchedule) -> String {
+        guard let first = schedule.trains.first else {
             return String(localized: "Поездов не найдено")
         }
-        return String(localized: "Найдено \(timetable.trains.count) поездов · первый \(first.number) \(first.time0)")
+        let clock = first.departure ?? first.arrival ?? "—"
+        return String(localized: "Найдено \(schedule.trains.count) поездов · первый \(first.number) \(clock)")
     }
 
     private func openSystemSettings() {

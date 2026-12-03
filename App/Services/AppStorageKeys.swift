@@ -73,8 +73,11 @@ enum StorageKey {
 
     // MARK: Online
 
-    /// Онлайн-график РЖД на экране нового рейса (`RZDScheduleService`).
-    static let rzdEnabled = "online.rzdEnabled"
+    /// Онлайн-график tutu.ru на экране нового рейса (`TutuScheduleService`).
+    static let tutuEnabled = "online.tutuEnabled"
+
+    /// Старый ключ РЖД: только для миграции в `tutuEnabled`, в UI не читается.
+    static let rzdEnabledLegacy = "online.rzdEnabled"
 
     // MARK: Storage
 

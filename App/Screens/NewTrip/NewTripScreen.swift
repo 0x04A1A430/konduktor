@@ -27,27 +27,27 @@ private enum NTMetrics {
     static let suggestionListHeight: CGFloat = rowHeight * 5
     static let pinnedLimit = 4
     static let routeTrainCap = 200
-    /// Колонка номера поезда в живой строке РЖД.
+    /// Колонка номера поезда в живой строке tutu.ru.
     static let liveNumberColumn: CGFloat = 44
     /// Скелет загрузки: полоска вместо текста, без анимации.
     static let skeletonBar: CGFloat = 14
     static let skeletonRadius: CGFloat = 4
-    /// Пауза перед сетевым поиском РЖД.
+    /// Пауза перед сетевым поиском tutu.ru.
     static let searchDebounce: UInt64 = 400_000_000
 }
 
-// MARK: - RZD state
+// MARK: - tutu state
 
-/// Живой график РЖД: `idle` → `loading` → `loaded` / `failed`.
-private enum RZDState {
+/// Живой график tutu.ru: `idle` → `loading` → `loaded` / `failed`.
+private enum TutuState {
     case idle
     case loading
-    case loaded(RZDTimetable)
+    case loaded(TutuSchedule)
     case failed(String)
 }
 
 /// Ключ поиска: смена любого поля отменяет предыдущий запрос.
-private struct RZDQuery: Equatable {
+private struct TutuQuery: Equatable {
     let enabled: Bool
     let from: String
     let to: String
@@ -80,11 +80,11 @@ struct NewTripScreen: View {
     @State private var selectedTemplate: ScheduleTemplate?
     @State private var departureDay: Date
 
-    // Живой график РЖД.
-    @State private var rzdState: RZDState = .idle
-    @State private var rzdFallback = false
-    @State private var rzdTripError: String?
-    @State private var rzdAttempt = 0
+    // Живой график tutu.ru.
+    @State private var tutuState: TutuState = .idle
+    @State private var tutuFallback = false
+    @State private var tutuTripError: String?
+    @State private var tutuAttempt = 0
 
     @FocusState private var focus: Field?
 
@@ -103,7 +103,7 @@ struct NewTripScreen: View {
     // MARK: Body
 
     var body: some View {
-        let query = rzdQuery
+        let query = tutuQuery
 
         return VStack(spacing: 0) {
             header
@@ -138,7 +138,7 @@ struct NewTripScreen: View {
         }
         // Один запрос на ключ: смена откуда/куда/даты отменяет предыдущий.
         .task(id: query) {
-            await runRZDSearch(query)
+            await runTutuSearch(query)
         }
     }
 
@@ -499,14 +499,14 @@ struct NewTripScreen: View {
         .shadow(color: Theme.Color.shadowSoft, radius: 12, x: 0, y: 4)
     }
 
-    /// «Поезда»: живой график РЖД, когда источник включён, иначе офлайн-список.
+    /// «Поезда»: живой график tutu.ru, когда источник включён, иначе офлайн-список.
     private var trainResultsBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if rzdEnabled {
-                rzdHeader
+            if tutuEnabled {
+                tutuHeader
                     .padding(.bottom, 6)
 
-                rzdBody
+                tutuBody
             } else {
                 SectionLabel("Поезда")
                     .padding(.bottom, 6)
@@ -587,23 +587,23 @@ struct NewTripScreen: View {
         }
     }
 
-    // MARK: RZD live
+    // MARK: tutu live
 
-    private var rzdEnabled: Bool { RZDScheduleService.isEnabled }
+    private var tutuEnabled: Bool { TutuScheduleService.isEnabled }
 
     /// Ключ поиска: всё, что делает запрос другим.
-    private var rzdQuery: RZDQuery {
-        RZDQuery(
-            enabled: rzdEnabled,
+    private var tutuQuery: TutuQuery {
+        TutuQuery(
+            enabled: tutuEnabled,
             from: trimmed(fromStation ?? ""),
             to: trimmed(toStation ?? ""),
-            day: rzdDayKey,
-            attempt: rzdAttempt
+            day: tutuDayKey,
+            attempt: tutuAttempt
         )
     }
 
     /// День выбранной даты — компоненты календаря `now`, без `Date()`.
-    private var rzdDayKey: Int {
+    private var tutuDayKey: Int {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: departureDay)
         let year = parts.year ?? 0
         let month = parts.month ?? 0
@@ -611,49 +611,49 @@ struct NewTripScreen: View {
         return year * 10_000 + month * 100 + day
     }
 
-    /// Дата запроса в часовом поясе РЖД: тот же день, полдень-безопасная сборка.
-    private var rzdSearchDate: Date {
+    /// Дата запроса в часовом поясе расписания: тот же день, полдень-безопасная сборка.
+    private var tutuSearchDate: Date {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = RZDScheduleService.timeZone
+        calendar.timeZone = TutuScheduleService.timeZone
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: departureDay)
         return calendar.date(from: parts) ?? departureDay
     }
 
-    private var rzdHeader: some View {
+    private var tutuHeader: some View {
         HStack(spacing: Theme.Space.s) {
-            SectionLabel("Поезда · РЖД")
+            SectionLabel("Поезда · tutu")
             Chip(text: "онлайн", tone: .accent)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
-    private var rzdBody: some View {
-        switch rzdState {
+    private var tutuBody: some View {
+        switch tutuState {
         case .idle:
             EmptyView()
         case .loading:
-            rzdSkeleton
-        case .loaded(let timetable):
-            rzdLoaded(timetable)
+            tutuSkeleton
+        case .loaded(let schedule):
+            tutuLoaded(schedule)
         case .failed(let reason):
-            rzdFailed(reason)
+            tutuFailed(reason)
         }
     }
 
-    // MARK: RZD states
+    // MARK: tutu states
 
-    private var rzdSkeleton: some View {
+    private var tutuSkeleton: some View {
         Panel(padding: 0) {
             VStack(spacing: 0) {
-                rzdSkeletonRow
+                tutuSkeletonRow
                 Rule(color: Theme.Color.outlineVariant, height: 0.5)
-                rzdSkeletonRow
+                tutuSkeletonRow
             }
         }
     }
 
-    private var rzdSkeletonRow: some View {
+    private var tutuSkeletonRow: some View {
         let shape = RoundedRectangle(cornerRadius: NTMetrics.skeletonRadius, style: .continuous)
 
         return HStack(spacing: 8) {
@@ -671,19 +671,19 @@ struct NewTripScreen: View {
         .accessibilityHidden(true)
     }
 
-    private func rzdLoaded(_ timetable: RZDTimetable) -> some View {
+    private func tutuLoaded(_ schedule: TutuSchedule) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if timetable.trains.isEmpty {
-                Text("РЖД не вернули поездов")
+            if schedule.trains.isEmpty {
+                Text("tutu.ru не вернул поездов")
                     .font(Theme.Typo.body)
                     .foregroundStyle(Theme.Color.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, NTMetrics.fieldPadding)
                     .frame(height: NTMetrics.rowHeight)
 
-                if !rzdFallback {
+                if !tutuFallback {
                     Button {
-                        rzdFallback = true
+                        tutuFallback = true
                     } label: {
                         Text("Офлайн-график")
                     }
@@ -692,16 +692,16 @@ struct NewTripScreen: View {
             } else {
                 Panel(padding: 0) {
                     VStack(spacing: 0) {
-                        ForEach(Array(timetable.trains.indices), id: \.self) { index in
-                            rzdRow(timetable.trains[index])
-                            if index < timetable.trains.count - 1 {
+                        ForEach(Array(schedule.trains.indices), id: \.self) { index in
+                            tutuRow(schedule.trains[index])
+                            if index < schedule.trains.count - 1 {
                                 Rule(color: Theme.Color.outlineVariant, height: 0.5)
                             }
                         }
                     }
                 }
 
-                if let error = rzdTripError {
+                if let error = tutuTripError {
                     Text(verbatim: error)
                         .font(Theme.Typo.footnote)
                         .foregroundStyle(Theme.Color.error)
@@ -710,20 +710,20 @@ struct NewTripScreen: View {
                 }
             }
 
-            if timetable.offline {
+            if schedule.offline {
                 Text("из кеша · обновлено ранее")
                     .font(Theme.Typo.caption2)
                     .foregroundStyle(Theme.Color.textTertiary)
                     .padding(.top, 6)
             }
 
-            if rzdFallback {
-                rzdOfflineFallback
+            if tutuFallback {
+                tutuOfflineFallback
             }
         }
     }
 
-    private func rzdFailed(_ reason: String) -> some View {
+    private func tutuFailed(_ reason: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: reason)
                 .font(Theme.Typo.body)
@@ -732,20 +732,20 @@ struct NewTripScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
-                rzdAttempt += 1
+                tutuAttempt += 1
             } label: {
                 Text("Повторить")
             }
             .buttonStyle(QuietButton())
 
-            if rzdFallback {
-                rzdOfflineFallback
+            if tutuFallback {
+                tutuOfflineFallback
             }
         }
     }
 
     /// Офлайн-график ниже живого блока: ошибка или ручной выбор пользователя.
-    private var rzdOfflineFallback: some View {
+    private var tutuOfflineFallback: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Показан офлайн-график")
                 .font(Theme.Typo.footnote)
@@ -757,9 +757,13 @@ struct NewTripScreen: View {
         }
     }
 
-    private func rzdRow(_ train: RZDTrain) -> some View {
-        Button {
-            pickRZDTrain(train)
+    /// Строка доски tutu.ru: номер, маршрут, время отправления со станции
+    /// (у конечной в доске есть только прибытие).
+    private func tutuRow(_ train: TutuTrain) -> some View {
+        let clock = tutuClock(train.departure ?? train.arrival)
+
+        return Button {
+            Task { await pickTutuTrain(train) }
         } label: {
             HStack(spacing: 8) {
                 Text(verbatim: train.number)
@@ -769,70 +773,48 @@ struct NewTripScreen: View {
                     .minimumScaleFactor(0.8)
                     .frame(width: NTMetrics.liveNumberColumn, alignment: .leading)
 
-                Text(verbatim: "\(rzdClock(train.time0)) → \(rzdClock(train.time1))")
+                Text(verbatim: train.route.isEmpty ? "—" : train.route)
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.Color.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+
+                Spacer(minLength: 6)
+
+                Text(verbatim: clock)
                     .font(Theme.Typo.time)
                     .foregroundStyle(Theme.Color.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
-
-                Spacer(minLength: 6)
-
-                if rzdArrivesNextDay(train) {
-                    Text("+1 д")
-                        .font(Theme.Typo.caption)
-                        .foregroundStyle(Theme.Color.textTertiary)
-                }
             }
             .padding(.horizontal, NTMetrics.fieldPadding)
             .frame(height: NTMetrics.rowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(
-            Text(verbatim: "\(train.number), \(rzdClock(train.time0)) → \(rzdClock(train.time1))")
-        )
+        .accessibilityLabel(Text(verbatim: "\(train.number), \(clock)"))
     }
 
-    private func rzdClock(_ text: String) -> String {
+    private func tutuClock(_ text: String?) -> String {
+        guard let text else { return "—" }
         let value = trimmed(text)
         return value.isEmpty ? "—" : value
     }
 
-    /// Прибытие на следующие сутки: сначала даты РЖД, иначе время через полночь.
-    private func rzdArrivesNextDay(_ train: RZDTrain) -> Bool {
-        let departure = trimmed(train.date0)
-        let arrival = trimmed(train.date1)
-        if !departure.isEmpty, !arrival.isEmpty { return departure != arrival }
-
-        guard let dep = rzdMinutes(train.time0), let arr = rzdMinutes(train.time1) else {
-            return false
-        }
-        return arr < dep
-    }
-
-    private func rzdMinutes(_ text: String) -> Int? {
-        let parts = trimmed(text).split(separator: ":")
-        guard parts.count >= 2, let hours = Int(parts[0]), let minutes = Int(parts[1]) else {
-            return nil
-        }
-        guard (0..<24).contains(hours), (0..<60).contains(minutes) else { return nil }
-        return hours * 60 + minutes
-    }
-
-    // MARK: RZD actions
+    // MARK: tutu actions
 
     /// Дебаунс 0.4 с и один запрос на ключ: `.task(id:)` отменяет предыдущий.
-    private func runRZDSearch(_ query: RZDQuery) async {
-        rzdTripError = nil
+    private func runTutuSearch(_ query: TutuQuery) async {
+        tutuTripError = nil
 
         guard query.enabled, !query.from.isEmpty, !query.to.isEmpty else {
-            rzdState = .idle
-            rzdFallback = false
+            tutuState = .idle
+            tutuFallback = false
             return
         }
 
-        rzdState = .loading
-        rzdFallback = false
+        tutuState = .loading
+        tutuFallback = false
 
         do {
             try await Task.sleep(nanoseconds: NTMetrics.searchDebounce)
@@ -842,36 +824,48 @@ struct NewTripScreen: View {
         guard !Task.isCancelled else { return }
 
         do {
-            let timetable = try await RZDScheduleService.search(
+            let schedule = try await TutuScheduleService.search(
                 from: query.from,
                 to: query.to,
-                date: rzdSearchDate
+                day: tutuSearchDate
             )
             guard !Task.isCancelled else { return }
-            rzdState = .loaded(timetable)
+            tutuState = .loaded(schedule)
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
-            rzdState = .failed(RZDScheduleService.describe(error))
-            rzdFallback = true
+            tutuState = .failed(TutuScheduleService.describe(error))
+            tutuFallback = true
         }
     }
 
-    private func pickRZDTrain(_ train: RZDTrain) {
-        guard case .loaded(let timetable) = rzdState else { return }
+    /// Выбор поезда: страница маршрута подтягивается асинхронно, рейс
+    /// открывается только после того, как он собрался.
+    private func pickTutuTrain(_ train: TutuTrain) async {
+        guard case .loaded(let schedule) = tutuState else { return }
         guard let from = fromStation, let to = toStation else { return }
 
-        rzdTripError = nil
+        tutuTripError = nil
 
-        guard let trip = RZDScheduleService.trip(
-            from: timetable,
-            train: train,
-            from: from,
-            to: to,
-            date: rzdSearchDate
-        ) else {
-            rzdTripError = "Не удалось собрать рейс по этому поезду"
+        let trip: Trip?
+        do {
+            trip = try await TutuScheduleService.trip(
+                from: schedule,
+                train: train,
+                from: from,
+                to: to,
+                day: tutuSearchDate
+            )
+        } catch is CancellationError {
+            return
+        } catch {
+            tutuTripError = TutuScheduleService.describe(error)
+            return
+        }
+
+        guard let trip = trip else {
+            tutuTripError = "Не удалось собрать рейс по этому поезду"
             return
         }
 

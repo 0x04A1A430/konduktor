@@ -455,6 +455,74 @@
         }
       }
     },
+    "tutu.ru не вернул поездов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tutu.ru returned no trains"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tutu.ru не вернул поездов"
+          }
+        }
+      }
+    },
+    "tutu.ru не ответил вовремя.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tutu.ru did not respond in time."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tutu.ru не ответил вовремя."
+          }
+        }
+      }
+    },
+    "tutu.ru не отвечает (код %@).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tutu.ru is not responding (code %@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tutu.ru не отвечает (код %@)."
+          }
+        }
+      }
+    },
+    "tutu.ru ответил неожиданно. Попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tutu.ru returned an unexpected response. Try again later."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tutu.ru ответил неожиданно. Попробуйте позже."
+          }
+        }
+      }
+    },
     "© OpenStreetMap contributors · © CARTO": {
       "extractionState": "manual",
       "localizations": {
@@ -1051,6 +1119,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Данные графика РЖД · %lld %lld · %@"
+          }
+        }
+      }
+    },
+    "Данные с tutu.ru. Без сети — офлайн-график.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data from tutu.ru. Without network — the offline timetable."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные с tutu.ru. Без сети — офлайн-график."
           }
         }
       }
@@ -2372,6 +2457,40 @@
         }
       }
     },
+    "Не удалось загрузить расписание с tutu.ru.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load the timetable from tutu.ru."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить расписание с tutu.ru."
+          }
+        }
+      }
+    },
+    "Не удалось разобрать ответ tutu.ru.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not parse the tutu.ru response."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось разобрать ответ tutu.ru."
+          }
+        }
+      }
+    },
     "Не удалось разобрать ответ РЖД.": {
       "extractionState": "manual",
       "localizations": {
@@ -2413,6 +2532,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unknown"
+          }
+        }
+      }
+    },
+    "Некорректный запрос к расписанию tutu.ru.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid request to the tutu.ru timetable."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некорректный запрос к расписанию tutu.ru."
           }
         }
       }
@@ -2497,6 +2633,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "No trip"
+          }
+        }
+      }
+    },
+    "Нет сети.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No network."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет сети."
           }
         }
       }
@@ -2677,6 +2830,23 @@
         }
       }
     },
+    "Онлайн-график (tutu.ru)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online timetable (tutu.ru)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Онлайн-график (tutu.ru)"
+          }
+        }
+      }
+    },
     "Онлайн-график РЖД": {
       "extractionState": "manual",
       "localizations": {
@@ -2690,6 +2860,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Онлайн-график РЖД"
+          }
+        }
+      }
+    },
+    "Онлайн-расписание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online timetable"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Онлайн-расписание"
           }
         }
       }
@@ -3004,6 +3191,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Departure from %@ in %lld min"
+          }
+        }
+      }
+    },
+    "Отправляет тестовый запрос расписания на tutu.ru.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends a test timetable request to tutu.ru."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправляет тестовый запрос расписания на tutu.ru."
           }
         }
       }
@@ -3447,6 +3651,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Поезда"
+          }
+        }
+      }
+    },
+    "Поезда · tutu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trains · tutu"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поезда · tutu"
           }
         }
       }
@@ -4183,6 +4404,23 @@
         }
       }
     },
+    "Саратов-1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Саратов-1"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Саратов-1"
+          }
+        }
+      }
+    },
     "Сборка": {
       "extractionState": "manual",
       "localizations": {
@@ -4462,6 +4700,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Station"
+          }
+        }
+      }
+    },
+    "Станция «%@» не найдена на tutu.ru.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Station “%@” was not found on tutu.ru."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Станция «%@» не найдена на tutu.ru."
           }
         }
       }
