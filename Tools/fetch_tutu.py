@@ -92,9 +92,22 @@ STOP_ALIASES = {
     "Москва Ярославская": "Москва-Ярославская",
     "Москва Белорусская": "Москва-Белорусская",
     "Москва Киевская": "Москва-Киевская",
+    "Армавир Ростовский": "Армавир-1-Ростовский",
+    "Армавир Туапсинский": "Армавир-2-Туапсинский",
+    "Ростов Великий": "Ростов-Ярославский",
 }
 
 STOP_SUFFIXES = ("пасс.", "пасс", "пассажирский", "пассажирская", "сорт.", "сорт")
+
+# Railway abbreviations tutu prints in stop tables.
+ABBREVIATIONS = {
+    "пасс": ("пассажирский", "пассажирская"),
+    "главн": ("главный", "главная"),
+    "центр": ("центральный", "центральная"),
+    "моск": ("московский", "московская"),
+    "сорт": ("сортировочный", "сортировочная"),
+    "тов": ("товарный", "товарная"),
+}
 
 # --------------------------------------------------------------------------
 # HTTP + cache
@@ -228,11 +241,22 @@ def clean(text: str) -> str:
 
 
 def strip_suffix(name: str) -> str:
-    lowered = name.lower()
+    lowered = name.lower().rstrip("")
     for suffix in STOP_SUFFIXES:
-        if lowered.endswith(" " + suffix):
-            return name[: -(len(suffix) + 1)].strip()
+        for separator in (" ", "-"):
+            tail = separator + suffix
+            if lowered.endswith(tail) and len(name) > len(tail):
+                return name[: -len(tail)].strip()
     return name
+
+
+def expand_abbreviations(name: str) -> list[str]:
+    """`Ульяновск Центр.` -> [`Ульяновск Центральный`, ...]."""
+    m = re.match(r"^(.*?[ \t\-–—])([А-Яа-яЁё]+)\.?$", name)
+    if not m:
+        return []
+    head, tail = m.group(1), m.group(2).lower()
+    return [head + variant.capitalize() for variant in ABBREVIATIONS.get(tail, ())]
 
 
 def parse_clock(value):
@@ -329,6 +353,17 @@ class Catalogue:
         if found:
             return found
 
+        for variant in expand_abbreviations(name):
+            found = self._direct(variant)
+            if found:
+                return found
+
+        numbered = re.sub(r"-\d+$", "", name)
+        if numbered != name:
+            found = self._direct(numbered)
+            if found:
+                return found
+
         # Deliberately no similarity guessing: a wrongly matched stop would get
         # another station's time zone and coordinates.  Unmatched names are
         # kept verbatim and listed in the report instead.
@@ -365,6 +400,9 @@ def _score(target: str, value: str) -> float:
             score += 15.0
     if ft in fv:
         score += 20.0
+    if fv and ft.startswith(fv) and len(fv) < len(ft):
+        # `Александров` is not `Александров-Гай`: penalise truncated answers.
+        score -= 25.0
     return score
 
 
@@ -421,8 +459,14 @@ def slug_candidates(name: str) -> list[str]:
 
 
 def candidates(name: str):
-    """Yield candidate station pages: suggestion hits first, then slugs."""
+    """Yield candidate station pages: suggestion hits first, then slugs.
+
+    ``trusted`` marks answers tutu itself gave for this exact name (or for one
+    of the curated aliases); untrusted fallbacks must pass a strict name check
+    before they are accepted.
+    """
     queries = [name] + SEARCH_ALIASES.get(name, [])
+    trusted_queries = {name, *SEARCH_ALIASES.get(name, [])}
     if "-" in name:
         queries.append(name.split("-")[0])
     queries.append(name.split()[0] if " " in name else name.split("-")[0])
@@ -439,10 +483,15 @@ def candidates(name: str):
             if code in seen_codes:
                 continue
             seen_codes.add(code)
-            yield {"kind": "code", "code": code, "suggest": item.get("value", "")}
+            yield {
+                "kind": "code",
+                "code": code,
+                "suggest": item.get("value", ""),
+                "trusted": query in trusted_queries,
+            }
 
     for slug in slug_candidates(name):
-        yield {"kind": "slug", "slug": slug}
+        yield {"kind": "slug", "slug": slug, "trusted": False}
 
 
 def open_candidate(name: str, candidate: dict):
@@ -553,7 +602,7 @@ def parse_route(body: str) -> dict | None:
     if not m:
         return None
     number, route_title = clean(m.group(1)), clean(m.group(2))
-    route_title = re.sub(r"\s*[—–-]\s*", " — ", route_title, count=1)
+    route_title = re.sub(r"\s+[—–-]\s+", " — ", route_title, count=1)
 
     rows = re.findall(r'<tr[^>]*data-ti="train-route-station-row"[^>]*>(.*?)</tr>', body, re.S)
     stops = []
@@ -720,6 +769,38 @@ def _names_agree(target: str, page_name: str) -> bool:
     return any(any(p.startswith(t[:4]) for p in page_tokens) for t in target_tokens)
 
 
+def _names_agree_strict(target: str, page_name: str) -> bool:
+    """Every distinct part of the requested name must appear on the page.
+
+    `Александров-Гай` must not silently resolve to `Александров`, while
+    `Астрахань-1` may use the city page `Астрахань`.
+    """
+    if not page_name:
+        return False
+    ft, fp = fold(strip_suffix(target)), fold(strip_suffix(page_name))
+    if not ft or not fp:
+        return False
+    if ft == fp:
+        return True
+    without_number = re.sub(r"-\d+$", "", target)
+    if without_number != target and fold(without_number) == fp:
+        return True
+    target_tokens = [fold(t) for t in re.split(r"[\s\-–—/]+", target) if fold(t)]
+    page_tokens = [fold(t) for t in re.split(r"[\s\-–—/()]+", page_name) if fold(t)]
+    if not target_tokens:
+        return False
+    for token in target_tokens:
+        if token.isdigit():
+            if token not in page_tokens:
+                return False
+            continue
+        if len(token) < 3:
+            continue
+        if not any(candidate.startswith(token[:4]) for candidate in page_tokens):
+            return False
+    return True
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stations", default="", help="station list file (or comma separated names)")
@@ -757,6 +838,8 @@ def main(argv=None) -> int:
                     cand_name, cand_trains = parse_board(page["body"])
                 except Exception as exc:  # noqa: BLE001 - report and continue
                     report["failed_boards"].append(f"{name} ({page['slug']}): {type(exc).__name__}: {exc}")
+                    continue
+                if not candidate.get("trusted") and not _names_agree_strict(name, cand_name):
                     continue
                 if resolved is None:
                     resolved, page_name, trains = page, cand_name, cand_trains
@@ -894,6 +977,7 @@ def main(argv=None) -> int:
 
     templates.sort(key=lambda item: item["n"])
     report["unmatched"] = unmatched_counter
+    report["found"] = len(known_hashes)
     report["parsed_routes"] = parsed_count
     report["total_stops"] = sum(len(train["s"]) for train in templates)
     report["matched_stops"] = sum(
@@ -950,8 +1034,11 @@ def _write_report(report: dict, path: str, size: int = 0, count: int = 0, blocke
     if report["failed_boards"]:
         lines.append("")
 
+    union = sorted({number for numbers in report["trains_per_station"].values() for number in numbers})
     lines += ["## Totals", "",
-              f"- route pages opened: {report.get('parsed_routes', 0)}",
+              f"- unique train numbers on station boards: {len(union)}",
+              f"- route pages fetched: {report.get('found', 0)}",
+              f"- route pages parsed into a stop table: {report.get('parsed_routes', 0)}",
               f"- valid templates: {count}",
               f"- total stops: {report.get('total_stops', 0)}",
               f"- stops matched to stations.json: {report.get('matched_stops', 0)}",
@@ -977,7 +1064,9 @@ def _write_report(report: dict, path: str, size: int = 0, count: int = 0, blocke
         lines.append("- none")
     lines.append("")
 
-    lines += ["## Trains per station", ""]
+    lines += ["## Trains per station", "",
+              "Numbers as shown on the station board at scrape time; templates that",
+              "failed validation are listed under “Dropped trains”.", ""]
     for name, numbers in report["trains_per_station"].items():
         lines.append(f"- **{name}**: {', '.join(numbers) if numbers else '—'}")
     lines.append("")

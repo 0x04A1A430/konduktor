@@ -20,6 +20,7 @@ import json
 import math
 import os
 import sys
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "Packages", "Core", "Sources", "Core", "Resources")
@@ -261,6 +262,44 @@ def seg_dist(p, a, b):
     return ((px - cx) ** 2 + (py - cy) ** 2) ** 0.5
 
 
+def separate_duplicates(coords, station_names):
+    """Nudge interpolated stations that landed closer than DUPE_EPS apart.
+
+    Two distinct stops can share the same time fraction on parallel trains and
+    so receive the same point. Curated ANCHORS never move; the later name of a
+    colliding pair is pushed away from its twin by 2*DUPE_EPS, deterministically.
+    """
+    anchors = set(ANCHORS)
+    names = [n for n in station_names if n in coords]
+    moved = []
+    for _ in range(64):
+        collisions = []
+        for i, first in enumerate(names):
+            if first in anchors:
+                continue
+            pa = coords[first]
+            for second in names[i + 1:]:
+                if second in anchors:
+                    continue
+                if deg_dist(pa, coords[second]) < DUPE_EPS:
+                    collisions.append((first, second))
+        if not collisions:
+            break
+        for first, second in collisions:
+            pa = coords[first]
+            pb = coords[second]
+            dx, dy = pb[1] - pa[1], pb[0] - pa[0]
+            length = (dx * dx + dy * dy) ** 0.5
+            if length < 1e-9:
+                angle = (zlib.crc32(second.encode("utf-8")) % 360) * math.pi / 180.0
+                dx, dy = math.cos(angle), math.sin(angle)
+                length = 1.0
+            scale = (DUPE_EPS * 2.0) / length
+            coords[second] = (pb[0] + dy * scale, pb[1] + dx * scale)
+            moved.append(second)
+    return moved
+
+
 def process_train(train, coords, pending, provenance):
     """Place unknown stops of one train; returns number of new placements."""
     stops = train.get("s") or []
@@ -482,6 +521,9 @@ def main():
         provenance[name] = ("fallback", src, src, p)
         fallback.append((name, src_name))
 
+    # ---- coincident interpolated points: nudge apart ------------------------
+    separated = separate_duplicates(coords, station_names)
+
     # ---- assemble output ---------------------------------------------------
     out = {}
     for name in station_names:
@@ -557,6 +599,8 @@ def main():
         print("max dist from segment : %.4f deg [%s]  (< %.1f)"
               % (max_seg, max_seg_name, SEG_MAX))
     print("max extrap from anchor: %.4f deg  (<= %.1f)" % (max_from_anchor, MAX_EXTRAP))
+    print("separated collisions  : %d %s"
+          % (len(separated), separated[:5] if separated else ""))
     print("dupes < %.3f deg      : %d %s"
           % (DUPE_EPS, len(dupes), dupes[:5] if dupes else ""))
     if anchor_twins:
