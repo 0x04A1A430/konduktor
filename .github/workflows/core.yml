@@ -44,7 +44,7 @@ jobs:
         run: python3 Tools/check_l10n.py --strict
 
       - name: Check app icons
-        run: python3 Tools/make_icon.py --check
+        run: python3 Tools/check_icons.py
 
       - name: Check notification sounds
         run: |
