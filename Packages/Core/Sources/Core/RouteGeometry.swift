@@ -104,6 +104,32 @@ public enum RouteGeometry {
         return 2 * earthRadiusMetres * asin(sqrt(clamped)) / 1000
     }
 
+    /// Convenience overloads for the `Coordinate` model used by map snapshots.
+    public static func distanceKilometres(_ a: Coordinate, _ b: Coordinate) -> Double {
+        distanceKilometres(
+            GeoPoint(latitude: a.latitude, longitude: a.longitude),
+            GeoPoint(latitude: b.latitude, longitude: b.longitude)
+        )
+    }
+
+    public static func totalKilometres(_ points: [Coordinate]) -> Double {
+        guard points.count > 1 else { return 0 }
+        var total = 0.0
+        for index in 1..<points.count {
+            total += distanceKilometres(points[index - 1], points[index])
+        }
+        return total
+    }
+
+    public static func interpolate(_ a: Coordinate, _ b: Coordinate, fraction: Double) -> Coordinate {
+        let point = interpolate(
+            GeoPoint(latitude: a.latitude, longitude: a.longitude),
+            GeoPoint(latitude: b.latitude, longitude: b.longitude),
+            fraction: fraction
+        )
+        return Coordinate(latitude: point.latitude, longitude: point.longitude)
+    }
+
     /// Sum of the segment distances of a path, kilometres.
     public static func totalKilometres(_ points: [GeoPoint]) -> Double {
         guard points.count > 1 else { return 0 }
