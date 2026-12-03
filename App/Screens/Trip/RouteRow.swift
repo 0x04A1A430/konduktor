@@ -1,8 +1,9 @@
 import SwiftUI
 import Core
 
-/// Строка таймлайна: один тонкий пунктирный рельс, узел станции, название и времена справа.
+/// Строка таймлайна: тонкий рельс, узел станции, название и времена справа.
 /// Рельс тянется от центра узла к соседям и рвётся на первой/последней строке.
+/// Пунктиром — только пролёт «откуда уехали → куда едем» и только в пути.
 /// Обратного отсчёта в строках нет: общее время живёт в шапке экрана.
 struct RouteRow: View {
     let station: StationRuntime
@@ -16,6 +17,10 @@ struct RouteRow: View {
     let distanceKilometres: Double?
     /// Нижняя линия строки; под разделителем дня она не нужна.
     let showsSeparator: Bool
+    /// Стиль пролёта над узлом — к предыдущей видимой станции.
+    let railAbove: RailStyle
+    /// Стиль пролёта под узлом — к следующей видимой станции.
+    let railBelow: RailStyle
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
@@ -28,7 +33,9 @@ struct RouteRow: View {
         isFirst: Bool = false,
         isLast: Bool = false,
         distanceKilometres: Double? = nil,
-        showsSeparator: Bool = true
+        showsSeparator: Bool = true,
+        railAbove: RailStyle = .hidden,
+        railBelow: RailStyle = .hidden
     ) {
         self.station = station
         self.isCurrent = isCurrent
@@ -38,6 +45,8 @@ struct RouteRow: View {
         self.isLast = isLast
         self.distanceKilometres = distanceKilometres
         self.showsSeparator = showsSeparator
+        self.railAbove = railAbove
+        self.railBelow = railBelow
     }
 
     var body: some View {
@@ -53,8 +62,6 @@ struct RouteRow: View {
         .padding(.vertical, Metrics.verticalPadding)
         .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight, alignment: .leading)
         .background(railBackground)
-        .background(currentWash)
-        .overlay(alignment: .leading) { currentBar }
         .overlay(alignment: .bottom) {
             if !isLast && showsSeparator {
                 Rectangle()
@@ -68,30 +75,27 @@ struct RouteRow: View {
 
     // MARK: - Rail
 
-    /// Пунктирный рельс: два отрезка на строку — от узла вверх и вниз.
-    /// Штрих 4 / просвет 3, толщина 1, круглые торцы.
-    /// Участок перед текущей станцией (и сразу за только что пройденной) — акцентом.
+    /// Рельс: два отрезка на строку — от узла вверх и вниз.
+    /// Пролёт между двумя узлами рисуют обе строки: нижняя половина верхней
+    /// и верхняя половина нижней, поэтому стиль пролёта им передаётся одинаковый.
+    /// Пунктир — только у пролёта «откуда уехали → куда едем» и только в пути.
     private var railBackground: some View {
         GeometryReader { geo in
             let x = Metrics.railColumnWidth / 2
             let center = geo.size.height / 2
             ZStack(alignment: .topLeading) {
-                if !isFirst {
+                if !isFirst, railAbove != .hidden {
                     railSegment(
                         from: CGPoint(x: x, y: 0),
                         to: CGPoint(x: x, y: center),
-                        color: isCurrent
-                            ? Theme.Color.accent.opacity(Metrics.approachOpacity)
-                            : Theme.Color.borderSubtle
+                        style: railAbove
                     )
                 }
-                if !isLast {
+                if !isLast, railBelow != .hidden {
                     railSegment(
                         from: CGPoint(x: x, y: center),
                         to: CGPoint(x: x, y: geo.size.height),
-                        color: isJustPassed
-                            ? Theme.Color.accent.opacity(Metrics.approachOpacity)
-                            : Theme.Color.borderSubtle
+                        style: railBelow
                     )
                 }
             }
@@ -99,17 +103,17 @@ struct RouteRow: View {
         .allowsHitTesting(false)
     }
 
-    private func railSegment(from: CGPoint, to: CGPoint, color: Color) -> some View {
+    private func railSegment(from: CGPoint, to: CGPoint, style: RailStyle) -> some View {
         Path { path in
             path.move(to: from)
             path.addLine(to: to)
         }
         .stroke(
-            color,
+            style.color,
             style: StrokeStyle(
                 lineWidth: Metrics.railLineWidth,
                 lineCap: .round,
-                dash: Metrics.railDash
+                dash: style.dash
             )
         )
     }
@@ -150,26 +154,6 @@ struct RouteRow: View {
             Circle()
                 .strokeBorder(Theme.Color.textTertiary, lineWidth: Metrics.hollowWidth)
                 .frame(width: Metrics.dot, height: Metrics.dot)
-        }
-    }
-
-    /// Тихая акцентная подложка: только у станции, где поезд сейчас.
-    @ViewBuilder
-    private var currentWash: some View {
-        if isCurrent {
-            RoundedRectangle(cornerRadius: Metrics.washRadius, style: .continuous)
-                .fill(Theme.Color.wash)
-        }
-    }
-
-    /// Полоса 2pt слева — тоже только у текущей станции.
-    @ViewBuilder
-    private var currentBar: some View {
-        if isCurrent {
-            RoundedRectangle(cornerRadius: Metrics.currentBarWidth / 2, style: .continuous)
-                .fill(Theme.Color.accent)
-                .frame(width: Metrics.currentBarWidth)
-                .padding(.vertical, Metrics.currentBarInset)
         }
     }
 
@@ -319,6 +303,40 @@ struct RouteRow: View {
     private var isPassed: Bool { station.status == .passed && !isCurrent }
 }
 
+// MARK: - Rail style
+
+extension RouteRow {
+    /// Стиль одного пролёта рельса между двумя узлами.
+    /// Пролёт рисуют две строки — нижняя половина верхней и верхняя половина нижней,
+    /// поэтому обе получают один и тот же стиль и стык остаётся бесшовным.
+    enum RailStyle: Hashable {
+        /// Строка на краю карточки: рисовать нечего.
+        case hidden
+        /// Поезд уже прошёл: сплошной, тихий третичный.
+        case travelled
+        /// Впереди: сплошной, едва различимый.
+        case future
+        /// Единственный пролёт «откуда уехали → куда едем», только в пути: пунктир акцентом.
+        case currentLeg
+
+        var color: Color {
+            switch self {
+            case .hidden: return .clear
+            case .travelled: return Theme.Color.textTertiary.opacity(RouteRow.Metrics.travelledOpacity)
+            case .future: return Theme.Color.borderSubtle
+            case .currentLeg: return Theme.Color.accent.opacity(RouteRow.Metrics.legOpacity)
+            }
+        }
+
+        var dash: [CGFloat] {
+            switch self {
+            case .currentLeg: return RouteRow.Metrics.railDash
+            default: return []
+            }
+        }
+    }
+}
+
 // MARK: - Metrics
 
 extension RouteRow {
@@ -332,9 +350,12 @@ extension RouteRow {
 
         static let railColumnWidth: CGFloat = 16
         static let railLineWidth: CGFloat = 1
-        /// Штрих 4pt, просвет 3pt.
+        /// Штрих 4pt, просвет 3pt — только у пролёта в пути.
         static let railDash: [CGFloat] = [4, 3]
-        static let approachOpacity: Double = 0.5
+        /// Пройденный пролёт: сплошной, третичный, наполовину прозрачный.
+        static let travelledOpacity: Double = 0.5
+        /// Пролёт «откуда уехали → куда едем»: акцент на 55%.
+        static let legOpacity: Double = 0.55
         static let nodeArea: CGFloat = 16
         static let dot: CGFloat = 8
         /// У только что пройденной станции узел залит акцентом на 45%.
@@ -347,10 +368,6 @@ extension RouteRow {
         static let pulseScale: CGFloat = 1.08
         static let pulseOpacity: Double = 0.55
         static let pulseDuration: Double = 1.4
-
-        static let washRadius: CGFloat = 8
-        static let currentBarWidth: CGFloat = 2
-        static let currentBarInset: CGFloat = 10
 
         static let nameSpacing: CGFloat = 3
         static let noteDot: CGFloat = 4

@@ -6369,6 +6369,23 @@
         }
       }
     },
+    "отпр. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dep. %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отпр. %@"
+          }
+        }
+      }
+    },
     "отправление": {
       "extractionState": "manual",
       "localizations": {
@@ -6455,6 +6472,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "right"
+          }
+        }
+      }
+    },
+    "приб. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "arr. %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "приб. %@"
           }
         }
       }

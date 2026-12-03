@@ -549,7 +549,7 @@ struct NewTripScreen: View {
                         selected: selectedTemplate == items[index],
                         height: NTMetrics.suggestionRowHeight
                     ) {
-                        pickTrain(items[index])
+                        chooseTrain(items[index])
                     }
                     if index < items.count - 1 {
                         Rule(color: Theme.Color.outlineVariant, height: 0.5)
@@ -646,25 +646,50 @@ struct NewTripScreen: View {
         height: CGFloat = NTMetrics.rowHeight,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let segment = segmentTiming(template)
+
+        return Button(action: action) {
             HStack(spacing: 8) {
                 Text(verbatim: template.trainNumber)
                     .font(Theme.Typo.data)
                     .foregroundStyle(Theme.Color.textPrimary)
                     .frame(width: 48, alignment: .leading)
 
-                Text(verbatim: template.routeName)
-                    .font(Theme.Typo.body)
-                    .foregroundStyle(Theme.Color.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                if let segment {
+                    Spacer(minLength: 6)
 
-                Spacer(minLength: 6)
+                    Text("отпр. \(segment.departure)")
+                        .font(Theme.Typo.time)
+                        .foregroundStyle(Theme.Color.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
 
-                Text(verbatim: segmentClock(template) ?? departureClock(template))
-                    .font(Theme.Typo.time)
-                    .foregroundStyle(Theme.Color.textTertiary)
-                    .lineLimit(1)
+                    Text("приб. \(segment.arrival)")
+                        .font(Theme.Typo.time)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+
+                    if segment.nextDay {
+                        Text("+1 д")
+                            .font(Theme.Typo.caption2)
+                            .foregroundStyle(Theme.Color.textTertiary)
+                            .lineLimit(1)
+                    }
+                } else {
+                    Text(verbatim: template.routeName)
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.Color.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+
+                    Spacer(minLength: 6)
+
+                    Text(verbatim: departureClock(template))
+                        .font(Theme.Typo.time)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                        .lineLimit(1)
+                }
             }
             .padding(.horizontal, NTMetrics.fieldPadding)
             .frame(height: height)
@@ -685,7 +710,7 @@ struct NewTripScreen: View {
 
     // MARK: Offline schedule
 
-    /// Офлайн-график маршрута из бандла: строки поездов, выбор — `pickTrain`.
+    /// Офлайн-график маршрута из бандла: строки поездов, выбор — `chooseTrain`.
     @ViewBuilder
     private var offlinePanel: some View {
         let trains = visibleTrains
@@ -702,7 +727,7 @@ struct NewTripScreen: View {
                 VStack(spacing: 0) {
                     ForEach(Array(trains.indices), id: \.self) { index in
                         trainRow(trains[index], selected: selectedTemplate == trains[index]) {
-                            pickTrain(trains[index])
+                            chooseTrain(trains[index])
                         }
                         if index < trains.count - 1 {
                             Rule(color: Theme.Color.outlineVariant, height: 0.5)
@@ -1197,6 +1222,38 @@ struct NewTripScreen: View {
         focus = nil
     }
 
+    /// Тап по поезду списка: рейс собирается по отрезку «Откуда → Куда» и
+    /// сразу начинается. Поезд не обязан стартовать на «Откуда» — достаточно,
+    /// что он там останавливается. Без пары станций (номер введён первым) —
+    /// прежний выбор поезда с показом графика.
+    private func chooseTrain(_ template: ScheduleTemplate) {
+        guard let from = fromStation, let to = toStation else {
+            pickTrain(template)
+            return
+        }
+
+        guard let trip = TripBuilder.makeTrip(
+            template: template,
+            from: from,
+            to: to,
+            departureDay: departureDay
+        ) else {
+            pickTrain(template)
+            return
+        }
+
+        if let route = pinnedRoutes.routes.first(where: {
+            SavedRoutesMatcher.matches(template, route: $0)
+        }) {
+            pinnedRoutes.touch(route, now: now)
+        }
+
+        focus = nil
+        Haptics.impact()
+        onStart(trip)
+        dismiss()
+    }
+
     /// Номер введён первым: точное совпадение с графиком сразу подставляет
     /// конечные станции и показывает расписание. Выбранные вручную станции
     /// не трогаются — маршрут уважается.
@@ -1366,24 +1423,41 @@ struct NewTripScreen: View {
         return folded(name) == folded(station)
     }
 
-    /// «08:12 → 10:40» для выбранного отрезка; nil — если отрезок не найден.
-    private func segmentClock(_ template: ScheduleTemplate) -> String? {
-        guard let from = fromStation, let to = toStation else { return nil }
-        guard let fromIndex = template.stops.firstIndex(where: { folded($0.name) == folded(from) }),
-              let toIndex = template.stops.firstIndex(where: { folded($0.name) == folded(to) }),
-              toIndex > fromIndex else { return nil }
-
-        let fromStop = template.stops[fromIndex]
-        let toStop = template.stops[toIndex]
-        let departure = template.departureMinutes + (fromStop.departureOffset ?? 0)
-        let arrival = template.departureMinutes + (toStop.arrivalOffset ?? toStop.departureOffset ?? 0)
-        guard arrival >= departure else { return nil }
-        return "\(clockText(departure)) → \(clockText(arrival))"
+    /// Времена выбранного отрезка: отправление на «Откуда», прибытие на «Куда»
+    /// и признак перехода на следующий день. nil — отрезка в графике нет.
+    private struct SegmentTiming {
+        let departure: String
+        let arrival: String
+        let nextDay: Bool
     }
 
-    private func clockText(_ minutes: Int) -> String {
-        let wrapped = ((minutes % 1440) + 1440) % 1440
-        return String(format: "%02d:%02d", wrapped / 60, wrapped % 60)
+    private func segmentTiming(_ template: ScheduleTemplate) -> SegmentTiming? {
+        guard let from = fromStation, let to = toStation else { return nil }
+        guard
+            let trip = TripBuilder.makeTrip(
+                template: template,
+                from: from,
+                to: to,
+                departureDay: departureDay
+            ),
+            let first = trip.stations.first,
+            let departure = first.departure,
+            let last = trip.stations.last,
+            let arrival = last.arrival
+        else { return nil }
+
+        let fromZone = TimeZone(identifier: first.timeZoneID) ?? TimeZone.current
+        let toZone = TimeZone(identifier: last.timeZoneID) ?? TimeZone.current
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeDisplay.zone(for: toZone)
+        let nextDay = !calendar.isDate(arrival, inSameDayAs: departure)
+
+        return SegmentTiming(
+            departure: TimeDisplay.clock(departure, at: fromZone),
+            arrival: TimeDisplay.clock(arrival, at: toZone),
+            nextDay: nextDay
+        )
     }
 
     private func departureClock(_ template: ScheduleTemplate) -> String {

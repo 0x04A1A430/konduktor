@@ -156,6 +156,38 @@ struct RouteCard: View {
         return result
     }
 
+    // MARK: - Rail
+
+    /// Стиль пролёта над строкой с позицией `position` — к предыдущей видимой станции.
+    private func railStyle(above position: Int) -> RouteRow.RailStyle {
+        guard position > 0 else { return .hidden }
+        return legStyle(from: shownIndices[position - 1], to: shownIndices[position])
+    }
+
+    /// Стиль пролёта под строкой с позицией `position` — к следующей видимой станции.
+    private func railStyle(below position: Int) -> RouteRow.RailStyle {
+        guard shownIndices.indices.contains(position + 1) else { return .hidden }
+        return legStyle(from: shownIndices[position], to: shownIndices[position + 1])
+    }
+
+    /// Пунктир — ровно один пролёт: от станции, которую поезд только что покинул,
+    /// к следующей. Стоянка и время до отправления пунктира не дают.
+    private func legStyle(from upper: Int, to lower: Int) -> RouteRow.RailStyle {
+        switch runtime.phase {
+        case .beforeDeparture:
+            return .future
+        case .finished:
+            return .travelled
+        case .inTransit(let from):
+            if lower <= from { return .travelled }
+            if upper >= from { return upper == from ? .currentLeg : .future }
+            // Станция отправления скрыта настройкой — поезд внутри этого пролёта.
+            return .currentLeg
+        case .dwelling(let at):
+            return lower <= at ? .travelled : .future
+        }
+    }
+
     // MARK: - Rows
 
     @ViewBuilder
@@ -175,7 +207,9 @@ struct RouteCard: View {
             isFirst: isFirst,
             isLast: isLast,
             distanceKilometres: distances[row.station.id],
-            showsSeparator: showsSeparator
+            showsSeparator: showsSeparator,
+            railAbove: railStyle(above: position),
+            railBelow: railStyle(below: position)
         )
         .id(row.id)
         .opacity(visible.contains(row.id) ? 1 : 0)
