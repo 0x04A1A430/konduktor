@@ -79,6 +79,13 @@ struct HeroCard: View {
             .font(Theme.Typo.footnote)
             .foregroundStyle(Theme.Color.textTertiary)
             .padding(.top, Theme.Space.s)
+
+            Text(statsLine)
+                .font(Theme.Typo.caption.monospacedDigit())
+                .foregroundStyle(Theme.Color.textTertiary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .padding(.top, Theme.Space.xs)
         }
         .padding(Theme.Space.xl)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -230,6 +237,50 @@ struct HeroCard: View {
     private func clock(_ date: Date, in timeZone: TimeZone) -> String {
         TripFormat.clock(date, in: timeZone)
     }
+
+    // MARK: - Stats line
+
+    /// «в пути 2 ч 12 мин · осталось 5 станций» — одна строка под соседями.
+    private var statsLine: String {
+        var parts: [String] = []
+        if let elapsed = elapsedText {
+            parts.append("в пути \(elapsed)")
+        }
+        let left = stopsLeft
+        parts.append("осталось \(left) \(Metrics.stationWord(left))")
+        return parts.joined(separator: Metrics.statsSeparator)
+    }
+
+    /// Прошло с начала рейса от `runtime.now`; у завершённого — до последнего прибытия.
+    private var elapsedText: String? {
+        let start = runtime.trip.firstDeparture ?? runtime.trip.startDate
+        let reference: Date
+        if case .finished = runtime.phase {
+            reference = runtime.trip.lastArrival ?? runtime.now
+        } else {
+            reference = runtime.now
+        }
+        let interval = reference.timeIntervalSince(start)
+        guard interval > 0 else { return nil }
+        return Metrics.shortSpan(minutes: Int(interval / 60))
+    }
+
+    /// Осталось станций — только по индексам runtime.
+    private var stopsLeft: Int {
+        let total = runtime.stations.count
+        switch runtime.phase {
+        case .beforeDeparture:
+            return max(total - 1, 0)
+        case .inTransit(_):
+            guard let next = runtime.nextIndex else { return total }
+            return max(total - next, 0)
+        case .dwelling(_):
+            guard let current = runtime.currentIndex else { return total }
+            return max(total - current - 1, 0)
+        case .finished:
+            return 0
+        }
+    }
 }
 
 // MARK: - Numeric transition (iOS 17+ only)
@@ -265,4 +316,25 @@ private enum Metrics {
     static let timerAnimation: Double = 0.25
     static let lateThreshold: TimeInterval = 60
     static let accentThreshold: TimeInterval = 600
+
+    static let statsSeparator = " · "
+
+    /// «41 мин» / «2 ч 12 мин».
+    static func shortSpan(minutes: Int) -> String {
+        let total = max(minutes, 0)
+        guard total >= 60 else { return "\(total) мин" }
+        let hours = total / 60
+        let rest = total % 60
+        return rest == 0 ? "\(hours) ч" : "\(hours) ч \(rest) мин"
+    }
+
+    /// Русское склонение слова «станция».
+    static func stationWord(_ count: Int) -> String {
+        let mod100 = count % 100
+        let mod10 = count % 10
+        if mod100 >= 11 && mod100 <= 14 { return "станций" }
+        if mod10 == 1 { return "станция" }
+        if mod10 >= 2 && mod10 <= 4 { return "станции" }
+        return "станций"
+    }
 }

@@ -51,7 +51,16 @@ private enum NewTripMetrics {
     static let animation: Double = 0.18
     static let timeColumn: CGFloat = 54
     static let suggestionLimit: Int = 8
-    static let trainSuggestionLimit: Int = 6
+    static let trainSuggestionLimit: Int = 8
+    /// Сколько поездов по выбранной станции/маршруту берём для фильтра подсказок.
+    static let scopeTrainLimit: Int = 40
+    /// Глубина поиска по номеру внутри выбранного маршрута.
+    static let scopeMatchLimit: Int = 200
+    /// Сколько поездов из «Откуда» просматриваем для списка «Куда».
+    static let reachableTrainLimit: Int = 200
+    static let suggestionRowHeight: CGFloat = 56
+    static let suggestionMaxHeight: CGFloat = 320
+    static let trainNumberColumn: CGFloat = 64
     static let border: CGFloat = 1
 }
 
@@ -138,13 +147,15 @@ struct NewTripScreen: View {
     private var scrollContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                // Порядок чтения: Откуда → Куда → Поезд → Дата.
+                // Маршрут выбирается первым и сужает подсказки поездов.
+                routeSection
+                    .zIndex(hasStationSuggestions ? 4 : 0)
+
                 trainSection
                     .zIndex(hasTrainSuggestions ? 3 : 0)
 
                 dateSection
-
-                routeSection
-                    .zIndex(hasStationSuggestions ? 2 : 0)
 
                 scheduleSection
                     .zIndex(isManualFieldFocused ? 3 : 0)
@@ -162,6 +173,18 @@ struct NewTripScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("ПОЕЗД")
             trainField
+
+            if isScopeActive {
+                HStack(spacing: 0) {
+                    trainScopeChip
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, Theme.Space.s)
+            }
+
+            if showsTrainScopeEmpty {
+                trainScopeEmptyNotice
+            }
 
             if let selectedTrain {
                 HStack(spacing: 0) {
@@ -193,26 +216,33 @@ struct NewTripScreen: View {
         .overlay(alignment: .top) {
             if hasTrainSuggestions {
                 ntSuggestionCard {
-                    ForEach(trainSuggestions.indices, id: \.self) { index in
-                        let template = trainSuggestions[index]
-                        Button {
-                            pickTrain(template)
-                        } label: {
-                            trainSuggestionRow(template)
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(trainSuggestions.indices, id: \.self) { index in
+                                let template = trainSuggestions[index]
+                                Button {
+                                    pickTrain(template)
+                                } label: {
+                                    trainSuggestionRow(template)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .buttonStyle(.plain)
                     }
+                    .frame(height: trainSuggestionListHeight)
                 }
                 .padding(.top, NewTripMetrics.inputHeight + NewTripMetrics.dropdownGap)
             }
         }
     }
 
+    /// Подсказка: номер с буквой в моноширинном начертании, маршрут сноской, время отправления справа.
     private func trainSuggestionRow(_ template: ScheduleTemplate) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
+        HStack(alignment: .center, spacing: Theme.Space.m) {
             Text(template.trainNumber)
-                .font(Theme.Typo.headline)
+                .font(Theme.Typo.headline.monospaced())
                 .foregroundStyle(Theme.Color.textPrimary)
+                .frame(width: NewTripMetrics.trainNumberColumn, alignment: .leading)
 
             Text(template.routeName)
                 .font(Theme.Typo.footnote)
@@ -220,10 +250,59 @@ struct NewTripScreen: View {
                 .lineLimit(1)
 
             Spacer(minLength: 0)
+
+            Text(ntClockText(template.departureMinutes))
+                .font(Theme.Typo.time)
+                .foregroundStyle(Theme.Color.textSecondary)
         }
         .padding(.horizontal, Theme.Space.l)
-        .padding(.vertical, Theme.Space.m)
+        .frame(height: NewTripMetrics.suggestionRowHeight)
         .contentShape(Rectangle())
+    }
+
+    /// Плашка активного фильтра: «из Саратова-1», крестик сбрасывает «Откуда».
+    private var trainScopeChip: some View {
+        HStack(spacing: Theme.Space.xs) {
+            Text("из \(scopeFromName)")
+                .font(Theme.Typo.footnote.weight(.semibold))
+                .foregroundStyle(Theme.Color.accent)
+                .lineLimit(1)
+
+            Button {
+                clearFromScope()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(Theme.Typo.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.Color.accent)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Сбросить «Откуда»"))
+        }
+        .padding(.leading, Theme.Space.m)
+        .padding(.trailing, Theme.Space.xs)
+        .frame(minHeight: Theme.Metric.chipHeight)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                .fill(Theme.Color.accentSoft)
+        )
+    }
+
+    /// Фильтр не расширяем молча: если в выбранном маршруте номера нет — так и говорим.
+    @ViewBuilder
+    private var trainScopeEmptyNotice: some View {
+        Group {
+            if hasToScope {
+                Text("Из \(scopeFromName) в \(scopeToName) поездов нет")
+            } else {
+                Text("Нет поездов из \(scopeFromName) с таким номером")
+            }
+        }
+        .font(Theme.Typo.footnote)
+        .foregroundStyle(Theme.Color.textSecondary)
+        .padding(.top, Theme.Space.s)
+        .padding(.leading, Theme.Space.xs)
     }
 
     // MARK: Date
@@ -591,14 +670,64 @@ struct NewTripScreen: View {
         "\(trainNumber)|\(fromQuery)|\(toQuery)"
     }
 
+    /// Поезда, разрешённые выбранным маршрутом: только «Откуда», «Откуда→Куда»
+    /// или `nil`, когда фильтра нет и работает весь график.
+    private var scopedTemplates: [ScheduleTemplate]? {
+        if hasToScope {
+            return ScheduleCatalog.trains(
+                from: scopeFromName,
+                to: scopeToName,
+                limit: NewTripMetrics.scopeTrainLimit
+            )
+        }
+        if isScopeActive {
+            return ScheduleCatalog.trains(
+                from: scopeFromName,
+                limit: NewTripMetrics.scopeTrainLimit
+            )
+        }
+        return nil
+    }
+
     private var trainSuggestions: [ScheduleTemplate] {
         guard focus == .train else { return [] }
-        guard trimmedTrain.count >= 2 else { return [] }
-        return ScheduleCatalog.suggestTrains(trimmedTrain, limit: NewTripMetrics.trainSuggestionLimit)
+        let query = trimmedTrain
+
+        if let pool = scopedTemplates {
+            guard !query.isEmpty else {
+                return Array(pool.prefix(NewTripMetrics.trainSuggestionLimit))
+            }
+            let allowed = Set(pool.map { $0.trainNumber })
+            let matches = ScheduleCatalog.suggestTrains(
+                query,
+                limit: NewTripMetrics.scopeMatchLimit
+            )
+            return Array(
+                matches
+                    .filter { allowed.contains($0.trainNumber) }
+                    .prefix(NewTripMetrics.trainSuggestionLimit)
+            )
+        }
+
+        guard !query.isEmpty else { return [] }
+        return ScheduleCatalog.suggestTrains(query, limit: NewTripMetrics.trainSuggestionLimit)
     }
 
     private var hasTrainSuggestions: Bool {
         !trainSuggestions.isEmpty
+    }
+
+    /// Список подсказок прокручивается: до 8 строк и не выше 320 pt.
+    private var trainSuggestionListHeight: CGFloat {
+        let rows = CGFloat(trainSuggestions.count) * NewTripMetrics.suggestionRowHeight
+        return min(rows, NewTripMetrics.suggestionMaxHeight)
+    }
+
+    private var showsTrainScopeEmpty: Bool {
+        guard focus == .train, isScopeActive else { return false }
+        guard !hasTrainSuggestions else { return false }
+        if let pool = scopedTemplates, pool.isEmpty { return true }
+        return !trimmedTrain.isEmpty
     }
 
     /// Поезд из графика: выбранный в подсказках или разрешённый по введённому номеру.
@@ -613,8 +742,7 @@ struct NewTripScreen: View {
     /// Время отправления из графика в виде «ЧЧ:ММ» по часовому поясу первой станции.
     private var scheduleTimeText: String? {
         guard let template = selectedTrain else { return nil }
-        let normalized = ((template.departureMinutes % 1440) + 1440) % 1440
-        return String(format: "%02d:%02d", normalized / 60, normalized % 60)
+        return ntClockText(template.departureMinutes)
     }
 
     /// Держит `date` равным моменту отправления по выбранному дню и времени графика.
@@ -627,8 +755,9 @@ struct NewTripScreen: View {
     }
 
     private var showsTrainFootnote: Bool {
-        guard trimmedTrain.count >= 2 else { return false }
+        guard !trimmedTrain.isEmpty else { return false }
         guard !hasTrainSuggestions else { return false }
+        guard !showsTrainScopeEmpty else { return false }
         return ScheduleCatalog.template(for: trimmedTrain) == nil
     }
 
@@ -644,7 +773,45 @@ struct NewTripScreen: View {
         guard focus == target else { return [] }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else { return [] }
+        if target == .to, isScopeActive {
+            return reachableStationSuggestions(from: scopeFromName, matching: trimmed)
+        }
         return StationCatalog.suggest(trimmed, limit: NewTripMetrics.suggestionLimit)
+    }
+
+    /// «Куда» при заданном «Откуда»: только остановки, идущие после пункта отправления.
+    private func reachableStationSuggestions(from station: String, matching query: String) -> [StationEntry] {
+        let originKey = ntFolded(station)
+        let needle = ntFolded(query)
+        guard !originKey.isEmpty, !needle.isEmpty else { return [] }
+
+        var seen = Set<String>()
+        var result: [StationEntry] = []
+
+        let templates = ScheduleCatalog.trains(
+            from: station,
+            limit: NewTripMetrics.reachableTrainLimit
+        )
+
+        for template in templates {
+            guard let originIndex = ntOriginIndex(in: template.stops, key: originKey) else { continue }
+            for stop in template.stops[(originIndex + 1)...] {
+                let key = ntFolded(stop.name)
+                guard !key.isEmpty, !seen.contains(key) else { continue }
+                let matches = key.hasPrefix(needle)
+                    || ntWords(stop.name).contains(where: { $0.hasPrefix(needle) })
+                guard matches else { continue }
+
+                seen.insert(key)
+                result.append(
+                    StationCatalog.exact(stop.name)
+                        ?? StationEntry(name: stop.name, timeZoneID: stop.timeZoneID)
+                )
+                if result.count >= NewTripMetrics.suggestionLimit { return result }
+            }
+        }
+
+        return result
     }
 
     private var hasStationSuggestions: Bool {
@@ -669,6 +836,23 @@ struct NewTripScreen: View {
         guard !query.isEmpty else { return nil }
         if let toStation, toStation.name == query { return toStation }
         return StationCatalog.exact(query)
+    }
+
+    /// Пункт отправления, который сужает подсказки поездов и список «Куда».
+    private var scopeFromName: String {
+        resolvedFrom?.name ?? fromQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var scopeToName: String {
+        resolvedTo?.name ?? toQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isScopeActive: Bool {
+        !scopeFromName.isEmpty
+    }
+
+    private var hasToScope: Bool {
+        !scopeToName.isEmpty
     }
 
     private var matchedTemplate: ScheduleTemplate? {
@@ -751,6 +935,14 @@ struct NewTripScreen: View {
             break
         }
 
+        focus = nil
+        Haptics.selection()
+    }
+
+    /// Снимает фильтр «Откуда» (крестик на плашке); «Куда» остаётся как есть.
+    private func clearFromScope() {
+        fromQuery = ""
+        fromStation = nil
         focus = nil
         Haptics.selection()
     }
@@ -1204,6 +1396,32 @@ private func ntZoneLabel(_ timeZoneID: String) -> String {
         return "UTC\(sign)\(abs(hours))"
     }
     return "UTC\(sign)\(abs(hours)):\(String(format: "%02d", minutes))"
+}
+
+/// «ЧЧ:ММ» из минут от полуночи.
+private func ntClockText(_ minutes: Int) -> String {
+    let normalized = ((minutes % 1440) + 1440) % 1440
+    return String(format: "%02d:%02d", normalized / 60, normalized % 60)
+}
+
+/// Регистро- и диакритико-независимая форма имени станции.
+private func ntFolded(_ text: String) -> String {
+    text
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+}
+
+private func ntWords(_ name: String) -> [String] {
+    name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        .map { ntFolded(String($0)) }
+        .filter { !$0.isEmpty }
+}
+
+/// Индекс остановки «Откуда» внутри шаблона: точное имя, иначе префикс от трёх знаков.
+private func ntOriginIndex(in stops: [ScheduleStop], key: String) -> Int? {
+    if let exact = stops.firstIndex(where: { ntFolded($0.name) == key }) { return exact }
+    guard key.count >= 3 else { return nil }
+    return stops.firstIndex(where: { ntFolded($0.name).hasPrefix(key) })
 }
 
 private func ntTimeText(_ value: Date?, timeZoneID: String) -> String {

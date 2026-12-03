@@ -717,6 +717,17 @@
         }
       }
     },
+    "Из %@ в %@ поездов нет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trains from %@ to %@"
+          }
+        }
+      }
+    },
     "Изменить время": {
       "localizations": {
         "en": {
@@ -1044,6 +1055,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "No active trip"
+          }
+        }
+      }
+    },
+    "Нет поездов из %@ с таким номером": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trains from %@ with that number"
           }
         }
       }
@@ -1730,6 +1752,17 @@
         }
       }
     },
+    "Сбросить «Откуда»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear “From”"
+          }
+        }
+      }
+    },
     "Светлая": {
       "localizations": {
         "en": {
@@ -2033,6 +2066,27 @@
         }
       }
     },
+    "в пути %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en route %@"
+          }
+        }
+      }
+    },
+    "из %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from %@"
+          }
+        }
+      }
+    },
     "из графика РЖД": {
       "localizations": {
         "en": {
@@ -2067,6 +2121,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "min"
+          }
+        }
+      }
+    },
+    "осталось %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ left"
           }
         }
       }

@@ -62,32 +62,42 @@ struct TripLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 6) {
                         Image(systemName: "tram.fill")
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.Color.accent)
-                        Text(context.attributes.routeTitle)
-                            .font(.system(size: 13, weight: .semibold))
+                        Text(context.attributes.trainNumber)
+                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
                             .foregroundStyle(Theme.Color.textSecondary)
                             .lineLimit(1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.eventDate, style: .timer)
-                        .font(.system(size: 15, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(Theme.Color.accent)
-                        .frame(maxWidth: 64, alignment: .trailing)
+                    Text(delayLabel(context.state.delayMinutes))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(delayColor(context.state.delayMinutes))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(context.state.stationName)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.Color.textPrimary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(context.state.stationName)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.Color.textPrimary)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
                             Text(context.state.eventDate, style: .timer)
-                                .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
+                                .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(Theme.Color.accent)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .frame(width: 132, alignment: .leading)
+                            Spacer(minLength: 0)
+                            Text(context.state.phaseLabel)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.Color.textTertiary)
                                 .lineLimit(1)
                         }
                         ProgressView(value: clamped(context.state.progress))
@@ -100,8 +110,10 @@ struct TripLiveActivityWidget: Widget {
                     .foregroundStyle(Theme.Color.accent)
             } compactTrailing: {
                 Text(context.state.eventDate, style: .timer)
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .frame(maxWidth: 54)
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 52, alignment: .trailing)
             } minimal: {
                 Image(systemName: "tram.fill")
                     .foregroundStyle(Theme.Color.accent)
@@ -112,6 +124,18 @@ struct TripLiveActivityWidget: Widget {
 
     private func clamped(_ value: Double) -> Double {
         min(max(value, 0), 1)
+    }
+
+    private func delayLabel(_ minutes: Int) -> LocalizedStringKey {
+        if minutes > 0 { return "Опаздывает +\(minutes) мин" }
+        if minutes < 0 { return "Впереди −\(abs(minutes)) мин" }
+        return "По графику"
+    }
+
+    private func delayColor(_ minutes: Int) -> Color {
+        if minutes > 0 { return Theme.Color.late }
+        if minutes < 0 { return Theme.Color.accent }
+        return Theme.Color.ok
     }
 }
 

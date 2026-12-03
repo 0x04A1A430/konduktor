@@ -63,7 +63,9 @@ public struct ScheduleTemplate: Codable, Hashable, Sendable {
 ///
 /// The catalog covers the whole long-distance number space (001–899), so any
 /// number a conductor types resolves to a template. Lookups are tolerant:
-/// «47», «047» and «047А» all find train 047, «16а» and «016A» find 016А.
+/// «47», «047», «47ж» and «047Ж» all find train 047Ж, «16а» and «016A» find
+/// 016А, and a city query finds every train that stops there even when its
+/// route title never mentions the city.
 public enum ScheduleCatalog {
 
     /// Every template, sorted by numeric part and letter suffix.
@@ -84,8 +86,13 @@ public enum ScheduleCatalog {
 
     // MARK: Lookup
 
-    /// Suggestions by train number or route/stop words (exact first, then
-    /// numeric prefix, then route prefix and words, then substring).
+    /// Suggestions by train number or route/stop words.
+    ///
+    /// Ranking: exact number (digits + letter) 0, the same digits with any
+    /// other letter 1, numbers sharing the typed digit prefix 2, route/stop
+    /// word prefix 3, route/stop substring 4. A letter-less query such as «47»
+    /// therefore still surfaces the 47x trains, letter suffixes included, and
+    /// is never narrowed down to a single exact hit.
     public static func suggestTrains(_ query: String, limit: Int = 6) -> [ScheduleTemplate] {
         let cap = max(0, limit)
         guard cap > 0 else { return [] }
@@ -93,38 +100,97 @@ public enum ScheduleCatalog {
         let text = folded(query)
         let wanted = parts(query)
         let hasDigits = !wanted.digits.isEmpty
-        guard !text.isEmpty || hasDigits else { return Array(stored.prefix(cap)) }
+        guard hasDigits || !text.isEmpty else { return Array(alphabetical.prefix(cap)) }
 
         var matches: [Match] = []
         matches.reserveCapacity(16)
 
         for entry in index {
             let rank: Int
-            if hasDigits, entry.normalized == wanted.normalized {
-                rank = 0
-            } else if hasDigits, entry.digits.hasPrefix(wanted.digits) {
-                rank = 1
-            } else if !text.isEmpty, entry.route.hasPrefix(text) {
+            let letterPenalty: Int
+
+            if hasDigits, entry.digits == wanted.digits {
+                // «47» and «047» are the same number; a typed letter pins it.
+                let letterMatches = wanted.letterKey == nil || entry.letterKey == wanted.letterKey
+                rank = letterMatches ? 0 : 1
+                letterPenalty = letterMatches ? 0 : 1
+            } else if hasDigits, entry.digits.hasPrefix(wanted.compact) {
                 rank = 2
-            } else if !text.isEmpty, entry.words.contains(where: { $0.hasPrefix(text) }) {
+                letterPenalty = wanted.letterKey != nil && entry.letterKey != wanted.letterKey ? 1 : 0
+            } else if !text.isEmpty,
+                      entry.route.hasPrefix(text) || entry.words.contains(where: { $0.hasPrefix(text) }) {
                 rank = 3
-            } else if hasDigits, entry.digits.contains(wanted.digits) {
+                letterPenalty = 0
+            } else if !text.isEmpty, entry.route.contains(text) || entry.stopsJoined.contains(text) {
                 rank = 4
-            } else if !text.isEmpty, entry.search.contains(text) {
-                rank = 5
+                letterPenalty = 0
             } else {
                 continue
             }
-            matches.append(Match(entry: entry, rank: rank))
+
+            matches.append(Match(entry: entry, rank: rank, letterPenalty: letterPenalty))
         }
 
         matches.sort { lhs, rhs in
             if lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
+            if lhs.letterPenalty != rhs.letterPenalty { return lhs.letterPenalty < rhs.letterPenalty }
             if lhs.entry.digits != rhs.entry.digits { return lhs.entry.digits < rhs.entry.digits }
             return lhs.entry.template.trainNumber < rhs.entry.template.trainNumber
         }
 
         return matches.prefix(cap).map { $0.entry.template }
+    }
+
+    /// Templates whose stops contain `from` before `to`.
+    ///
+    /// - both given: only trains calling at `from` first and at `to` later;
+    /// - `from` only: trains departing from that station (it must not be their
+    ///   terminal stop);
+    /// - `to` only: trains arriving at that station (it must not be their
+    ///   first stop).
+    ///
+    /// Matching is case- and diacritic-insensitive and compares the exact stop
+    /// name, as passed by the station pickers. Results are sorted by the
+    /// template's departure time of day, then by train number.
+    public static func trains(
+        from: String? = nil,
+        to: String? = nil,
+        limit: Int = 30
+    ) -> [ScheduleTemplate] {
+        let cap = max(0, limit)
+        guard cap > 0 else { return [] }
+
+        let fromKey = from.map(folded) ?? ""
+        let toKey = to.map(folded) ?? ""
+        guard !fromKey.isEmpty || !toKey.isEmpty else { return [] }
+
+        var results: [ScheduleTemplate] = []
+        results.reserveCapacity(16)
+
+        for entry in index {
+            let names = entry.stopNames
+
+            if !fromKey.isEmpty {
+                guard
+                    let start = exactStopIndex(of: fromKey, in: names),
+                    start < names.count - 1,
+                    toKey.isEmpty || (exactStopIndex(of: toKey, in: names).map { start < $0 } ?? false)
+                else { continue }
+            } else if !toKey.isEmpty {
+                guard let end = exactStopIndex(of: toKey, in: names), end > 0 else { continue }
+            }
+
+            results.append(entry.template)
+        }
+
+        results.sort { lhs, rhs in
+            if lhs.departureMinutes != rhs.departureMinutes {
+                return lhs.departureMinutes < rhs.departureMinutes
+            }
+            return lhs.trainNumber < rhs.trainNumber
+        }
+
+        return Array(results.prefix(cap))
     }
 
     /// The template for a train number whose stops contain `from` before `to`.
@@ -147,13 +213,13 @@ public enum ScheduleCatalog {
         return firstServing(from: fromKey, to: toKey, in: index)
     }
 
-    /// Template by train number ("016А", "016", "016A", "16а", "47" all match).
+    /// Template by train number ("016А", "016", "016A", "16а", "47", "47ж").
     public static func template(for trainNumber: String) -> ScheduleTemplate? {
         let wanted = parts(trainNumber)
         guard !wanted.digits.isEmpty else { return nil }
 
-        // 1. Exact normalised match.
-        if let exact = index.first(where: { $0.normalized == wanted.normalized }) {
+        // 1. Exact match, letter included and across Cyrillic/Latin lookalikes.
+        if let exact = index.first(where: { $0.matchKey == wanted.matchKey }) {
             return exact.template
         }
 
@@ -162,8 +228,8 @@ public enum ScheduleCatalog {
             return numeric.template
         }
 
-        // 3. Numeric prefix.
-        if let prefixed = index.first(where: { $0.digits.hasPrefix(wanted.digits) }) {
+        // 3. Numeric prefix: «47» also reaches 470…479.
+        if let prefixed = index.first(where: { $0.digits.hasPrefix(wanted.compact) }) {
             return prefixed.template
         }
 
@@ -175,25 +241,45 @@ public enum ScheduleCatalog {
     private struct Match {
         let entry: Entry
         let rank: Int
+        /// 0 when the typed letter (if any) equals the entry's letter.
+        let letterPenalty: Int
     }
 
     private struct Entry {
         let template: ScheduleTemplate
         let normalized: String
         let digits: String
-        let digitsNumber: Int?
+        let letterKey: String?
+        let matchKey: String
         let route: String
-        let search: String
+        /// Folded names of every stop, joined with spaces.
+        let stopsJoined: String
+        /// Folded names of every stop, one per element.
+        let stopNames: [String]
         let words: [String]
-    }
-
-    private struct TrainNumberParts {
-        let normalized: String
-        let digits: String
         var digitsNumber: Int? { Int(digits) }
     }
 
+    private struct TrainNumberParts {
+        /// Canonical form: three padded digits plus the uppercased letter suffix.
+        let normalized: String
+        /// Numeric part, zero-padded to three digits.
+        let digits: String
+        /// Digits as typed with leading zeros removed («47», «016», «1»);
+        /// empty when the raw string has no digits.
+        let compact: String
+        /// Uppercased letter suffix as typed, when present.
+        let letter: String?
+        /// Letter suffix folded to its Latin lookalike for cross-script matching.
+        let letterKey: String?
+        var digitsNumber: Int? { Int(digits) }
+        var matchKey: String { digits + (letterKey ?? "") }
+    }
+
     private static let stored: [ScheduleTemplate] = load()
+    private static let alphabetical: [ScheduleTemplate] = stored.sorted {
+        $0.trainNumber < $1.trainNumber
+    }
     private static let index: [Entry] = makeIndex(stored)
 
     private static func load() -> [ScheduleTemplate] {
@@ -217,7 +303,7 @@ public enum ScheduleCatalog {
             let number = parts(template.trainNumber)
             let route = folded(template.routeName)
             let stopNames = template.stops.map { folded($0.name) }
-            let search = ([route] + stopNames).joined(separator: " ")
+            let stopsJoined = stopNames.joined(separator: " ")
             var words: [String] = []
             words.reserveCapacity(16)
             for name in [template.routeName] + template.stops.map({ $0.name }) {
@@ -230,9 +316,11 @@ public enum ScheduleCatalog {
                 template: template,
                 normalized: number.normalized,
                 digits: number.digits,
-                digitsNumber: Int(number.digits),
+                letterKey: number.letterKey,
+                matchKey: number.matchKey,
                 route: route,
-                search: search,
+                stopsJoined: stopsJoined,
+                stopNames: stopNames,
                 words: words
             )
         }
@@ -244,7 +332,7 @@ public enum ScheduleCatalog {
         in entries: [Entry]
     ) -> ScheduleTemplate? {
         for entry in entries {
-            let names = entry.template.stops.map { folded($0.name) }
+            let names = entry.stopNames
             guard
                 let fromIndex = stopIndex(of: fromKey, in: names),
                 let toIndex = stopIndex(of: toKey, in: names),
@@ -266,6 +354,14 @@ public enum ScheduleCatalog {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
+    /// Cyrillic letters that are visually identical to Latin ones, so «016A»
+    /// typed with a Latin «A» still matches the stored «016А».
+    private static let latinLookalikes: [Character: Character] = [
+        "А": "A", "В": "B", "С": "C", "Е": "E", "Н": "H", "І": "I",
+        "Ј": "J", "К": "K", "М": "M", "О": "O", "Р": "P", "Ѕ": "S",
+        "Т": "T", "У": "Y", "Х": "X",
+    ]
+
     /// Splits a raw train number into its canonical form and numeric key.
     ///
     /// Digits are collected first; any letters typed before the first digit
@@ -285,18 +381,39 @@ public enum ScheduleCatalog {
         }
 
         guard !digits.isEmpty else {
-            return TrainNumberParts(normalized: "", digits: "")
+            return TrainNumberParts(
+                normalized: "",
+                digits: "",
+                compact: "",
+                letter: nil,
+                letterKey: nil
+            )
         }
 
-        // Trim extra leading zeros, keeping at least three digits.
-        while digits.count > 3, digits.first == "0" {
-            digits.removeFirst()
-        }
-        for _ in digits.count..<3 {
-            digits = "0" + digits
+        // Digits as typed, without leading zeros, for prefix matching: «47»
+        // must find 470…479, while «047» stays on the 047 family.
+        var compact = digits
+        while compact.count > 1, compact.first == "0" {
+            compact.removeFirst()
         }
 
-        return TrainNumberParts(normalized: digits + suffix, digits: digits)
+        // Canonical numeric part: at most three digits, zero-padded.
+        var padded = digits
+        while padded.count > 3, padded.first == "0" {
+            padded.removeFirst()
+        }
+        while padded.count < 3 {
+            padded = "0" + padded
+        }
+
+        let letter = suffix.isEmpty ? nil : suffix
+        return TrainNumberParts(
+            normalized: padded + suffix,
+            digits: padded,
+            compact: compact,
+            letter: letter,
+            letterKey: letter.map { String($0.map { latinLookalikes[$0] ?? $0 }) }
+        )
     }
 
     /// Index of the first stop whose folded name equals `key` (or starts with it
@@ -305,6 +422,13 @@ public enum ScheduleCatalog {
         if let exact = names.firstIndex(of: key) { return exact }
         guard key.count >= 3 else { return nil }
         return names.firstIndex { $0.hasPrefix(key) }
+    }
+
+    /// Index of the stop whose folded name is exactly `key`. Used by
+    /// `trains(from:to:)`, where the names come straight from the station
+    /// pickers and must not fan out to neighbouring stations.
+    private static func exactStopIndex(of key: String, in names: [String]) -> Int? {
+        names.firstIndex(of: key)
     }
 }
 

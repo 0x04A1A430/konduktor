@@ -47,7 +47,6 @@ struct TripScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header(runtime)
-                    statsCard(runtime)
                     hero(runtime)
                     infoCards(runtime)
                     hintCard
@@ -135,60 +134,6 @@ struct TripScreen: View {
             in: runtime.trip.stations.first?.timeZone ?? .current
         )
         return "\(runtime.trip.routeTitle) · \(date)"
-    }
-
-    // MARK: - Stats
-
-    private func statsCard(_ runtime: TripRuntime) -> some View {
-        TripStatsCard(
-            elapsed: elapsedText(runtime),
-            toStation: countdownText(runtime),
-            remaining: remainingText(runtime)
-        )
-        .padding(.top, Theme.Space.m)
-    }
-
-    /// Прошло с начала рейса. Считается от `runtime.now`, без Date().
-    private func elapsedText(_ runtime: TripRuntime) -> String {
-        let start = runtime.trip.firstDeparture ?? runtime.trip.startDate
-        let reference: Date
-        if case .finished = runtime.phase {
-            reference = runtime.trip.lastArrival ?? runtime.now
-        } else {
-            reference = runtime.now
-        }
-        let interval = reference.timeIntervalSince(start)
-        guard interval > 0 else { return Metrics.placeholder }
-        return Metrics.shortSpan(minutes: Int(interval / 60))
-    }
-
-    /// Короткий обратный отсчёт до ближайшей станции: «41 мин», «2 ч 12 мин».
-    private func countdownText(_ runtime: TripRuntime) -> String {
-        guard let countdown = runtime.countdown else { return Metrics.placeholder }
-        let minutes = Int((max(countdown, 0) / 60).rounded(.up))
-        return Metrics.shortSpan(minutes: minutes)
-    }
-
-    /// Сколько станций осталось — только по индексам runtime.
-    private func remainingText(_ runtime: TripRuntime) -> String {
-        let count = remainingStations(runtime)
-        return "\(count) \(Metrics.stationWord(count))"
-    }
-
-    private func remainingStations(_ runtime: TripRuntime) -> Int {
-        let total = runtime.stations.count
-        switch runtime.phase {
-        case .beforeDeparture:
-            return max(total - 1, 0)
-        case .inTransit(_):
-            guard let next = runtime.nextIndex else { return 0 }
-            return max(total - next, 0)
-        case .dwelling(_):
-            guard let current = runtime.currentIndex else { return 0 }
-            return max(total - current - 1, 0)
-        case .finished:
-            return 0
-        }
     }
 
     // MARK: - Hero
@@ -401,61 +346,6 @@ struct TripScreen: View {
     }
 }
 
-// MARK: - Trip stats card
-
-/// Компактная карточка из трёх равных колонок: в пути · до станции · осталось.
-private struct TripStatsCard: View {
-    let elapsed: String
-    let toStation: String
-    let remaining: String
-
-    var body: some View {
-        HStack(spacing: 0) {
-            column(caption: "В пути", value: elapsed)
-            hairline
-            column(caption: "До станции", value: toStation)
-            hairline
-            column(caption: "Осталось", value: remaining)
-        }
-        .padding(.horizontal, Theme.Space.l)
-        .padding(.vertical, Theme.Space.m)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(Theme.Color.surface2)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .strokeBorder(Theme.Color.stroke, lineWidth: Metrics.hairline)
-        )
-    }
-
-    private func column(caption: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Text(caption)
-                .font(Metrics.statCaptionFont)
-                .tracking(Metrics.statTracking)
-                .textCase(.uppercase)
-                .foregroundStyle(Theme.Color.textSecondary)
-                .lineLimit(1)
-
-            Text(value)
-                .font(Metrics.statValueFont)
-                .foregroundStyle(Theme.Color.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(Metrics.statScale)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var hairline: some View {
-        Rectangle()
-            .fill(Theme.Color.separator)
-            .frame(width: Metrics.hairline)
-            .padding(.vertical, Theme.Space.xs)
-    }
-}
-
 // MARK: - Info card
 
 /// Пара «подпись — значение — сноска»: одинаковая высота у соседних карточек.
@@ -540,32 +430,7 @@ private enum Metrics {
     static let menuHit: CGFloat = 28
     static let hairline: CGFloat = 1
 
-    static let statCaptionFont = Font.system(size: 11, weight: .semibold)
-    static let statValueFont = Font.system(size: 22, weight: .bold).monospacedDigit()
-    static let statTracking: CGFloat = 0.6
-    static let statScale: CGFloat = 0.7
-    static let placeholder = "—"
-
     static let autoScrollDelay: UInt64 = 70_000_000
     static let scrollAnimation: Double = 0.35
     static let pillAnimation: Double = 0.2
-
-    /// «41 мин» / «2 ч 12 мин».
-    static func shortSpan(minutes: Int) -> String {
-        let total = max(minutes, 0)
-        guard total >= 60 else { return "\(total) мин" }
-        let hours = total / 60
-        let rest = total % 60
-        return rest == 0 ? "\(hours) ч" : "\(hours) ч \(rest) мин"
-    }
-
-    /// Русское склонение слова «станция».
-    static func stationWord(_ count: Int) -> String {
-        let mod100 = count % 100
-        let mod10 = count % 10
-        if mod100 >= 11 && mod100 <= 14 { return "станций" }
-        if mod10 == 1 { return "станция" }
-        if mod10 >= 2 && mod10 <= 4 { return "станции" }
-        return "станций"
-    }
 }

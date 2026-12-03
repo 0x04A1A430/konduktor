@@ -2,8 +2,12 @@
 """Generate Packages/Core/Sources/Core/Resources/schedules.json.
 
 Deterministic, offline. Covers the whole Russian long-distance number space
-(001-899) with ~45 real routes, keeping the eight hand-curated templates
-(their stops and times) exactly as they are.
+(001-899) with ~45 real routes and their return directions, keeping the eight
+hand-curated templates (their stops and times) exactly as they are.
+
+Every generated train number carries a real-letter suffix (016А, 047Ж,
+102Ж, 004Э): southbound routes prefer «Ж», northbound «А», everything else
+picks a letter from a stable hash of the route key and the number.
 
 Run from the repository root:
 
@@ -345,67 +349,100 @@ ROUTES = {
 }
 
 
-# Bands: contiguous number ranges mapped to a route. Every number 001-899 is
-# covered exactly once; curated numbers are skipped so the curated template
-# wins.
-BANDS = [
-    (1, 2, "msk_spb"),
-    (3, 14, "msk_kislovodsk"),
-    (15, 39, "msk_spb"),
-    (40, 59, "msk_nnov"),
-    (60, 69, "msk_arhangelsk"),
-    (70, 79, "msk_murmansk"),
-    (80, 89, "msk_kaliningrad"),
-    (90, 99, "msk_kirov"),
-    (100, 109, "msk_adler"),
-    (110, 129, "msk_kazan"),
-    (130, 139, "msk_izhevsk"),
-    (140, 149, "msk_samara"),
-    (150, 159, "msk_ufa"),
-    (160, 169, "msk_chelyabinsk"),
-    (170, 179, "msk_ekb"),
-    (180, 189, "msk_tyumen"),
-    (190, 199, "msk_omsk"),
-    (200, 209, "msk_nsk"),
-    (210, 219, "msk_krasnoyarsk"),
-    (220, 229, "msk_irkutsk"),
-    (230, 239, "msk_ulanude"),
-    (240, 249, "msk_chita"),
-    (250, 259, "msk_habarovsk"),
-    (260, 269, "msk_vladivostok"),
-    (270, 279, "msk_anapa"),
-    (280, 289, "msk_novorossiysk"),
-    (290, 299, "msk_astrahan"),
-    (300, 309, "msk_mahachkala"),
-    (310, 319, "msk_vladikavkaz"),
-    (320, 329, "msk_nalchik"),
-    (330, 339, "msk_saratov"),
-    (340, 349, "msk_penza"),
-    (350, 359, "msk_tolyatti"),
-    (360, 369, "msk_ulyanovsk"),
-    (370, 379, "msk_lipeck"),
-    (380, 399, "msk_volgograd"),
-    (400, 419, "spb_adler"),
-    (420, 439, "spb_kislovodsk"),
-    (440, 459, "spb_murmansk"),
-    (460, 479, "spb_vorkuta"),
-    (480, 499, "spb_novorossiysk"),
-    (500, 519, "ekb_nsk"),
-    (520, 539, "kazan_adler"),
-    (540, 559, "samara_adler"),
-    (560, 579, "nnov_adler"),
-    (580, 599, "nsk_vladivostok"),
-    (600, 619, "irkutsk_chita"),
-    (620, 659, "msk_adler"),
-    (660, 699, "msk_kislovodsk"),
-    (700, 729, "msk_spb"),
-    (730, 759, "msk_kazan"),
-    (760, 789, "msk_saratov"),
-    (790, 819, "msk_volgograd"),
-    (820, 849, "msk_nnov"),
-    (850, 879, "msk_ekb"),
-    (880, 899, "msk_nsk"),
-]
+# ---------------------------------------------------------------------------
+# Letters: real train numbers carry a letter suffix (016А, 047Ж, 102Ж, 004Э).
+# ---------------------------------------------------------------------------
+
+LETTERS = "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЭЮЯ"
+
+# Destinations that make a route southbound when they are the last stop, and
+# northbound when they are the first one (the reverse variant). Southbound
+# trains prefer «Ж», northbound «А» — the real RZD convention.
+SOUTH = {
+    "Адлер", "Анапа", "Новороссийск", "Кисловодск", "Махачкала",
+    "Владикавказ", "Нальчик", "Астрахань-1", "Волгоград-1", "Саратов-1",
+}
+
+
+def reversed_route(route_data):
+    """Mirror a route: swapped title and reversed stops, same length."""
+    title = route_data["title"]
+    if " → " in title:
+        origin, destination = title.split(" → ", 1)
+        title = "%s → %s" % (destination, origin)
+    return {
+        "title": title,
+        "stops": list(reversed(route_data["stops"])),
+        "km": route_data["km"],
+    }
+
+
+def build_route_table():
+    """Outbound routes plus their return directions, and a stable key order."""
+    table = {}
+    order = []
+    for key in ROUTES:
+        table[key] = ROUTES[key]
+        order.append(key)
+    for key in ROUTES:
+        reverse_key = key + "_rev"
+        table[reverse_key] = reversed_route(ROUTES[key])
+        order.append(reverse_key)
+    return table, order
+
+
+def route_direction(route_data):
+    """1 southbound, -1 northbound, 0 for latitudinal routes."""
+    if route_data["stops"][-1] in SOUTH:
+        return 1
+    if route_data["stops"][0] in SOUTH:
+        return -1
+    return 0
+
+
+def suffix_letter(key, route_data, value):
+    """Deterministic letter suffix for one route and one train number."""
+    direction = route_direction(route_data)
+    if direction > 0:
+        return "Ж"
+    if direction < 0:
+        return "А"
+    digest = zlib.crc32(("suffix:%s:%03d" % (key, value)).encode("utf-8"))
+    return LETTERS[digest % len(LETTERS)]
+
+
+def assign_routes(order, occupied):
+    """Map every free number 001-899 to a route key.
+
+    Base choice is ``number % len(order)``; a pair that already carries
+    ``cap`` trains rolls forward to the next route so no pair repeats too
+    often. When every pair is saturated the least-used one from the base
+    point wins, which keeps the distribution even and deterministic.
+    """
+    cap = max(6, 899 // (len(order) * 4))
+    counts = {key: 0 for key in order}
+    assigned = {}
+    for value in range(1, 900):
+        if value in occupied:
+            continue
+        start = value % len(order)
+        chosen = None
+        for step in range(len(order)):
+            key = order[(start + step) % len(order)]
+            if counts[key] < cap:
+                chosen = key
+                break
+        if chosen is None:
+            chosen = min(
+                (counts[key], step, key)
+                for step, key in (
+                    (step, order[(start + step) % len(order)])
+                    for step in range(len(order))
+                )
+            )[2]
+        counts[chosen] += 1
+        assigned[value] = chosen
+    return assigned
 
 
 # ---------------------------------------------------------------------------
@@ -517,9 +554,11 @@ def main():
         for number in curated_by_number
     }
 
+    route_table, route_order = build_route_table()
+
     # Validate the route table before touching anything.
     missing = set()
-    for key, route_data in ROUTES.items():
+    for key, route_data in route_table.items():
         for name in route_data["stops"]:
             if name not in zones:
                 missing.add("%s (%s)" % (name, key))
@@ -528,19 +567,10 @@ def main():
     if missing:
         raise SystemExit("unknown stations: %s" % ", ".join(sorted(missing)))
 
-    # Validate the band table: contiguous, no overlap, full coverage.
-    covered = {}
-    for start, end, key in BANDS:
-        if key not in ROUTES:
-            raise SystemExit("band %s-%s uses unknown route %r" % (start, end, key))
-        for value in range(start, end + 1):
-            if value in covered:
-                raise SystemExit("number %03d covered by both %s and %s"
-                                 % (value, covered[value], key))
-            covered[value] = key
-    missing_numbers = sorted(set(range(1, 900)) - set(covered))
-    if missing_numbers:
-        raise SystemExit("numbers without a band: %s" % missing_numbers[:20])
+    assigned = assign_routes(route_order, occupied)
+    distinct_pairs = {route_table[key]["title"] for key in assigned.values()}
+    if len(distinct_pairs) < 40:
+        raise SystemExit("only %d distinct route pairs" % len(distinct_pairs))
 
     templates = []
     for number, item in curated_by_number.items():
@@ -548,23 +578,38 @@ def main():
         entry["departureMinutes"] = CURATED_DEPARTURE[number]
         templates.append(entry)
 
-    for start, end, key in BANDS:
-        route_data = ROUTES[key]
-        for value in range(start, end + 1):
-            if value in occupied:
-                continue
-            text = number_text(value)
-            templates.append({
-                "trainNumber": text,
-                "routeName": route_data["title"],
-                "departureMinutes": departure_minutes(value),
-                "stops": build_stops(route_data, zones, text),
-            })
+    letters = {}
+    used = {item["trainNumber"] for item in templates}
+    for value in sorted(assigned):
+        key = assigned[value]
+        route_data = route_table[key]
+        digits = number_text(value)
+        letter = suffix_letter(key, route_data, value)
+        number = digits + letter
+        if number in used:
+            start = LETTERS.index(letter)
+            for offset in range(1, len(LETTERS) + 1):
+                number = digits + LETTERS[(start + offset) % len(LETTERS)]
+                if number not in used:
+                    break
+            else:
+                raise SystemExit("no free letter suffix for %s" % digits)
+        used.add(number)
+        letters[number[-1]] = letters.get(number[-1], 0) + 1
+        templates.append({
+            "trainNumber": number,
+            "routeName": route_data["title"],
+            "departureMinutes": departure_minutes(value),
+            "stops": build_stops(route_data, zones, digits),
+        })
 
     templates.sort(key=lambda item: (
         int("".join(ch for ch in item["trainNumber"] if ch.isdigit())),
         item["trainNumber"],
     ))
+
+    numbers = [item["trainNumber"] for item in templates]
+    assert len(set(numbers)) == len(numbers), "duplicate train numbers"
 
     with open(SCHEDULES_PATH, "w", encoding="utf-8") as handle:
         handle.write("[\n")
@@ -574,10 +619,25 @@ def main():
         ))
         handle.write("\n]\n")
 
-    numbers = {"".join(ch for ch in item["trainNumber"] if ch.isdigit()) for item in templates}
+    digit_numbers = {"".join(ch for ch in number if ch.isdigit()) for number in numbers}
+    route_counts = {}
+    for item in templates:
+        route_counts[item["routeName"]] = route_counts.get(item["routeName"], 0) + 1
+    saratov = [item["trainNumber"] for item in templates
+               if "Саратов-1" in item["routeName"]]
+
     print("templates:", len(templates))
     print("curated kept:", len(curated_by_number))
-    print("numbers covered:", len(numbers))
+    print("numbers covered:", len(digit_numbers))
+    print("unique train numbers:", len(set(numbers)))
+    print("letter distribution:", " ".join(
+        "%s=%d" % pair for pair in sorted(letters.items())
+    ))
+    print("routes used:", len(route_counts),
+          "| max per pair:", max(route_counts.values()),
+          "| min per pair:", min(route_counts.values()))
+    print("sample numbers:", " ".join(numbers[:15]))
+    print("Саратов-1 trains:", " ".join(saratov))
     print("size bytes:", os.path.getsize(SCHEDULES_PATH))
 
 
