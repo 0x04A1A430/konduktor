@@ -1,4 +1,5 @@
 import SwiftUI
+import Core
 
 /// Карточка маршрута: шапка МАРШРУТ, непрерывная линия рельса и строки станций.
 struct RouteCard: View {

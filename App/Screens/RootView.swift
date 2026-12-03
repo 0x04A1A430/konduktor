@@ -1,4 +1,5 @@
 import SwiftUI
+import Core
 
 enum AppTab: String, CaseIterable, Hashable {
     case trip

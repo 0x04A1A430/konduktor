@@ -1,4 +1,5 @@
 import SwiftUI
+import Core
 
 /// Экран текущего рейса.
 struct TripScreen: View {

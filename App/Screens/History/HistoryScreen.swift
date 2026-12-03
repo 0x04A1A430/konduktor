@@ -1,5 +1,6 @@
 import Charts
 import SwiftUI
+import Core
 
 // MARK: - Metrics
 
