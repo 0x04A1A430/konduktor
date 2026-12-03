@@ -671,11 +671,11 @@ struct RouteMapCard: View {
                     .fill(Color(uiColor: palette.accentSubtle))
             )
             .fixedSize()
-            .accessibilityLabel {
+            .accessibilityLabel(
                 snapshot.gapCount > 0
                     ? Text("Схема: часть пути не показана")
                     : Text("Схема: линия упрощена")
-            }
+            )
     }
 
     private var expandButton: some View {
@@ -963,7 +963,7 @@ extension RouteMapSurface {
             }
 
             moveTrain(map: map, to: snapshot.train)
-            applySelection(map: map, selection)
+            applySelection(map, selection)
 
             let focusChanged = lastFocusTick.map { $0 != focusTick } ?? false
             let fitChanged = lastFitTick.map { $0 != fitTick } ?? false
