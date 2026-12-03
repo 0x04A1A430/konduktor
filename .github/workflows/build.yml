@@ -57,8 +57,6 @@ jobs:
       - name: Install Pillow
         run: python3 -m pip install --break-system-packages pillow
 
-      - name: Generate app icons
-
       - name: Generate notification sounds
         run: python3 Tools/make_sounds.py
 
