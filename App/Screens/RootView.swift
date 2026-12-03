@@ -97,6 +97,7 @@ struct RootView: View {
     }
 }
 
+@available(iOS 17.0, *)
 #Preview {
     RootView()
         .environmentObject(
