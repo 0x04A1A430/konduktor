@@ -57,69 +57,48 @@ struct TripLiveActivityWidget: Widget {
             .activityBackgroundTint(Theme.Color.elevated)
         } dynamicIsland: { context in
             DynamicIsland {
-                // Левая зона: транспорт и номер поезда, единый кегль 13/15.
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "tram.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color(hex: context.state.accentHex))
-
-
-                    }
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    Image(systemName: "tram.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color(hex: context.state.accentHex))
                 }
 
-                // Правая зона: таймер в слоте 96pt, подпись — сразу за ним.
-                // Ширину не растягиваем: `.frame(maxWidth: .infinity)` внутри
-                // региона и давал пустое поле справа.
+                DynamicIslandExpandedRegion(.center) {
+                    Text(context.state.stationName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(QuietCards.textPrimary)
+                        .lineLimit(1)
+                }
+
                 DynamicIslandExpandedRegion(.trailing) {
-                    TimelineView(.periodic(from: .now, by: 15)) { timeline in
-                        expandedTrailing(at: timeline.date, state: context.state)
-                    }
+                    Text(TripCountdown.text(until: context.state.eventDate, now: Date.now))
+                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Color(hex: context.state.accentHex))
+                        .lineLimit(1)
                 }
 
-                // Полоса прогресса — отдельной нижней зоной во всю ширину
-                // острова: в пути растёт, на стоянке идёт назад.
                 DynamicIslandExpandedRegion(.bottom) {
-                    TimelineView(.periodic(from: .now, by: 15)) { timeline in
-                        QuietProgressBar(
-                            value: context.state.progressBarValue(at: timeline.date),
-                            height: 3,
-                            track: QuietCards.track,
-                            accent: context.state.progressBarPaused
-                                ? QuietCards.textTertiary
-                                : Color(hex: context.state.accentHex)
-                        )
-                        .padding(.horizontal, 8)
-                        .padding(.top, 6)
-                    }
+                    QuietProgressBar(
+                        value: context.state.progressBarValue(at: Date.now),
+                        height: 3,
+                        track: QuietCards.track,
+                        accent: context.state.progressBarPaused
+                            ? QuietCards.textTertiary
+                            : Color(hex: context.state.accentHex)
+                    )
+                    .padding(.horizontal, 10)
+                    .padding(.top, 4)
                 }
             } compactLeading: {
-                // Компакт несёт контекст: иконка транспорта и номер поезда.
-                // Без растяжения — пилюлю по содержимому считает система.
-                HStack(spacing: 4) {
-                    Image(systemName: "tram.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(hex: context.state.accentHex))
-
-                    if let trainNumber = context.state.trainNumber, !trainNumber.isEmpty, false {
-                        Text(trainNumber)
-                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(QuietCards.textSecondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .fixedSize()
-                    }
-                }
-                .padding(.leading, 0)
-                .padding(.trailing, 0)
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(hex: context.state.accentHex))
             } compactTrailing: {
-                // Только таймер, без фиксированного слота: пилюля сжимается по
-                // тексту. Когда событие прошло больше минуты назад — «—» вместо
-                // счёта в плюс.
-                TimelineView(.periodic(from: .now, by: 15)) { timeline in
-                    compactTimer(at: timeline.date, state: context.state)
-                }
+                Text(TripCountdown.text(until: context.state.eventDate, now: Date.now))
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color(hex: context.state.accentHex))
+                    .lineLimit(1)
+                    .fixedSize()
             } minimal: {
                 Image(systemName: "tram.fill")
                     .foregroundStyle(Color(hex: context.state.accentHex))
@@ -149,7 +128,7 @@ struct TripLiveActivityWidget: Widget {
                     .lineLimit(1)
                     .frame(width: 96, alignment: .trailing)
             } else {
-                Text(timerInterval: date...max(date, state.eventDate), countsDown: true)
+                Text(TripCountdown.text(until: state.eventDate, now: date))
                     .font(.system(size: 26, weight: .semibold).monospacedDigit())
                     .foregroundStyle(accent)
                     .lineLimit(1)
@@ -191,7 +170,7 @@ struct TripLiveActivityWidget: Widget {
                 .lineLimit(1)
                 .fixedSize()
         } else {
-            Text(timerInterval: date...max(date, state.eventDate), countsDown: true)
+            Text(TripCountdown.text(until: state.eventDate, now: date))
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
                 .foregroundStyle(Color(hex: state.accentHex))
                 .lineLimit(1)
@@ -199,6 +178,22 @@ struct TripLiveActivityWidget: Widget {
                 .fixedSize()
                 .layoutPriority(2)
         }
+    }
+}
+
+// MARK: - Countdown text
+
+/// Обратный отсчёт строкой: у системного `Text(timerInterval:)` в регионах
+/// Dynamic Island бывали пустые кадры, поэтому считаем сами.
+enum TripCountdown {
+    static func text(until date: Date, now: Date) -> String {
+        let seconds = Int(date.timeIntervalSince(now).rounded(.down))
+        guard seconds > 0 else { return "—" }
+        let hours = seconds / 3600
+        let minutes = (seconds % 3600) / 60
+        let rest = seconds % 60
+        if hours > 0 { return String(format: "%d:%02d:%02d", hours, minutes, rest) }
+        return String(format: "%02d:%02d", minutes, rest)
     }
 }
 
