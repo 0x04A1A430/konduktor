@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """Fill station_coords.json gaps from schedule stop times.
 
-Known anchors come from the existing station_coords.json. Unknown stops are
-placed along the time-fraction between the surrounding known anchors of the
-train that visits them (3 passes, so points placed in one pass become anchors
-for other trains). Whatever is left gets the nearest same-timezone known
-station shifted by +0.05 deg.
+Curated ANCHORS (real coordinates) are applied first and always win. Remaining
+unknown stops are placed along the time-fraction between the surrounding known
+anchors of the train that visits them (3 passes, so points placed in one pass
+become anchors for other trains). Whatever is left gets the nearest
+same-timezone known station shifted by +0.05 deg.
+
+The run also reports:
+  * diff of every curated anchor against the file value (old vs new, km);
+  * a route sanity check: adjacent-stop distances > 120 km and the implied
+    average speed of each train's polyline (reported only, never fatal).
 
 python3, standard library only.
 """
 
 import hashlib
 import json
+import math
 import os
 import sys
 
@@ -29,6 +35,134 @@ DUPE_EPS = 0.002         # deg, min allowed distance between two stations
 SEG_MAX = 5.0            # deg, max allowed distance from anchor segment
 DECIMALS = 4
 
+# Real coordinates (lat, lon, 4 decimals). Applied before interpolation and
+# never overwritten by it. Hubs + every station of the Saratov node.
+ANCHORS = {
+    "Москва-Павелецкая": (55.7299, 37.6390),
+    "Москва-Казанская": (55.7735, 37.6562),
+    "Москва-Ленинградская": (55.7763, 37.6556),
+    "Москва-Ярославская": (55.7765, 37.6550),
+    "Москва-Курская": (55.7577, 37.6597),
+    "Москва-Белорусская": (55.7766, 37.5815),
+    "Москва-Киевская": (55.7436, 37.5653),
+    "Санкт-Петербург-Главный": (59.9311, 30.3609),
+    "Саратов-1": (51.5336, 46.0343),
+    "Саратов-2": (51.5410, 46.0080),
+    "Саратов-3": (51.5620, 45.9720),
+    "Энгельс-1": (51.5010, 46.1330),
+    "Балаково": (52.0278, 47.8007),
+    "Вольск-1": (52.0450, 47.3800),
+    "Вольск-2": (52.0380, 47.3100),
+    "Пугачёвск": (52.0130, 48.8030),
+    "Ершов": (51.3510, 48.2760),
+    "Красный Кут": (50.9510, 46.9700),
+    "Новоузенск": (50.7600, 48.1030),
+    "Маркс": (51.7110, 46.7480),
+    "Хвалынск": (52.4900, 48.0980),
+    "Аткарск": (51.8730, 45.0000),
+    "Ртищево-1": (52.2720, 43.7870),
+    "Балашов-Пассажирский": (51.5470, 43.1670),
+    "Калининск-Саратовский": (51.5000, 44.4700),
+    "Озинки": (51.2000, 49.7500),
+    "Дергачи": (51.2300, 48.7500),
+    "Сенная": (52.1500, 46.9600),
+    "Степное": (51.5500, 46.3500),
+    "Советское": (51.4500, 46.7200),
+    "Мокроус": (51.2400, 47.6800),
+    "Питерка": (50.6000, 47.4500),
+    "Александров Гай": (50.1300, 48.5500),
+    "Самойловка": (51.1800, 43.6300),
+    "Лысые Горы": (51.5300, 44.8300),
+    "Анисовка": (51.4900, 46.1800),
+    "Увек": (51.4800, 45.9800),
+    "Трофимовский-1": (51.5200, 45.9800),
+    "Трофимовский-2": (51.5150, 46.0100),
+    "Примыкание": (51.5050, 46.0600),
+    "Нефтяная": (51.5000, 46.0900),
+    "Зоринский": (51.5100, 46.0700),
+    "Балаковская АЭС": (52.0700, 47.9500),
+    "Рукополь": (51.6500, 47.5000),
+    "Титоренко": (51.6000, 47.3000),
+    "Балашов-1": (51.5500, 43.1500),
+    "Красноармейск": (51.0233, 45.6983),
+    "Казань-Пассажирская": (55.7880, 49.1010),
+    "Нижний Новгород-Московский": (56.3220, 43.9360),
+    "Самара": (53.1959, 50.1002),
+    "Волгоград-1": (48.7120, 44.5140),
+    "Ростов-Главный": (47.2225, 39.7180),
+    "Краснодар-1": (45.0355, 38.9753),
+    "Адлер": (43.4280, 39.9230),
+    "Сочи": (43.5855, 39.7231),
+    "Воронеж-1": (51.6600, 39.2000),
+    "Курск": (51.7300, 36.1900),
+    "Орёл": (52.9700, 36.0700),
+    "Тула-1-Курская": (54.1930, 37.6180),
+    "Смоленск": (54.7800, 32.0450),
+    "Брянск-Орловский": (53.2430, 34.3630),
+    "Ярославль-Главный": (57.6260, 39.8850),
+    "Вологда-1": (59.2200, 39.8900),
+    "Архангельск": (64.5400, 40.5200),
+    "Мурманск": (68.9700, 33.0700),
+    "Петрозаводск": (61.7900, 34.3500),
+    "Псков-Пассажирский": (57.8200, 28.3300),
+    "Великий Новгород": (58.5200, 31.2700),
+    "Иваново": (57.0000, 40.9700),
+    "Владимир": (56.1300, 40.4000),
+    "Рязань-1": (54.6200, 39.7400),
+    "Ряжск-1": (53.7000, 40.0600),
+    "Мичуринск-Воронежский": (52.8900, 40.4900),
+    "Тамбов-1": (52.7200, 41.4500),
+    "Пенза-1": (53.2000, 45.0000),
+    "Ульяновск-Центральный": (54.3200, 48.4000),
+    "Тольятти": (53.5100, 49.4200),
+    "Оренбург": (51.7700, 55.1000),
+    "Уфа": (54.7400, 55.9700),
+    "Пермь-2": (58.0100, 56.2500),
+    "Екатеринбург-Пассажирский": (56.8400, 60.6000),
+    "Челябинск-Главный": (55.1600, 61.4000),
+    "Курган": (55.4400, 65.3400),
+    "Тюмень": (57.1500, 65.5300),
+    "Омск-Пассажирский": (54.9900, 73.3700),
+    "Новосибирск-Главный": (55.0300, 82.9200),
+    "Барнаул": (53.3500, 83.7800),
+    "Кемерово": (55.3500, 86.0800),
+    "Новокузнецк": (53.7500, 87.1000),
+    "Томск-1": (56.4900, 84.9700),
+    "Красноярск-Пассажирский": (56.0100, 92.8700),
+    "Абакан": (53.7200, 91.4300),
+    "Иркутск-Пассажирский": (52.2800, 104.2800),
+    "Улан-Удэ": (51.8300, 107.5800),
+    "Чита-2": (52.0300, 113.5000),
+    "Хабаровск-1": (48.4800, 135.0700),
+    "Комсомольск-на-Амуре": (50.5500, 137.0000),
+    "Владивосток": (43.1200, 131.8900),
+    "Благовещенск": (50.2900, 127.5300),
+    "Тында": (55.1500, 124.7300),
+    "Нерюнгри-Пассажирская": (56.6600, 124.7200),
+    "Сургут": (61.2500, 73.4000),
+    "Нижневартовск": (60.9400, 76.5700),
+    "Новый Уренгой": (66.0800, 76.6800),
+    "Салехард": (66.5300, 66.6100),
+    "Сыктывкар": (61.6700, 50.8400),
+    "Киров": (58.6000, 49.6600),
+    "Ижевск": (56.8500, 53.2000),
+    "Набережные Челны": (55.7400, 52.4000),
+    "Астрахань-1": (46.3500, 48.0400),
+    "Махачкала": (42.9800, 47.5000),
+    "Грозный": (43.3200, 45.6900),
+    "Нальчик": (43.4800, 43.6000),
+    "Владикавказ": (43.0300, 44.6800),
+    "Ставрополь": (45.0400, 41.9700),
+    "Элиста": (46.3100, 44.2700),
+    "Кисловодск": (43.9050, 42.7160),
+    "Минеральные Воды": (44.2100, 43.1300),
+    "Новороссийск": (44.7200, 37.7700),
+    "Туапсе": (44.1000, 39.0800),
+    "Керчь": (45.3500, 36.4700),
+    "Симферополь": (44.9500, 34.1000),
+    "Севастополь": (44.6000, 33.5300),
+}
+
 
 def load(path):
     with open(path, "r", encoding="utf-8") as f:
@@ -41,6 +175,16 @@ def md5(path):
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def haversine_km(a, b):
+    lat1, lon1 = math.radians(a[0]), math.radians(a[1])
+    lat2, lon2 = math.radians(b[0]), math.radians(b[1])
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+    h = (math.sin(dlat / 2.0) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2.0) ** 2)
+    return 6371.0088 * 2.0 * math.asin(min(1.0, math.sqrt(h)))
 
 
 def stop_offsets(stops):
@@ -163,17 +307,86 @@ def process_train(train, coords, pending, provenance):
     return placed
 
 
+def anchor_diff_report(old, anchors):
+    """Print old-vs-new distance for every curated anchor; return moved list."""
+    moved = []
+    new_only = []
+    for name, p in sorted(anchors.items()):
+        o = old.get(name)
+        if o is None:
+            new_only.append(name)
+            continue
+        d = haversine_km(o, p)
+        moved.append((d, name, o, p))
+    moved.sort(reverse=True)
+    print("curated anchors       : %d (in file before: %d, new: %d)"
+          % (len(anchors), len(anchors) - len(new_only), len(new_only)))
+    if new_only:
+        print("new anchor keys       : %s" % ", ".join(sorted(new_only)))
+    big = [m for m in moved if m[0] > 30.0]
+    print("anchors moved > 30 km : %d" % len(big))
+    for d, name, o, p in big:
+        print("  %-28s %7.1f km  (%.4f,%.4f) -> (%.4f,%.4f)"
+              % (name, d, o[0], o[1], p[0], p[1]))
+    small = [m for m in moved if m[0] <= 30.0]
+    if small:
+        print("  (remaining %d anchors moved <= 30 km)" % len(small))
+    return big
+
+
+def route_sanity_report(trains, coords):
+    """Adjacent-stop distances and implied polyline speed. Report only."""
+    pairs = []
+    speeds = []
+    for t in trains:
+        stops = t.get("s") or []
+        pts = [coords.get(s.get("n")) for s in stops]
+        total = 0.0
+        for i in range(1, len(pts)):
+            if pts[i - 1] is None or pts[i] is None:
+                continue
+            d = haversine_km(pts[i - 1], pts[i])
+            total += d
+            if d > 120.0:
+                pairs.append((d, stops[i - 1].get("n"),
+                              stops[i].get("n"), t.get("n")))
+        dur = t.get("d")
+        if dur:
+            speeds.append((total / (float(dur) / 60.0), total, dur, t.get("n")))
+
+    pairs.sort(reverse=True)
+    print("sanity: adjacent pairs > 120 km : %d" % len(pairs))
+    for d, a, b, tn in pairs[:10]:
+        print("  %7.1f km  %s -> %s  (%s)" % (d, a, b, tn))
+    if len(pairs) > 10:
+        print("  ... %d more" % (len(pairs) - 10))
+
+    speeds.sort(key=lambda x: x[0], reverse=True)
+    fast = [s for s in speeds if s[0] > 200.0]
+    slow = [s for s in speeds if s[0] < 15.0]
+    print("sanity: implied avg speed > 200 km/h: %d, < 15 km/h: %d"
+          % (len(fast), len(slow)))
+    for sp, total, dur, tn in speeds[:3]:
+        print("  fastest %6.1f km/h  %5.0f km / %4d min  (%s)"
+              % (sp, total, dur, tn))
+    return pairs
+
+
 def main():
     stations = load(STATIONS_PATH)
-    coords = load(COORDS_PATH)
+    coords_raw = load(COORDS_PATH)
     schedules = load(SCHEDULES_PATH)
     trains = schedules.get("trains") or []
 
     station_names = [s["name"] for s in stations]
     tz_by_name = {s["name"]: s.get("timeZoneID") for s in stations}
-    origin = dict(coords)
-    coords = {k: (float(v[0]), float(v[1])) for k, v in coords.items()}
-    extra_keys = [k for k in origin if k not in tz_by_name]
+    origin = {k: (float(v[0]), float(v[1])) for k, v in coords_raw.items()}
+    coords = dict(origin)
+
+    # ---- curated anchors: applied before interpolation, always win ---------
+    moved_anchors = anchor_diff_report(origin, ANCHORS)
+    for name, p in ANCHORS.items():
+        coords[name] = p
 
     unknown0 = [n for n in station_names if n not in coords]
     provenance = {}
@@ -241,8 +454,9 @@ def main():
             continue
         p = coords[name]
         out[name] = [round(p[0], DECIMALS), round(p[1], DECIMALS)]
+    extra_keys = sorted(k for k in coords if k not in tz_by_name)
     for k in extra_keys:  # coords for names absent from stations.json: keep
-        out[k] = [round(float(v), DECIMALS) for v in origin[k]]
+        out[k] = [round(coords[k][0], DECIMALS), round(coords[k][1], DECIMALS)]
     out = dict(sorted(out.items()))
 
     with open(COORDS_PATH, "w", encoding="utf-8") as f:
@@ -309,6 +523,11 @@ def main():
         print("UNRESOLVED            : %d %s" % (len(missing), ", ".join(missing)))
     else:
         print("UNRESOLVED            : 0")
+
+    print("md5                   : %s" % md5(COORDS_PATH))
+
+    # Informational only: never affects the exit status.
+    route_sanity_report(trains, coords)
 
     ok = (not missing and not dupes and not bad_round and in_order
           and max_seg < SEG_MAX and max_from_anchor <= MAX_EXTRAP

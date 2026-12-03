@@ -34,6 +34,10 @@ final class TripStore: ObservableObject {
     @Published var selectedStationID: UUID?
     @Published var now: Date
 
+    /// Последний завершённый рейс: источник для обратного рейса.
+    /// Живёт до старта следующего рейса, на диск не пишется.
+    private(set) var lastFinishedTrip: Trip?
+
     // MARK: Dependencies
 
     var clock: TripClock
@@ -200,6 +204,7 @@ final class TripStore: ObservableObject {
         self.delayMinutes = 0
         self.selectedStationID = nil
         self.isShowingDelaySheet = false
+        lastFinishedTrip = trip
 
         history.insert(record, at: 0)
         persistAndReloadWidgets()
@@ -207,6 +212,21 @@ final class TripStore: ObservableObject {
         notifications?.cancelAll()
 
         return record
+    }
+
+    // MARK: Reverse trip
+
+    /// Обратный рейс по последнему завершённому: станции в обратном порядке,
+    /// отправление через `turnaround` после прибытия.
+    var canStartReverseTrip: Bool {
+        trip == nil && lastFinishedTrip != nil
+    }
+
+    func startReverseTrip(turnaround: TimeInterval = 30 * 60) {
+        guard let finished = lastFinishedTrip else { return }
+        let reversed = TripReversal.reversed(finished, turnaround: turnaround)
+        lastFinishedTrip = nil
+        startTrip(reversed)
     }
 
     func setDelay(_ minutes: Int) {

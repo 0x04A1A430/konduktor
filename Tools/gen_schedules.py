@@ -495,6 +495,189 @@ GROUP_ZONE = {
 }
 
 # ---------------------------------------------------------------------------
+# Regional (пригородные / местные) corridors of Saratov oblast.
+#
+# These are authored separately from the 30 federal lines above: every entry is
+# an explicit ordered station list with cumulative km, and every train runs the
+# whole corridor (first stop = origin, last stop = destination).  Numbers come
+# from the suburban block 6001..6999; three departures per direction per day.
+# All stations lie in Saratov oblast, so they share Europe/Saratov.
+# ---------------------------------------------------------------------------
+
+REGIONAL_ZONE = SARATOV
+REGIONAL_ZONE_OVERRIDES = {}
+
+REGIONAL_ROUTES = [
+    {
+        "title": "Саратов-1 — Сенная — Вольск-1 — Балаково",
+        "stops": [
+            ("Саратов-1", 0), ("Саратов-2", 4), ("Трофимовский-1", 9),
+            ("Примыкание", 14), ("Нефтяная", 21), ("Зоринский", 30),
+            ("Сенная", 46), ("Вольск-2", 78), ("Вольск-1", 84),
+            ("Балаковская АЭС", 120), ("Балаково", 128),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Сенная — Вольск-1",
+        "stops": [
+            ("Саратов-1", 0), ("Саратов-2", 4), ("Трофимовский-1", 9),
+            ("Примыкание", 14), ("Нефтяная", 21), ("Зоринский", 30),
+            ("Сенная", 46), ("Вольск-2", 78), ("Вольск-1", 84),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Маркс",
+        "stops": [
+            ("Саратов-1", 0), ("Саратов-2", 4), ("Трофимовский-1", 9),
+            ("Примыкание", 15), ("Нефтяная", 22), ("Маркс", 66),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Маркс — Балаково",
+        "stops": [
+            ("Саратов-1", 0), ("Саратов-2", 4), ("Трофимовский-1", 9),
+            ("Примыкание", 15), ("Нефтяная", 22), ("Маркс", 66),
+            ("Балаковская АЭС", 100), ("Балаково", 108),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Анисовка — Урбах — Ершов — Пугачёвск",
+        "stops": [
+            ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+            ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+            ("Рукополь", 115), ("Пугачёвск", 148),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Урбах — Ершов — Красный Кут — Александров Гай",
+        "stops": [
+            ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+            ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+            ("Красный Кут", 122), ("Питерка", 150), ("Новоузенск", 182),
+            ("Александров Гай", 216),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Анисовка — Урбах — Ершов",
+        "stops": [
+            ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+            ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Урбах — Ершов — Красный Кут",
+        "stops": [
+            ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+            ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+            ("Красный Кут", 122),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Ершов — Красный Кут — Новоузенск",
+        "stops": [
+            ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+            ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+            ("Красный Кут", 122), ("Питерка", 150), ("Новоузенск", 182),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Аткарск",
+        "stops": [
+            ("Саратов-1", 0), ("Трофимовский-2", 8), ("Тарханы", 26),
+            ("Татищево", 40), ("Курдюм", 52), ("Аткарск", 76),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Аткарск — Ртищево-1",
+        "stops": [
+            ("Саратов-1", 0), ("Трофимовский-2", 8), ("Тарханы", 26),
+            ("Татищево", 40), ("Курдюм", 52), ("Аткарск", 76),
+            ("Екатериновка", 110), ("Озёрки", 130), ("Вертуновка", 140),
+            ("Ртищево-1", 164),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Аткарск — Ртищево-1 — Балашов-Пассажирский",
+        "stops": [
+            ("Саратов-1", 0), ("Трофимовский-2", 8), ("Тарханы", 26),
+            ("Татищево", 40), ("Курдюм", 52), ("Аткарск", 76),
+            ("Екатериновка", 110), ("Озёрки", 130), ("Вертуновка", 140),
+            ("Ртищево-1", 164), ("Аркадак", 200), ("Балашов-1", 232),
+            ("Балашов-Пассажирский", 238),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Ртищево-1 — Балашов-Пассажирский — Романовка",
+        "stops": [
+            ("Саратов-1", 0), ("Трофимовский-2", 8), ("Тарханы", 26),
+            ("Татищево", 40), ("Курдюм", 52), ("Аткарск", 76),
+            ("Екатериновка", 110), ("Озёрки", 130), ("Вертуновка", 140),
+            ("Ртищево-1", 164), ("Аркадак", 200), ("Балашов-1", 232),
+            ("Балашов-Пассажирский", 238), ("Романовка", 268),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Лысые Горы — Калининск-Саратовский",
+        "stops": [
+            ("Саратов-1", 0), ("Саратов-3", 5), ("Трофимовский-2", 10),
+            ("Лысые Горы", 44), ("Калининск-Саратовский", 92),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Лысые Горы — Калининск-Саратовский — Самойловка",
+        "stops": [
+            ("Саратов-1", 0), ("Саратов-3", 5), ("Трофимовский-2", 10),
+            ("Лысые Горы", 44), ("Калининск-Саратовский", 92),
+            ("Самойловка", 128),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Лысые Горы — Самойловка — Балашов-Пассажирский",
+        "stops": [
+            ("Саратов-1", 0), ("Саратов-3", 5), ("Трофимовский-2", 10),
+            ("Лысые Горы", 44), ("Калининск-Саратовский", 92),
+            ("Самойловка", 128), ("Балашов-1", 200),
+            ("Балашов-Пассажирский", 206),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Сенная — Хвалынск",
+        "stops": [
+            ("Саратов-1", 0), ("Трофимовский-1", 9), ("Примыкание", 14),
+            ("Нефтяная", 21), ("Зоринский", 30), ("Сенная", 46),
+            ("Хвалынск", 88),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Ершов — Степное — Озинки",
+        "stops": [
+            ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+            ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+            ("Степное", 112), ("Советское", 126), ("Дергачи", 145),
+            ("Мокроус", 172), ("Озинки", 206),
+        ],
+    },
+    {
+        "title": "Саратов-1 — Увек — Красноармейск",
+        "stops": [
+            ("Саратов-1", 0), ("Саратов-2", 5), ("Увек", 12),
+            ("Красноармейск", 46),
+        ],
+    },
+]
+
+REGIONAL_FIRST_NUMBER = 6001
+REGIONAL_LAST_NUMBER = 6999
+REGIONAL_TRAINS_PER_DIRECTION = 3
+REGIONAL_FORWARD_SUFFIX = "А"
+REGIONAL_BACKWARD_SUFFIX = "Б"
+# Departure windows, local time: morning 05:40–08:30, midday 12:00–14:30,
+# evening 18:00–21:00.
+REGIONAL_SLOTS = ((340, 145), (720, 145), (1080, 150))
+REGIONAL_COUNT = len(REGIONAL_ROUTES) * 2 * REGIONAL_TRAINS_PER_DIRECTION
+
+
+# ---------------------------------------------------------------------------
 # Lines: (human title, approximate length in km, direction class, groups).
 # A line is the concatenation of its groups in order.  Corridors are
 # overlapping windows cut out of these lines.
@@ -659,6 +842,15 @@ def build_station_zone():
                     "station %s has conflicting zones %s / %s"
                     % (name, known, zone))
             mapping.setdefault(name, zone)
+    for route in REGIONAL_ROUTES:
+        for name, _km in route["stops"]:
+            zone = REGIONAL_ZONE_OVERRIDES.get(name, REGIONAL_ZONE)
+            known = mapping.get(name)
+            if known is not None and known != zone:
+                raise SystemExit(
+                    "regional station %s has conflicting zones %s / %s"
+                    % (name, known, zone))
+            mapping.setdefault(name, zone)
     mapping.update(STATION_ZONE_OVERRIDES)
     return mapping
 
@@ -788,6 +980,67 @@ def timed_stops(names, kms, number):
             stops.append(build_stop(name, arrival, departure))
             previous_departure = departure
     return stops
+
+
+def regional_dwell(name, number):
+    """Regional stop dwell: 2..5 minutes, deterministic per stop and train."""
+    return 2 + crc("rd|" + name + "|%04d" % number) % 4
+
+
+def regional_departure(route_index, reverse, slot):
+    base, span = REGIONAL_SLOTS[slot]
+    step = 5
+    salt = crc("reg|%d|%d|%d|%d" % (SEED, route_index, 1 if reverse else 0, slot))
+    return base + (salt % (span // step + 1)) * step
+
+
+def regional_stops(stops, number):
+    """Times for a whole regional corridor; last stop has no dwell."""
+    speed = train_speed(number)
+    last = len(stops) - 1
+    built = []
+    previous_departure = 0
+    for index, (name, km) in enumerate(stops):
+        if index == 0:
+            built.append(build_stop(name, None, 0, platform=0))
+            continue
+        distance = max(0.0, km - stops[index - 1][1])
+        travel = max(2, int(round(distance / speed * 60.0)))
+        arrival = previous_departure + travel
+        if index == last:
+            built.append(build_stop(name, arrival, arrival))
+        else:
+            departure = arrival + regional_dwell(name, number)
+            built.append(build_stop(name, arrival, departure))
+            previous_departure = departure
+    return built
+
+
+def build_regional_templates():
+    """Three departures per direction over every authored regional corridor."""
+    templates = []
+    number = REGIONAL_FIRST_NUMBER
+    for route_index, route in enumerate(REGIONAL_ROUTES):
+        authored = [(name, float(km)) for name, km in route["stops"]]
+        if len(authored) < 2:
+            raise SystemExit("regional route %s has too few stops" % route["title"])
+        for reverse in (False, True):
+            ordered = list(reversed(authored)) if reverse else authored
+            base = ordered[0][1]
+            relative = [(name, km - base) for name, km in ordered]
+            for slot in range(REGIONAL_TRAINS_PER_DIRECTION):
+                if number > REGIONAL_LAST_NUMBER:
+                    raise SystemExit("regional number space exhausted")
+                suffix = REGIONAL_BACKWARD_SUFFIX if reverse else REGIONAL_FORWARD_SUFFIX
+                templates.append({
+                    "n": "%04d%s" % (number, suffix),
+                    "r": "%s — %s" % (relative[0][0], relative[-1][0]),
+                    "d": regional_departure(route_index, reverse, slot),
+                    "z": zone_of(relative[0][0]),
+                    "s": regional_stops(relative, number),
+                })
+                number += 1
+    return templates
 
 
 def curated_demo_stops(corridor):
@@ -946,7 +1199,10 @@ def build_templates(corridors):
 # ---------------------------------------------------------------------------
 
 def write_stations(corridors):
-    names = sorted({name for corridor in corridors for name in corridor.names})
+    names = {name for corridor in corridors for name in corridor.names}
+    for route in REGIONAL_ROUTES:
+        names.update(name for name, _km in route["stops"])
+    names = sorted(names)
     payload = [
         {"name": name, "timeZoneID": zone_of(name), "esr": None}
         for name in names
@@ -965,23 +1221,36 @@ def write_schedules(templates):
     return text
 
 
+def is_regional_number(number):
+    digits = "".join(ch for ch in number if ch.isdigit())
+    return len(digits) == 4 and (REGIONAL_FIRST_NUMBER <= int(digits) <= REGIONAL_LAST_NUMBER)
+
+
 def validate(station_names, templates):
     with open(STATIONS_PATH, encoding="utf-8") as handle:
         stations_raw = json.load(handle)
     with open(SCHEDULES_PATH, encoding="utf-8") as handle:
         schedules_raw = json.load(handle)
     assert schedules_raw["v"] == SCHEMA_VERSION
-    assert len(schedules_raw["trains"]) == 999, "expected 999 trains"
+    expected_total = 999 + REGIONAL_COUNT
+    assert len(schedules_raw["trains"]) == expected_total, (
+        "expected %d trains" % expected_total)
 
     station_set = {entry["name"] for entry in stations_raw}
     assert station_set == set(station_names)
     numbers = [train["n"] for train in templates]
-    assert len(set(numbers)) == 999, "duplicate train numbers"
+    assert len(set(numbers)) == len(numbers) == expected_total, "duplicate train numbers"
+    regional = [train for train in templates if is_regional_number(train["n"])]
+    assert len(regional) == REGIONAL_COUNT, (
+        "expected %d regional trains, got %d" % (REGIONAL_COUNT, len(regional)))
 
     coverage = {name: 0 for name in station_set}
     for train in templates:
         stops = train["s"]
-        assert 20 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
+        if is_regional_number(train["n"]):
+            assert 4 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
+        else:
+            assert 20 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
         assert 0 <= train["d"] <= 1439
         assert train["z"] in {entry["timeZoneID"] for entry in stations_raw}
         previous = 0
@@ -1008,7 +1277,12 @@ def validate(station_names, templates):
 
 def main():
     corridors = build_corridors()
-    templates = build_templates(corridors)
+    federal = build_templates(corridors)
+    regional = build_regional_templates()
+    templates = federal + regional
+    # Terminal stops never depart — matches Trip/Station semantics (last station has no departure).
+    for template in templates:
+        template["s"][-1]["d"] = None
     templates.sort(key=lambda train: train["n"])
     station_names, stations_text = write_stations(corridors)
     schedules_text = write_schedules(templates)
@@ -1016,8 +1290,10 @@ def main():
 
     stops = [len(train["s"]) for train in templates]
     print("stations:", len(station_names))
-    print("corridors:", len(corridors), "| lines:", len(LINES))
-    print("trains:", len(templates))
+    print("corridors:", len(corridors), "| lines:", len(LINES),
+          "| regional routes:", len(REGIONAL_ROUTES))
+    print("trains:", len(templates), "(federal %d + regional %d)"
+          % (len(federal), len(regional)))
     print("avg stops/train: %.1f" % (sum(stops) / len(stops)))
     print("max stops:", max(stops), "| min stops:", min(stops))
     print("coverage min/max:", min(coverage.values()), max(coverage.values()))

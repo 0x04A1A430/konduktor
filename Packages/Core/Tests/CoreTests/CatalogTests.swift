@@ -262,8 +262,17 @@ final class CatalogTests: XCTestCase {
     }
 
     func testTemplatesAreSortedByNumber() {
+        // One order across both number blocks: the digit string first (so the
+        // 3-digit federal block and the 4-digit suburban block interleave the
+        // same way the catalog loads them), then the lettered number.
         let numbers = ScheduleCatalog.all.map(\.trainNumber)
-        XCTAssertEqual(numbers, numbers.sorted())
+        let expected = numbers.sorted { lhs, rhs in
+            let leftDigits = numericPart(lhs)
+            let rightDigits = numericPart(rhs)
+            if leftDigits != rightDigits { return leftDigits < rightDigits }
+            return lhs < rhs
+        }
+        XCTAssertEqual(numbers, expected)
     }
 
     func testTemplateOffsetsAreMonotonic() {

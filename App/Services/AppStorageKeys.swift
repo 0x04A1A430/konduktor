@@ -44,4 +44,6 @@ enum StorageKey {
 
     static let currentTrip = "storage.currentTrip"
     static let history = "storage.history"
+    /// Закреплённые расписания (`PinnedRoutesStore`, JSON `SavedRoutesCodec`).
+    static let pinnedRoutes = "storage.pinnedRoutes"
 }

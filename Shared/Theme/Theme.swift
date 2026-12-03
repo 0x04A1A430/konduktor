@@ -35,111 +35,154 @@ func adaptiveColor(
 
 // MARK: - Theme
 
-/// v4 «Ночной диспетчер»: плоские тона, одна сетка, тонкие линии.
-/// Никаких градиентов и ореолов — только ровные заливки и hairline.
+/// v5 «Quiet Cards / Graphite & Lavender».
+/// Спокойный графит, лавандовый акцент, мягкие карточки на фоне:
+/// заливка = фон панели, 1pt волосяная граница, без теней и градиентов.
 /// Все цвета приложения живут только здесь.
 enum Theme {
 
     enum Color {
-        // MARK: Базовые роли
+        // MARK: Базовые поверхности
 
-        /// Фон экрана (ink в тёмной, paper в светлой).
-        static let bg = adaptiveColor(light: 0xF2F0E9, dark: 0x101112)
-        /// Панель на фоне.
-        static let surface = adaptiveColor(light: 0xFBFAF5, dark: 0x17181A)
-        /// Поднятая поверхность: шторки, чипы-плитки, вложенные блоки.
-        static let raised = adaptiveColor(light: 0xFFFFFF, dark: 0x1F2124)
-        /// «Утопленная» плашка: поля, слоты, нижняя кромка экрана.
-        static let inset = adaptiveColor(light: 0xE7E4DA, dark: 0x0B0C0D)
-        /// Контур панелей и полей, 1pt.
-        static let line = adaptiveColor(light: 0xD9D5CA, dark: 0x2A2D30)
-        /// Разделитель строк внутри панели.
-        static let divider = adaptiveColor(light: 0xE3DFD5, dark: 0x202326)
+        /// Фон экрана.
+        static let bg = adaptiveColor(light: 0xF4F3F7, dark: 0x17181C)
+        /// Заливка карточек и панелей (чуть светлее фона в тёмной схеме).
+        static let bgSecondary = adaptiveColor(light: 0xFFFFFF, dark: 0x1D1E23)
+        /// Приподнятая поверхность: поля, вложенные блоки, шторки.
+        static let elevated = adaptiveColor(light: 0xF0EEF4, dark: 0x24252B)
+        /// Выбранная строка / сегмент.
+        static let selected = adaptiveColor(light: 0xE7E3F2, dark: 0x272530)
+        /// Тихая нейтральная плашка: бейджи, нейтральные чипы.
+        static let surfaceSubtle = adaptiveColor(light: 0xEFEDF4, dark: 0x21222A)
+        /// Контур, 1pt: кнопки, поля, сегменты.
+        static let border = adaptiveColor(light: 0xE5E2EA, dark: 0x303139)
+        /// Волосяная граница карточек и разделители строк.
+        static let borderSubtle = adaptiveColor(light: 0xECEAF0, dark: 0x292A30)
+        /// Заливка полей ввода: белая в светлой, приподнятая в тёмной.
+        static let field = adaptiveColor(light: 0xFFFFFF, dark: 0x24252B)
+        /// «Утопленная» плашка-совместимость: дорожки сегментов, слоты.
+        static let inset = adaptiveColor(light: 0xECEAF1, dark: 0x141519)
+        /// Мягкая тень только у шторок и всплывающих подсказок.
+        static let shadowSoft = adaptiveColor(
+            light: 0x000000, lightAlpha: 0.08,
+            dark: 0x000000, darkAlpha: 0.25
+        )
 
         // MARK: Совместимость с прежними именами ролей
 
         /// Фон верх экрана = bg.
         static let bgTop = bg
-        /// Низ экрана = inset (плоский, без градиента).
-        static let bgBottom = inset
-        /// raised.
-        static let surface2 = raised
-        /// inset.
-        static let surface3 = inset
-        /// line — самый «громкий» тон поверхности.
-        static let surface4 = line
-        /// Шторка = raised (в светлой — чистый белый).
-        static let sheet = raised
+        /// Низ экрана = bgSecondary.
+        static let bgBottom = bgSecondary
+        /// Панель = elevated.
+        static let surface = elevated
+        /// Выбранное = selected.
+        static let surface2 = selected
+        /// Карточка = bgSecondary.
+        static let surface3 = bgSecondary
+        /// Самая тихая линия = borderSubtle.
+        static let surface4 = borderSubtle
+        /// Вложенный блок на поверхности.
+        static let raised = bgSecondary
+        /// Шторка = elevated.
+        static let sheet = elevated
         /// Контур панелей.
-        static let outline = line
+        static let outline = border
         /// Контур кнопок и полей.
-        static let stroke = line
+        static let stroke = border
+        /// Волосяная линия карточек.
+        static let line = borderSubtle
         /// Разделитель строк.
-        static let separator = divider
+        static let divider = borderSubtle
+        /// Разделитель строк (старое имя).
+        static let separator = borderSubtle
+        /// Тонкая линия акцентной направляющей.
+        static let borderStrong = border
 
         // MARK: Легаси-свечения (плоские тона, без градиентов)
 
         /// Оставлено для совместимости: плоский слабый акцент, не ореол.
         static let glowAccent = adaptiveColor(
-            light: 0xA9621A, lightAlpha: 0.05,
-            dark: 0xF2A33C, darkAlpha: 0.05
+            light: 0x8274B6, lightAlpha: 0.04,
+            dark: 0xADA3DC, darkAlpha: 0.04
         )
         /// Оставлено для совместимости: плоский нейтральный тон.
         static let glowBlue = adaptiveColor(
-            light: 0x5B5E60, lightAlpha: 0.04,
-            dark: 0x9A9C9E, darkAlpha: 0.04
+            light: 0x5B5E60, lightAlpha: 0.03,
+            dark: 0x9A9C9E, darkAlpha: 0.03
         )
 
         // MARK: Текст
 
-        static let textPrimary = adaptiveColor(light: 0x17181A, dark: 0xF1F0EC)
-        static let textSecondary = adaptiveColor(light: 0x5B5E60, dark: 0x9A9C9E)
-        static let textTertiary = adaptiveColor(light: 0x8E9193, dark: 0x66696B)
+        static let textPrimary = adaptiveColor(light: 0x24232A, dark: 0xF1F0F5)
+        static let textSecondary = adaptiveColor(light: 0x77747F, dark: 0xAAA9B4)
+        static let textTertiary = adaptiveColor(light: 0x96929E, dark: 0x777782)
 
         // MARK: Акцент
 
-        /// Единственный акцент: сигнальный янтарь.
-        static let accent = adaptiveColor(light: 0xA9621A, dark: 0xF2A33C)
+        /// Единственный акцент: спокойная лаванда.
+        static let accent = adaptiveColor(light: 0x8274B6, dark: 0xADA3DC)
+        /// Акцент под пальцем.
+        static let accentPressed = adaptiveColor(light: 0x71629F, dark: 0x978BCB)
+        /// Тихая акцентная заливка: чипы, выбранные строки.
+        static let accentSubtle = adaptiveColor(light: 0xE7E3F2, dark: 0x302D3D)
+        /// Акцент для текста и иконок на фоне.
+        static let accentText = adaptiveColor(light: 0x625780, dark: 0xC6BDEB)
+        /// Акцент в выключенном состоянии.
+        static let accentDisabled = adaptiveColor(light: 0xB5AEC9, dark: 0x605C70)
+        /// Нейтральный выключенный тон.
+        static let disabled = adaptiveColor(light: 0xB5AEC9, dark: 0x3B3A45)
         /// Подпись на акцентной заливке.
-        static let onAccent = adaptiveColor(light: 0xFFF6E8, dark: 0x1B1204)
-        /// Акцентная «вода» 12 % — заливка чипов и текущей строки.
-        static let accentSoft = adaptiveColor(
-            light: 0xA9621A, lightAlpha: 0.12,
-            dark: 0xF2A33C, darkAlpha: 0.12
-        )
-        /// Синоним accentSoft для заливок-подсветок.
-        static let wash = accentSoft
-        /// Цвет 2pt полосы у текущей строки.
+        static let onAccent = adaptiveColor(light: 0xFFFFFF, dark: 0x1B1723)
+
+        /// Акцентная «вода» — синоним accentSubtle (сплошная заливка).
+        static let accentSoft = accentSubtle
+        /// Синоним accentSubtle для заливок-подсветок.
+        static let wash = accentSubtle
+        /// Цвет полосы у текущей строки.
         static let bar = accent
 
         // MARK: Статусы
 
-        static let ok = adaptiveColor(light: 0x2F7A50, dark: 0x74B98C)
+        static let ok = adaptiveColor(light: 0x3F7A5C, dark: 0x91BCA4)
         static let okSoft = adaptiveColor(
-            light: 0x2F7A50, lightAlpha: 0.12,
-            dark: 0x74B98C, darkAlpha: 0.12
+            light: 0x3F7A5C, lightAlpha: 0.12,
+            dark: 0x91BCA4, darkAlpha: 0.12
         )
-        static let late = adaptiveColor(light: 0xB23E30, dark: 0xE4695A)
-        static let lateSoft = adaptiveColor(
-            light: 0xB23E30, lightAlpha: 0.12,
-            dark: 0xE4695A, darkAlpha: 0.12
+        static let warning = adaptiveColor(light: 0x8A6430, dark: 0xD5AE7D)
+        static let warningSoft = adaptiveColor(
+            light: 0x8A6430, lightAlpha: 0.12,
+            dark: 0xD5AE7D, darkAlpha: 0.12
         )
+        static let error = adaptiveColor(light: 0xA44850, dark: 0xD38D91)
+        static let errorSoft = adaptiveColor(
+            light: 0xA44850, lightAlpha: 0.12,
+            dark: 0xD38D91, darkAlpha: 0.12
+        )
+        static let info = adaptiveColor(light: 0x3F6E96, dark: 0x9DBBD8)
+        static let infoSoft = adaptiveColor(
+            light: 0x3F6E96, lightAlpha: 0.12,
+            dark: 0x9DBBD8, darkAlpha: 0.12
+        )
+        /// Старое имя ошибки.
+        static let late = error
+        static let lateSoft = errorSoft
 
-        // MARK: Тени (только шторки и всплывающие подсказки)
+        // MARK: Тени (только шторки и диалоги)
 
-        /// Основная мягкая тень: black .12 светлая, .18 тёмная.
-        static let elevatedShadow = adaptiveColor(
-            light: 0x000000, lightAlpha: 0.12,
-            dark: 0x000000, darkAlpha: 0.18
-        )
+        /// Основная мягкая тень: black .08 светлая, .25 тёмная.
+        static let elevatedShadow = shadowSoft
         /// Плотная тень у кромки.
         static let elevatedShadowTight = adaptiveColor(
-            light: 0x000000, lightAlpha: 0.08,
-            dark: 0x000000, darkAlpha: 0.10
+            light: 0x000000, lightAlpha: 0.04,
+            dark: 0x000000, darkAlpha: 0.14
         )
 
-        /// Совместимость: герой по-прежнему пользуется этим именем.
-        static let heroShadow = elevatedShadow
+        /// Совместимость: у героя больше нет тени.
+        static let heroShadow = adaptiveColor(
+            light: 0x000000, lightAlpha: 0,
+            dark: 0x000000, darkAlpha: 0
+        )
     }
 
     enum Space {
@@ -152,98 +195,109 @@ enum Theme {
         static let xxl: CGFloat = 20
         static let xxxl: CGFloat = 24
         /// Боковое поле страницы.
-        static let screen: CGFloat = 12
+        static let screen: CGFloat = 16
         /// Внутренние поля панели.
-        static let card: CGFloat = 12
+        static let card: CGFloat = 16
         /// Между смысловыми блоками.
-        static let block: CGFloat = 8
+        static let block: CGFloat = 12
         /// Между строками внутри блока.
-        static let row: CGFloat = 10
+        static let row: CGFloat = 12
         /// Зазор между панелями в столбце.
-        static let gap: CGFloat = 4
+        static let gap: CGFloat = 12
         /// Зазор внутри плотной строки (иконка ↔ текст ↔ значение).
-        static let inline: CGFloat = 6
+        static let inline: CGFloat = 8
     }
 
     enum Radius {
         static let xs: CGFloat = 3
-        static let sm: CGFloat = 6
-        static let md: CGFloat = 8
-        static let lg: CGFloat = 10
-        static let xl: CGFloat = 12
-        /// Совместимость: больше xl не используем.
-        static let xxl: CGFloat = 12
+        static let sm: CGFloat = 8
+        static let md: CGFloat = 10
+        static let lg: CGFloat = 12
+        static let xl: CGFloat = 14
+        /// Совместимость: xxl = крупная карточка.
+        static let xxl: CGFloat = 20
         /// Панель.
-        static let card: CGFloat = 10
+        static let card: CGFloat = 20
         /// Герой-панель.
-        static let hero: CGFloat = 12
+        static let hero: CGFloat = 22
         /// Вложенный блок.
-        static let inner: CGFloat = 6
-        static let button: CGFloat = 10
-        static let chip: CGFloat = 6
-        static let sheet: CGFloat = 12
-        static let dialog: CGFloat = 14
+        static let inner: CGFloat = 14
+        static let button: CGFloat = 15
+        /// Чипы — капсулы; квадратные бейджи — 10.
+        static let chip: CGFloat = 999
+        /// Поле ввода.
+        static let field: CGFloat = 14
+        static let sheet: CGFloat = 22
+        static let dialog: CGFloat = 26
         static let full: CGFloat = 999
     }
 
     /// Метрики, которые нельзя выразить шрифтом: трекинг и высоты элементов.
     enum Metric {
-        static let captionTracking: CGFloat = 1.2
-        static let sectionTracking: CGFloat = 1.2
-        static let buttonHeight: CGFloat = 44
-        static let fieldHeight: CGFloat = 40
-        static let chipHeight: CGFloat = 22
-        static let rowHeight: CGFloat = 40
-        static let floatingBarHeight: CGFloat = 62
-        static let iconBadge: CGFloat = 30
+        /// Трекинг мелких капс-подписей.
+        static let captionTracking: CGFloat = 0.6
+        /// Трекинг заголовков секций (капс-лейбл).
+        static let sectionTracking: CGFloat = 0.6
+        static let buttonHeight: CGFloat = 48
+        static let fieldHeight: CGFloat = 46
+        static let chipHeight: CGFloat = 26
+        static let rowHeight: CGFloat = 44
+        /// Строка настроек: 18pt иконка, контрол справа.
+        static let settingsRow: CGFloat = 52
+        static let settingsIconInset: CGFloat = 18
+        static let floatingBarHeight: CGFloat = 64
+        static let iconBadge: CGFloat = 32
         /// Расстояние между смысловыми секциями экрана.
-        static let sectionGap: CGFloat = 12
+        static let sectionGap: CGFloat = 16
         /// Тонкая вертикальная направляющая таймлайна в плотных списках.
         static let railWidth: CGFloat = 16
         /// Ширина колонки времени/метки в плотной строке.
         static let timeColumn: CGFloat = 44
-        /// Высота плотной строки данных (ниже, чем обычная строка списка).
+        /// Высота плотной строки данных.
         static let denseRow: CGFloat = 40
         /// Высота строки маршрута.
-        static let routeRowHeight: CGFloat = 44
-        /// Внутреннее поле плотной карточки.
-        static let cardPadding: CGFloat = 12
-        /// 1 физический пиксель: линии и разделители.
-        /// Плоские 0.5 намеренно: одинаково на 2x и 3x, без обращений к UIScreen
-        /// (важно для Widget-таргета и фоновых потоков).
+        static let routeRowHeight: CGFloat = 48
+        /// Внутреннее поле карточки.
+        static let cardPadding: CGFloat = 16
+        /// Волосяная линия: 0.5 намеренно, одинаково на 2x и 3x,
+        /// без обращений к UIScreen (важно для Widget-таргета).
         static let hairline: CGFloat = 0.5
     }
 
-    /// SF Pro, все цифры — monospacedDigit. Иерархию делает размер, не рамки.
+    /// SF Pro, всё — `.system(size:weight:)` без rounded-дизайна.
+    /// Цифры времени и данных — monospacedDigit.
     enum Typo {
-        /// Главный таймер: display 44 / 700.
-        static let hero = Font.system(size: 44, weight: .bold).monospacedDigit()
-        /// Тот же display для крупного таймера на широких экранах.
-        static let timerLarge = Font.system(size: 44, weight: .bold).monospacedDigit()
-        /// Компактный таймер: 30 / 600.
+        /// Главный таймер: 48 / 600 mono.
+        static let hero = Font.system(size: 48, weight: .semibold).monospacedDigit()
+        /// Тот же размер для крупного таймера на широких экранах.
+        static let timerLarge = Font.system(size: 48, weight: .semibold).monospacedDigit()
+        /// Компактный таймер: 30 / 600 mono.
         static let timerCompact = Font.system(size: 30, weight: .semibold).monospacedDigit()
-        /// h1 26 / 700 — номер поезда, заголовки листов.
-        static let largeTitle = Font.system(size: 26, weight: .bold)
-        /// h2 20 / 600.
-        static let title1 = Font.system(size: 20, weight: .semibold)
-        /// h2 20 / 600.
-        static let title = Font.system(size: 20, weight: .semibold)
-        /// h3 16 / 600.
-        static let headline = Font.system(size: 16, weight: .semibold)
-        static let body = Font.system(size: 14, weight: .regular)
-        static let callout = Font.system(size: 14, weight: .regular)
+        /// h1 28 / 600 — номер поезда, заголовки экранов.
+        static let largeTitle = Font.system(size: 28, weight: .semibold)
+        /// h2 22 / 600.
+        static let title1 = Font.system(size: 22, weight: .semibold)
+        /// h2 22 / 600.
+        static let title = Font.system(size: 22, weight: .semibold)
+        /// h3 17 / 600.
+        static let headline = Font.system(size: 17, weight: .semibold)
+        static let body = Font.system(size: 16, weight: .regular)
+        static let callout = Font.system(size: 15, weight: .regular)
         static let subhead = Font.system(size: 14, weight: .regular)
-        /// caption 11 / 400.
-        static let footnote = Font.system(size: 11, weight: .regular)
-        /// label 10 / 600 (трекинг 1.2 и uppercase вешает view).
-        static let caption = Font.system(size: 10, weight: .semibold)
-        static let caption2 = Font.system(size: 9, weight: .regular)
-        /// data 13 / 600 mono.
-        static let time = Font.system(size: 13, weight: .semibold).monospacedDigit()
-        static let monoSmall = Font.system(size: 11, weight: .semibold).monospacedDigit()
-        static let data = Font.system(size: 13, weight: .semibold).monospacedDigit()
+        /// Заголовок секции предложением: 13 / 600.
+        static let sectionTitle = Font.system(size: 13, weight: .semibold)
+        static let footnote = Font.system(size: 13, weight: .regular)
+        /// Мелкая капс-подпись: 11 / 500 (uppercase и трекинг вешает view).
+        static let caption = Font.system(size: 11, weight: .medium)
+        /// Мелкий текст без капса: 11 / 400.
+        static let micro = Font.system(size: 11, weight: .regular)
+        static let caption2 = Font.system(size: 10, weight: .regular)
+        /// Время и данные: 15 / 600 mono.
+        static let time = Font.system(size: 15, weight: .semibold).monospacedDigit()
+        static let monoSmall = Font.system(size: 12, weight: .semibold).monospacedDigit()
+        static let data = Font.system(size: 15, weight: .semibold).monospacedDigit()
         /// Подпись кнопок.
-        static let button = Font.system(size: 13, weight: .semibold)
+        static let button = Font.system(size: 16, weight: .semibold)
     }
 
     /// Настройка темы в приложении.
@@ -278,14 +332,14 @@ enum Theme {
 
     /// Заливки поверхностей. Только плоскости, ни одного градиента.
     enum Fill {
-        /// Плоская панель.
-        static var card: SwiftUI.Color { Theme.Color.surface }
+        /// Карточка сливается с фоном: bgSecondary.
+        static var card: SwiftUI.Color { Theme.Color.bgSecondary }
 
         /// Плоская база героя.
-        static var heroBase: SwiftUI.Color { Theme.Color.surface }
+        static var heroBase: SwiftUI.Color { Theme.Color.bgSecondary }
 
-        /// Герой — такая же ровная панель, без ореола.
-        static var hero: SwiftUI.Color { Theme.Color.surface }
+        /// Герой — такая же ровная карточка, без ореола.
+        static var hero: SwiftUI.Color { Theme.Color.bgSecondary }
     }
 }
 
@@ -307,33 +361,31 @@ extension View {
         background(ScreenBackground())
     }
 
-    /// Панель: плоский surface, 1pt line, радиус 10, поле 12.
-    /// Тень только при `elevated` (шторки, всплывающие подсказки).
+    /// Карточка: bgSecondary, волосяная граница borderSubtle, r20, поле 16.
+    /// Тень — только для шторок и диалогов (`elevated`).
     func cardStyle(elevated: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         return self
             .padding(Theme.Space.card)
-            .background(shape.fill(Theme.Color.surface))
+            .background(shape.fill(Theme.Color.bgSecondary))
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: 1))
+            .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: 1))
             .shadow(
-                color: elevated ? Theme.Color.elevatedShadow : .clear,
-                radius: 10,
+                color: elevated ? Theme.Color.shadowSoft : .clear,
+                radius: 24,
                 x: 0,
-                y: 4
+                y: 10
             )
     }
 
-    /// Заголовок секции: label 10 / 600, uppercase, трекинг 1.2, textTertiary.
-    /// Линию под ним рисует экран.
+    /// Заголовок секции: 13 / 600, textSecondary, без капса.
+    /// Волосяную линию под ним рисует экран.
     func sectionHeader() -> some View {
         self
-            .font(Theme.Typo.caption)
-            .textCase(.uppercase)
-            .tracking(Theme.Metric.sectionTracking)
-            .foregroundStyle(Theme.Color.textTertiary)
+            .font(Theme.Typo.sectionTitle)
+            .foregroundStyle(Theme.Color.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, Theme.Space.xl)
-            .padding(.bottom, Theme.Space.inline)
+            .padding(.top, Theme.Space.xxl)
+            .padding(.bottom, Theme.Space.s)
     }
 }

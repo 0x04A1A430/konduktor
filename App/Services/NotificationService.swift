@@ -91,9 +91,16 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
 
         for item in planned where !pendingIDs.contains(item.id) {
             let content = UNMutableNotificationContent()
-            content.title = item.stationName
-            content.body = item.body
+            // «016А · до Ртищево-1»
+            content.title = "\(item.trainNumber) · до \(item.stationName)"
+            content.body = Self.body(for: item)
             content.sound = soundEnabled ? .default : nil
+            // Все уведомления рейса собираются в одну группу и переиспользуют
+            // категорию приложения.
+            content.threadIdentifier = "trip"
+            content.categoryIdentifier = "trip"
+            // iOS 15+: пробивает «Фокусирование», если пользователь разрешил срочные.
+            content.interruptionLevel = .timeSensitive
 
             let interval = max(item.fireDate.timeIntervalSince(now), Self.minimumLead)
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
@@ -137,10 +144,32 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
     // MARK: Planning
 
     struct PlannedNotification {
+        /// Событие, к которому относится уведомление.
+        enum Kind {
+            case arrival
+            case departure
+        }
+
         let id: String
         let fireDate: Date
         let stationName: String
-        let body: String
+        let trainNumber: String
+        /// «21:19» — время события в поясе станции.
+        let clock: String
+        /// Сколько минут остаётся до события в момент срабатывания.
+        let minutes: Int
+        let kind: Kind
+    }
+
+    /// Текст уведомления: «Прибытие в 21:19 · через 41 мин» /
+    /// «Отправление в 21:19 · через 41 мин». Заголовок собирается отдельно.
+    static func body(for item: PlannedNotification) -> String {
+        switch item.kind {
+        case .arrival:
+            return "Прибытие в \(item.clock) · через \(item.minutes) мин"
+        case .departure:
+            return "Отправление в \(item.clock) · через \(item.minutes) мин"
+        }
     }
 
     static func plannedNotifications(
@@ -161,7 +190,10 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
                         id: identifier(trip: trip, station: station, kind: "arr"),
                         fireDate: fireDate,
                         stationName: station.name,
-                        body: "Прибытие в \(TripFormat.clock(eventDate, in: station.timeZone))"
+                        trainNumber: trip.trainNumber,
+                        clock: TripFormat.clock(eventDate, in: station.timeZone),
+                        minutes: leadArrival,
+                        kind: .arrival
                     )
                 )
             }
@@ -174,7 +206,10 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
                         id: identifier(trip: trip, station: station, kind: "dep"),
                         fireDate: fireDate,
                         stationName: station.name,
-                        body: "Отправление в \(TripFormat.clock(eventDate, in: station.timeZone))"
+                        trainNumber: trip.trainNumber,
+                        clock: TripFormat.clock(eventDate, in: station.timeZone),
+                        minutes: leadDeparture,
+                        kind: .departure
                     )
                 )
             }
