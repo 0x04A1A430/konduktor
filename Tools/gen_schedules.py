@@ -15,7 +15,7 @@ The generator is fully offline and deterministic: the same input data always
 produces byte-identical output (``SEED`` only salts the pseudo-random jitter).
 Trains run over contiguous windows of authored corridor lines; the
 hand-curated 016А demo keeps its exact times.  Long-distance schedules are not
-fabricated here: they come from Yandex Rasp at runtime, and the bundled
+fabricated here: they will be parsed from the RZD site, and the bundled
 network is a regional Saratov-oblast sample.
 
 Run from the repository root::

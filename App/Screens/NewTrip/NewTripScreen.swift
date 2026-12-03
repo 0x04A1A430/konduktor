@@ -25,6 +25,34 @@ private enum NTMetrics {
     static let trainLimit = 8
     static let pinnedLimit = 4
     static let routeTrainCap = 200
+    /// Колонка номера поезда в живой строке РЖД.
+    static let liveNumberColumn: CGFloat = 44
+    /// Скелет загрузки: полоска вместо текста, без анимации.
+    static let skeletonBar: CGFloat = 14
+    static let skeletonRadius: CGFloat = 4
+    /// Пауза перед сетевым поиском РЖД.
+    static let searchDebounce: UInt64 = 400_000_000
+}
+
+// MARK: - RZD state
+
+/// Живой график РЖД: `idle` → `loading` → `loaded` / `failed`.
+private enum RZDState {
+    case idle
+    case loading
+    case loaded(RZDTimetable)
+    case failed(String)
+}
+
+/// Ключ поиска: смена любого поля отменяет предыдущий запрос.
+private struct RZDQuery: Equatable {
+    let enabled: Bool
+    let from: String
+    let to: String
+    /// Год × 10000 + месяц × 100 + день выбранной даты.
+    let day: Int
+    /// Ручной повтор — тот же маршрут, новый запрос.
+    let attempt: Int
 }
 
 // MARK: - Screen
@@ -34,6 +62,7 @@ private enum NTMetrics {
 /// Время берётся только из графика (`TripBuilder.makeTrip(template:departureDay:)`),
 /// ручного выбора времени нет. Поиск станций и поездов идёт по офлайн-каталогу
 /// (`ScheduleCatalog`, `StationCatalog`) с подсказками с первого символа.
+@MainActor
 struct NewTripScreen: View {
     let now: Date
     let onStart: (Trip) -> Void
@@ -49,8 +78,11 @@ struct NewTripScreen: View {
     @State private var selectedTemplate: ScheduleTemplate?
     @State private var departureDay: Date
 
-    @StateObject private var online = OnlineTripSearch()
-    @State private var onlineTripError: String?
+    // Живой график РЖД.
+    @State private var rzdState: RZDState = .idle
+    @State private var rzdFallback = false
+    @State private var rzdTripError: String?
+    @State private var rzdAttempt = 0
 
     @FocusState private var focus: Field?
 
@@ -69,7 +101,9 @@ struct NewTripScreen: View {
     // MARK: Body
 
     var body: some View {
-        VStack(spacing: 0) {
+        let query = rzdQuery
+
+        return VStack(spacing: 0) {
             header
 
             ScrollView {
@@ -100,8 +134,10 @@ struct NewTripScreen: View {
                 selectedTemplate = nil
             }
         }
-        .onChangeCompat(of: onlineQueryKey) { _ in restartOnlineSearch() }
-        .onAppear { restartOnlineSearch() }
+        // Один запрос на ключ: смена откуда/куда/даты отменяет предыдущий.
+        .task(id: query) {
+            await runRZDSearch(query)
+        }
     }
 
     // MARK: Header
@@ -453,167 +489,21 @@ struct NewTripScreen: View {
         .shadow(color: Theme.Color.shadowSoft, radius: 12, x: 0, y: 4)
     }
 
+    /// «Поезда»: живой график РЖД, когда источник включён, иначе офлайн-список.
     private var trainResultsBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if onlineEnabled {
-                onlineHeader
-                onlinePanel
+            if rzdEnabled {
+                rzdHeader
+                    .padding(.bottom, 6)
 
-                if onlineFailureReason != nil {
-                    SectionLabel("Поезда")
-                        .padding(.top, NTMetrics.blockSpacing)
-                        .padding(.bottom, 6)
-                    offlinePanel
-                    Text("Показан офлайн-график")
-                        .font(Theme.Typo.footnote)
-                        .foregroundStyle(Theme.Color.textTertiary)
-                        .padding(.top, 6)
-                }
+                rzdBody
             } else {
                 SectionLabel("Поезда")
                     .padding(.bottom, 6)
+
                 offlinePanel
             }
         }
-    }
-
-    /// Заголовок живого блока: «Поезда · онлайн» и тонкая метка справа.
-    private var onlineHeader: some View {
-        HStack(spacing: 8) {
-            SectionLabel("Поезда · онлайн")
-            Chip(text: "онлайн", tone: .accent)
-        }
-        .padding(.bottom, 6)
-    }
-
-    @ViewBuilder
-    private var onlinePanel: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Panel(padding: 0) {
-                VStack(spacing: 0) {
-                    switch online.state {
-                    case .idle, .loading:
-                        skeletonRow(0)
-                        Rule(color: Theme.Color.outlineVariant, height: 0.5)
-                        skeletonRow(1)
-                    case let .segments(segments):
-                        if segments.isEmpty {
-                            emptyRow
-                        } else {
-                            ForEach(Array(segments.indices), id: \.self) { index in
-                                onlineRow(segments[index])
-                                if index < segments.count - 1 {
-                                    Rule(color: Theme.Color.outlineVariant, height: 0.5)
-                                }
-                            }
-                        }
-                    case let .failed(reason):
-                        failureRow(reason)
-                    }
-                }
-            }
-
-            if let onlineTripError {
-                Text(LocalizedStringKey(onlineTripError))
-                    .font(Theme.Typo.footnote)
-                    .foregroundStyle(Theme.Color.error)
-                    .padding(.horizontal, NTMetrics.fieldPadding)
-            }
-        }
-    }
-
-    private var offlinePanel: some View {
-        let trains = visibleTrains
-
-        return Panel(padding: 0) {
-            VStack(spacing: 0) {
-                if trains.isEmpty {
-                    emptyRow
-                } else {
-                    ForEach(Array(trains.indices), id: \.self) { index in
-                        trainRow(trains[index], selected: selectedTemplate == trains[index]) {
-                            pickTrain(trains[index])
-                        }
-                        if index < trains.count - 1 {
-                            Rule(color: Theme.Color.outlineVariant, height: 0.5)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Живая строка 40pt: номер поезда, отправление → прибытие, пересадки.
-    private func onlineRow(_ segment: YandexRaspSegment) -> some View {
-        let from = clock(segment.departure, zoneID: segment.from.timeZoneID)
-        let to = clock(segment.arrival, zoneID: segment.to.timeZoneID)
-
-        return Button {
-            pickOnline(segment)
-        } label: {
-            HStack(spacing: 8) {
-                Text(verbatim: segment.trainNumber)
-                    .font(Theme.Typo.data)
-                    .foregroundStyle(Theme.Color.textPrimary)
-                    .frame(width: 48, alignment: .leading)
-
-                Text("отпр. \(from) → приб. \(to)")
-                    .font(Theme.Typo.time)
-                    .foregroundStyle(Theme.Color.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-                Spacer(minLength: 6)
-
-                Text("без пересадок")
-                    .font(Theme.Typo.footnote)
-                    .foregroundStyle(Theme.Color.textTertiary)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, NTMetrics.fieldPadding)
-            .frame(height: NTMetrics.rowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// Скелет строки на время загрузки: два сплошных тона, без анимации.
-    private func skeletonRow(_ index: Int) -> some View {
-        HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(Theme.Color.surfaceSubtle)
-                .frame(width: 48, height: 12)
-
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(Theme.Color.surfaceSubtle)
-                .frame(width: index == 0 ? 148 : 112, height: 12)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, NTMetrics.fieldPadding)
-        .frame(height: NTMetrics.rowHeight)
-        .accessibilityHidden(true)
-    }
-
-    /// Одна спокойная строка ошибки и «Повторить».
-    private func failureRow(_ reason: String) -> some View {
-        HStack(spacing: 8) {
-            Text(LocalizedStringKey(reason))
-                .font(Theme.Typo.footnote)
-                .foregroundStyle(Theme.Color.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 0)
-
-            Button {
-                restartOnlineSearch()
-            } label: {
-                Text("Повторить")
-            }
-            .buttonStyle(QuietButton())
-        }
-        .padding(.horizontal, NTMetrics.fieldPadding)
-        .padding(.vertical, 6)
     }
 
     private func trainRow(
@@ -655,6 +545,330 @@ struct NewTripScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, NTMetrics.fieldPadding)
             .frame(height: NTMetrics.rowHeight)
+    }
+
+    // MARK: Offline schedule
+
+    /// Офлайн-график маршрута из бандла: строки поездов, выбор — `pickTrain`.
+    @ViewBuilder
+    private var offlinePanel: some View {
+        let trains = visibleTrains
+
+        if trains.isEmpty {
+            Text("Для этого маршрута нет графика")
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, NTMetrics.fieldPadding)
+                .frame(height: NTMetrics.rowHeight)
+        } else {
+            Panel(padding: 0) {
+                VStack(spacing: 0) {
+                    ForEach(Array(trains.indices), id: \.self) { index in
+                        trainRow(trains[index], selected: selectedTemplate == trains[index]) {
+                            pickTrain(trains[index])
+                        }
+                        if index < trains.count - 1 {
+                            Rule(color: Theme.Color.outlineVariant, height: 0.5)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: RZD live
+
+    private var rzdEnabled: Bool { RZDScheduleService.isEnabled }
+
+    /// Ключ поиска: всё, что делает запрос другим.
+    private var rzdQuery: RZDQuery {
+        RZDQuery(
+            enabled: rzdEnabled,
+            from: trimmed(fromStation ?? ""),
+            to: trimmed(toStation ?? ""),
+            day: rzdDayKey,
+            attempt: rzdAttempt
+        )
+    }
+
+    /// День выбранной даты — компоненты календаря `now`, без `Date()`.
+    private var rzdDayKey: Int {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: departureDay)
+        let year = parts.year ?? 0
+        let month = parts.month ?? 0
+        let day = parts.day ?? 0
+        return year * 10_000 + month * 100 + day
+    }
+
+    /// Дата запроса в часовом поясе РЖД: тот же день, полдень-безопасная сборка.
+    private var rzdSearchDate: Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = RZDScheduleService.timeZone
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: departureDay)
+        return calendar.date(from: parts) ?? departureDay
+    }
+
+    private var rzdHeader: some View {
+        HStack(spacing: Theme.Space.s) {
+            SectionLabel("Поезда · РЖД")
+            Chip(text: "онлайн", tone: .accent)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var rzdBody: some View {
+        switch rzdState {
+        case .idle:
+            EmptyView()
+        case .loading:
+            rzdSkeleton
+        case .loaded(let timetable):
+            rzdLoaded(timetable)
+        case .failed(let reason):
+            rzdFailed(reason)
+        }
+    }
+
+    // MARK: RZD states
+
+    private var rzdSkeleton: some View {
+        Panel(padding: 0) {
+            VStack(spacing: 0) {
+                rzdSkeletonRow
+                Rule(color: Theme.Color.outlineVariant, height: 0.5)
+                rzdSkeletonRow
+            }
+        }
+    }
+
+    private var rzdSkeletonRow: some View {
+        let shape = RoundedRectangle(cornerRadius: NTMetrics.skeletonRadius, style: .continuous)
+
+        return HStack(spacing: 8) {
+            shape
+                .fill(Theme.Color.surfaceSubtle)
+                .frame(width: NTMetrics.liveNumberColumn, height: NTMetrics.skeletonBar)
+
+            shape
+                .fill(Theme.Color.surfaceSubtle)
+                .frame(height: NTMetrics.skeletonBar)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, NTMetrics.fieldPadding)
+        .frame(height: NTMetrics.rowHeight)
+        .accessibilityHidden(true)
+    }
+
+    private func rzdLoaded(_ timetable: RZDTimetable) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if timetable.trains.isEmpty {
+                Text("РЖД не вернули поездов")
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.Color.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, NTMetrics.fieldPadding)
+                    .frame(height: NTMetrics.rowHeight)
+
+                if !rzdFallback {
+                    Button {
+                        rzdFallback = true
+                    } label: {
+                        Text("Офлайн-график")
+                    }
+                    .buttonStyle(QuietButton())
+                }
+            } else {
+                Panel(padding: 0) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(timetable.trains.indices), id: \.self) { index in
+                            rzdRow(timetable.trains[index])
+                            if index < timetable.trains.count - 1 {
+                                Rule(color: Theme.Color.outlineVariant, height: 0.5)
+                            }
+                        }
+                    }
+                }
+
+                if let error = rzdTripError {
+                    Text(verbatim: error)
+                        .font(Theme.Typo.footnote)
+                        .foregroundStyle(Theme.Color.error)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
+                }
+            }
+
+            if timetable.offline {
+                Text("из кеша · обновлено ранее")
+                    .font(Theme.Typo.caption2)
+                    .foregroundStyle(Theme.Color.textTertiary)
+                    .padding(.top, 6)
+            }
+
+            if rzdFallback {
+                rzdOfflineFallback
+            }
+        }
+    }
+
+    private func rzdFailed(_ reason: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: reason)
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.Color.error)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                rzdAttempt += 1
+            } label: {
+                Text("Повторить")
+            }
+            .buttonStyle(QuietButton())
+
+            if rzdFallback {
+                rzdOfflineFallback
+            }
+        }
+    }
+
+    /// Офлайн-график ниже живого блока: ошибка или ручной выбор пользователя.
+    private var rzdOfflineFallback: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Показан офлайн-график")
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textTertiary)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+
+            offlinePanel
+        }
+    }
+
+    private func rzdRow(_ train: RZDTrain) -> some View {
+        Button {
+            pickRZDTrain(train)
+        } label: {
+            HStack(spacing: 8) {
+                Text(verbatim: train.number)
+                    .font(Theme.Typo.data)
+                    .foregroundStyle(Theme.Color.accentText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(width: NTMetrics.liveNumberColumn, alignment: .leading)
+
+                Text(verbatim: "\(rzdClock(train.time0)) → \(rzdClock(train.time1))")
+                    .font(Theme.Typo.time)
+                    .foregroundStyle(Theme.Color.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+
+                Spacer(minLength: 6)
+
+                if rzdArrivesNextDay(train) {
+                    Text("+1 д")
+                        .font(Theme.Typo.caption)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                }
+            }
+            .padding(.horizontal, NTMetrics.fieldPadding)
+            .frame(height: NTMetrics.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            Text(verbatim: "\(train.number), \(rzdClock(train.time0)) → \(rzdClock(train.time1))")
+        )
+    }
+
+    private func rzdClock(_ text: String) -> String {
+        let value = trimmed(text)
+        return value.isEmpty ? "—" : value
+    }
+
+    /// Прибытие на следующие сутки: сначала даты РЖД, иначе время через полночь.
+    private func rzdArrivesNextDay(_ train: RZDTrain) -> Bool {
+        let departure = trimmed(train.date0)
+        let arrival = trimmed(train.date1)
+        if !departure.isEmpty, !arrival.isEmpty { return departure != arrival }
+
+        guard let dep = rzdMinutes(train.time0), let arr = rzdMinutes(train.time1) else {
+            return false
+        }
+        return arr < dep
+    }
+
+    private func rzdMinutes(_ text: String) -> Int? {
+        let parts = trimmed(text).split(separator: ":")
+        guard parts.count >= 2, let hours = Int(parts[0]), let minutes = Int(parts[1]) else {
+            return nil
+        }
+        guard (0..<24).contains(hours), (0..<60).contains(minutes) else { return nil }
+        return hours * 60 + minutes
+    }
+
+    // MARK: RZD actions
+
+    /// Дебаунс 0.4 с и один запрос на ключ: `.task(id:)` отменяет предыдущий.
+    private func runRZDSearch(_ query: RZDQuery) async {
+        rzdTripError = nil
+
+        guard query.enabled, !query.from.isEmpty, !query.to.isEmpty else {
+            rzdState = .idle
+            rzdFallback = false
+            return
+        }
+
+        rzdState = .loading
+        rzdFallback = false
+
+        do {
+            try await Task.sleep(nanoseconds: NTMetrics.searchDebounce)
+        } catch {
+            return
+        }
+        guard !Task.isCancelled else { return }
+
+        do {
+            let timetable = try await RZDScheduleService.search(
+                from: query.from,
+                to: query.to,
+                date: rzdSearchDate
+            )
+            guard !Task.isCancelled else { return }
+            rzdState = .loaded(timetable)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            rzdState = .failed(RZDScheduleService.describe(error))
+            rzdFallback = true
+        }
+    }
+
+    private func pickRZDTrain(_ train: RZDTrain) {
+        guard case .loaded(let timetable) = rzdState else { return }
+        guard let from = fromStation, let to = toStation else { return }
+
+        rzdTripError = nil
+
+        guard let trip = RZDScheduleService.trip(
+            from: timetable,
+            train: train,
+            from: from,
+            to: to,
+            date: rzdSearchDate
+        ) else {
+            rzdTripError = "Не удалось собрать рейс по этому поезду"
+            return
+        }
+
+        focus = nil
+        Haptics.impact()
+        onStart(trip)
+        dismiss()
     }
 
     // MARK: Schedule preview
@@ -769,22 +983,6 @@ struct NewTripScreen: View {
         fromStation != nil && toStation != nil
     }
 
-    /// Онлайн-режим: тумблер в настройках и непустой ключ API.
-    private var onlineEnabled: Bool {
-        OnlineScheduleSettings.isEnabled && !OnlineScheduleSettings.apiKey.isEmpty
-    }
-
-    /// Ключ запроса: меняется — перезапускаем поиск (дебаунс уже в сервисе).
-    private var onlineQueryKey: String {
-        let day = Int(Calendar.current.startOfDay(for: departureDay).timeIntervalSince1970)
-        return "\(fromStation ?? "")|\(toStation ?? "")|\(day)|\(onlineEnabled ? "on" : "off")"
-    }
-
-    private var onlineFailureReason: String? {
-        if case let .failed(reason) = online.state { return reason }
-        return nil
-    }
-
     /// Поезда выбранного маршрута; закреплённые маршруты — первыми.
     private var routeTrains: [ScheduleTemplate] {
         guard let from = fromStation, let to = toStation, folded(from) != folded(to) else {
@@ -810,7 +1008,7 @@ struct NewTripScreen: View {
     }
 
     private var showsNoSchedule: Bool {
-        hasRoute && routeTrains.isEmpty && !onlineEnabled
+        hasRoute && routeTrains.isEmpty
     }
 
     private var canStart: Bool {
@@ -903,45 +1101,6 @@ struct NewTripScreen: View {
         dismiss()
     }
 
-    // MARK: Online actions
-
-    /// Перезапуск живого поиска: без сети, пока не выбраны обе станции.
-    private func restartOnlineSearch() {
-        onlineTripError = nil
-
-        guard onlineEnabled,
-              let from = fromStation,
-              let to = toStation,
-              folded(from) != folded(to)
-        else {
-            online.reset()
-            return
-        }
-
-        _ = online.search(from: from, to: to, date: departureDay)
-    }
-
-    /// Живая строка → рейс сразу, без предпросмотра графика.
-    private func pickOnline(_ segment: YandexRaspSegment) {
-        guard let client = OnlineScheduleSettings.client else {
-            onlineTripError = "Не удалось собрать рейс — попробуйте другой поезд."
-            return
-        }
-
-        let trip = client.trip(segment: segment, delay: nil)
-        guard trip.stations.count >= 2 else {
-            onlineTripError = "Не удалось собрать рейс — попробуйте другой поезд."
-            Haptics.warning()
-            return
-        }
-
-        onlineTripError = nil
-        focus = nil
-        Haptics.impact()
-        onStart(trip)
-        dismiss()
-    }
-
     /// Правка текста поля снимает выбор станции; выбранный поезд живёт,
     /// только пока маршрут его обслуживает.
     private func reconcileStations() {
@@ -984,12 +1143,6 @@ struct NewTripScreen: View {
     private func departureClock(_ template: ScheduleTemplate) -> String {
         let minutes = min(1439, max(0, template.departureMinutes))
         return String(format: "%02d:%02d", minutes / 60, minutes % 60)
-    }
-
-    /// Время сегмента в его поясе; без пояса — в текущем.
-    private func clock(_ date: Date, zoneID: String?) -> String {
-        let zone = zoneID.flatMap(TimeZone.init(identifier:)) ?? TimeZone.current
-        return TripFormat.clock(date, in: zone)
     }
 
     private func zone(for stop: ScheduleStop?) -> TimeZone {
