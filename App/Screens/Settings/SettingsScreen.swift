@@ -120,6 +120,55 @@ private enum NotificationAccess {
     }
 }
 
+// MARK: - Online schedule check
+
+/// Ссылка на страницу бесплатного ключа API Яндекс Расписания.
+private let yandexDeveloperURL = URL(string: "https://yandex.ru/dev/rasp")!
+
+/// Состояние строки «Проверить подключение».
+private enum OnlineCheckState {
+    case idle
+    case running
+    case success(count: Int, trainNumber: String, departure: String)
+    case failure(OnlineCheckFailure)
+}
+
+/// Почему проверка не удалась — по одному сообщению на каждый случай.
+private enum OnlineCheckFailure {
+    case missingKey
+    case badURL
+    case unauthorized
+    case rateLimited
+    case badStatus(Int)
+    case decoding
+    case empty
+    case network
+    case unknown
+
+    var message: LocalizedStringKey {
+        switch self {
+        case .missingKey:
+            return "Сначала введите ключ API."
+        case .badURL:
+            return "Неверный адрес сервиса."
+        case .unauthorized:
+            return "Неверный ключ — проверьте его на yandex.ru/dev/rasp."
+        case .rateLimited:
+            return "Лимит запросов — попробуйте позже."
+        case let .badStatus(code):
+            return "Сервер ответил \(String(code))."
+        case .decoding:
+            return "Не удалось прочитать ответ сервера."
+        case .empty:
+            return "Поездов не нашлось."
+        case .network:
+            return "Нет сети — проверьте подключение."
+        case .unknown:
+            return "Не удалось проверить подключение."
+        }
+    }
+}
+
 // MARK: - Screen
 
 struct SettingsScreen: View {
@@ -154,6 +203,13 @@ struct SettingsScreen: View {
     // Подсказки
     @AppStorage(StorageKey.hintWidget) private var hintWidget = false
 
+    // Онлайн-расписание
+    @AppStorage(StorageKey.yandexEnabled) private var yandexEnabled = false
+    @AppStorage(StorageKey.yandexAPIKey) private var yandexAPIKey = ""
+
+    @State private var isKeyRevealed = false
+    @State private var connectionCheck: OnlineCheckState = .idle
+
     @State private var notificationAccess: NotificationAccess = .notAsked
     @State private var isShowingClearHistoryAlert = false
     @State private var isShowingLanguageAlert = false
@@ -177,6 +233,8 @@ struct SettingsScreen: View {
                     } footer: {
                         groupFooter("Хранится на устройстве.")
                     }
+
+                    onlineScheduleSection
 
                     group("Уведомления") {
                         notificationRows
@@ -343,9 +401,11 @@ struct SettingsScreen: View {
 
     /// Пять акцентных кружков: выбранный обведён 2 pt и помечен галочкой.
     private var accentPalette: some View {
-        HStack(spacing: 0) {
-            ForEach(Theme.AccentChoice.allCases, id: \.self) { choice in
-                swatch(choice)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(Theme.AccentChoice.allCases, id: \.self) { choice in
+                    swatch(choice)
+                }
             }
         }
         .animation(.easeInOut(duration: SettingsMetrics.swatchAnimation), value: accentRaw)
@@ -360,6 +420,7 @@ struct SettingsScreen: View {
             guard !isSelected else { return }
             Haptics.selection()
             accentRaw = choice.rawValue
+            AppIconChanger.apply(choice)
         } label: {
             ZStack {
                 Circle()
@@ -445,6 +506,186 @@ struct SettingsScreen: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text("История рейсов"))
         .accessibilityHint(Text("Открывает список завершённых рейсов."))
+    }
+
+    // MARK: - Онлайн-расписание
+
+    /// Секция после «Истории»: тумблер, ключ API и проверка подключения.
+    /// Пока тумблер выключен, строки видны, но приглушены и не нажимаются.
+    private var onlineScheduleSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            Text("Онлайн-расписание")
+                .font(Theme.Typo.sectionTitle)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .padding(.horizontal, Theme.Space.xs)
+
+            Panel(padding: 0) {
+                VStack(spacing: 0) {
+                    toggleRow(
+                        symbol: "calendar",
+                        title: "Яндекс Расписание",
+                        isOn: $yandexEnabled
+                    )
+
+                    VStack(spacing: 0) {
+                        separator
+                        apiKeyRow
+                        separator
+                        connectionCheckRow
+                    }
+                    .opacity(yandexEnabled ? 1 : SettingsMetrics.disabledOpacity)
+                    .allowsHitTesting(yandexEnabled)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                onlineKeyFooter
+                groupFooter("Результаты кешируются на 24 часа. Без сети приложение работает по офлайн-графику.")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Ключ в строке 44 pt: утопленная плашка, моноширинный ввод 12 pt,
+    /// вставка из буфера и «глаз» с точками вместо символов.
+    private var apiKeyRow: some View {
+        HStack(spacing: SettingsMetrics.iconGap) {
+            Image(systemName: "key")
+                .font(.system(size: SettingsMetrics.iconSize, weight: .regular))
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(width: SettingsMetrics.iconSize)
+                .accessibilityHidden(true)
+
+            HStack(spacing: Theme.Space.inline) {
+                Group {
+                    if isKeyRevealed {
+                        TextField("Ключ API", text: $yandexAPIKey)
+                    } else {
+                        SecureField("Ключ API", text: $yandexAPIKey)
+                    }
+                }
+                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                .foregroundStyle(Theme.Color.textPrimary)
+                .tint(Theme.Color.accent)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .accessibilityLabel(Text("Ключ API"))
+
+                keyAccessoryButton(symbol: "doc.on.clipboard", label: "Вставить ключ") {
+                    pasteAPIKey()
+                }
+
+                keyAccessoryButton(
+                    symbol: isKeyRevealed ? "eye.slash" : "eye",
+                    label: isKeyRevealed ? "Скрыть ключ" : "Показать ключ"
+                ) {
+                    isKeyRevealed.toggle()
+                }
+            }
+            .padding(.leading, Theme.Space.s)
+            .padding(.trailing, Theme.Space.xs)
+            .frame(height: 32)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
+                    .fill(Theme.Color.inset)
+            )
+        }
+        .padding(.horizontal, Theme.Space.card)
+        .frame(maxWidth: .infinity, minHeight: Theme.Metric.fieldHeight, alignment: .leading)
+    }
+
+    private func keyAccessoryButton(
+        symbol: String,
+        label: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(LocalizedStringKey(label)))
+    }
+
+    /// «Проверить подключение»: спиннер во время запроса, результат строкой ниже.
+    private var connectionCheckRow: some View {
+        Button {
+            guard !isCheckingConnection else { return }
+            Haptics.selection()
+            Task { await runConnectionCheck() }
+        } label: {
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                HStack(spacing: SettingsMetrics.iconGap) {
+                    Image(systemName: "bolt.horizontal")
+                        .font(.system(size: SettingsMetrics.iconSize, weight: .regular))
+                        .foregroundStyle(Theme.Color.textSecondary)
+                        .frame(width: SettingsMetrics.iconSize)
+                        .accessibilityHidden(true)
+
+                    Text("Проверить подключение")
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.Color.textPrimary)
+
+                    Spacer(minLength: Theme.Space.s)
+
+                    if isCheckingConnection {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Theme.Color.accent)
+                    }
+                }
+
+                if let result = connectionCheckResult {
+                    Text(result.text)
+                        .font(Theme.Typo.footnote)
+                        .foregroundStyle(result.tone)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, SettingsMetrics.textInset)
+                }
+            }
+            .padding(.horizontal, Theme.Space.card)
+            .padding(.vertical, Theme.Space.s)
+            .frame(maxWidth: .infinity, minHeight: Theme.Metric.settingsRow, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Проверить подключение"))
+    }
+
+    private var isCheckingConnection: Bool {
+        if case .running = connectionCheck { return true }
+        return false
+    }
+
+    /// Строка результата: «Найдено N поездов · первый 047Ж 18:40» или причина отказа.
+    private var connectionCheckResult: (text: LocalizedStringKey, tone: Color)? {
+        switch connectionCheck {
+        case .idle, .running:
+            return nil
+        case let .success(count, trainNumber, departure):
+            return ("Найдено \(count) поездов · первый \(trainNumber) \(departure)", Theme.Color.ok)
+        case let .failure(failure):
+            return (failure.message, Theme.Color.error)
+        }
+    }
+
+    /// Подпись-ссылка на страницу бесплатного ключа.
+    private var onlineKeyFooter: some View {
+        Link(destination: yandexDeveloperURL) {
+            Text("Бесплатный ключ: yandex.ru/dev/rasp")
+                .font(Theme.Typo.caption)
+                .foregroundStyle(Theme.Color.accentText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, Theme.Space.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel(Text("Открыть страницу бесплатного ключа API"))
     }
 
     // MARK: - Уведомления
@@ -845,6 +1086,68 @@ struct SettingsScreen: View {
     }
 
     // MARK: - Actions
+
+    /// Вставка ключа из буфера обмена (с обрезкой переводов строк).
+    private func pasteAPIKey() {
+        guard let value = UIPasteboard.general.string else { return }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        yandexAPIKey = trimmed
+        Haptics.selection()
+    }
+
+    /// Проверка ключа: реальный поиск Балаково → Москва-Казанская на сегодня.
+    @MainActor
+    private func runConnectionCheck() async {
+        guard let client = OnlineScheduleSettings.client else {
+            connectionCheck = .failure(.missingKey)
+            Haptics.warning()
+            return
+        }
+
+        connectionCheck = .running
+
+        do {
+            let segments = try await client.search(
+                from: "Балаково",
+                to: "Москва-Казанская",
+                date: Date()
+            )
+            guard let first = segments.first else {
+                connectionCheck = .failure(.empty)
+                Haptics.warning()
+                return
+            }
+            connectionCheck = .success(
+                count: segments.count,
+                trainNumber: first.trainNumber,
+                departure: TripFormat.clock(first.departure, in: .current)
+            )
+            Haptics.success()
+        } catch {
+            connectionCheck = .failure(Self.failure(for: error))
+            Haptics.warning()
+        }
+    }
+
+    /// Ошибка клиента Яндекс Расписания → сообщение для строки проверки.
+    private static func failure(for error: Error) -> OnlineCheckFailure {
+        if let raspError = error as? YandexRaspError {
+            switch raspError {
+            case .missingKey: return .missingKey
+            case .badURL: return .badURL
+            case .unauthorized: return .unauthorized
+            case .rateLimited: return .rateLimited
+            case let .badResponse(code): return .badStatus(code)
+            case .decoding: return .decoding
+            case .empty: return .empty
+            }
+        }
+        if error is URLError {
+            return .network
+        }
+        return .unknown
+    }
 
     private func clearHistory() {
         Haptics.success()

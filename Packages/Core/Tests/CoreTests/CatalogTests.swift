@@ -49,6 +49,18 @@ final class CatalogTests: XCTestCase {
         XCTAssertGreaterThan(ScheduleCatalog.all.count, 900)
     }
 
+    func testBundledTimetableIsRegionalSample() {
+        // The bundled network is an offline regional sample, not a
+        // long-distance timetable: Балаково is served only by suburban routes.
+        let fromBalakovo = ScheduleCatalog.trains(from: "Балаково")
+        XCTAssertFalse(fromBalakovo.isEmpty)
+        XCTAssertTrue(fromBalakovo.contains { numericPart($0.trainNumber).count == 4 })
+
+        // None of the previously fabricated long-distance pairs survived.
+        let authored = ["047Ж", "047З", "047Б", "047Д", "009Д", "009З"]
+        XCTAssertFalse(ScheduleCatalog.all.contains { authored.contains($0.trainNumber) })
+    }
+
     // MARK: Decoding — both file shapes
 
     func testDecodesLongKeySchemaFixture() throws {
@@ -124,7 +136,7 @@ final class CatalogTests: XCTestCase {
 
     func testDecodesCompactBareArrayFixture() throws {
         let json = """
-        [{"n":"047Ж","r":"Тест","d":0,"s":[
+        [{"n":"047Г","r":"Тест","d":0,"s":[
           {"n":"А","d":0,"p":0},
           {"n":"Б","a":10,"p":2}
         ]}]
@@ -132,7 +144,7 @@ final class CatalogTests: XCTestCase {
         let templates = try ScheduleCatalog.decodeTemplates(from: Data(json.utf8))
         let template = try XCTUnwrap(templates.first)
 
-        XCTAssertEqual(template.trainNumber, "047Ж")
+        XCTAssertEqual(template.trainNumber, "047Г")
         XCTAssertEqual(template.stops.count, 2)
         XCTAssertEqual(template.stops[1].platform, .right)
         XCTAssertNil(template.stops[1].departureOffset)
@@ -346,13 +358,13 @@ final class CatalogTests: XCTestCase {
             Array(hits.prefix(3).map(\.trainNumber))
         )
 
-        // «047ж» pins the letter but stays inside the 047 family.
-        let lettered = ScheduleCatalog.suggestTrains("047ж")
+        // «047г» pins the letter and resolves inside the 047 family.
+        let lettered = ScheduleCatalog.suggestTrains("047г")
         XCTAssertFalse(lettered.isEmpty)
-        XCTAssertEqual(numericPart(lettered.first?.trainNumber ?? ""), "047")
+        XCTAssertEqual(lettered.first?.trainNumber, "047Г")
         XCTAssertEqual(
-            numericPart(ScheduleCatalog.template(for: "047ж")?.trainNumber ?? ""),
-            "047"
+            ScheduleCatalog.template(for: "047г")?.trainNumber,
+            "047Г"
         )
     }
 

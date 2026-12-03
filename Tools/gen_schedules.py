@@ -14,9 +14,9 @@ Creates two files next to the Core package resources:
 The generator is fully offline and deterministic: the same input data always
 produces byte-identical output (``SEED`` only salts the pseudo-random jitter).
 Trains run over contiguous windows of authored corridor lines; the
-hand-curated 016А demo keeps its exact times, and ``AUTHORED_ROUTES`` adds the
-explicit long-distance pairs (047Ж/047З, 047Б/047Д, 009Д/009З) whose second
-letter the 001..999 sweep cannot carry.
+hand-curated 016А demo keeps its exact times.  Long-distance schedules are not
+fabricated here: they come from Yandex Rasp at runtime, and the bundled
+network is a regional Saratov-oblast sample.
 
 Run from the repository root::
 
@@ -679,94 +679,6 @@ REGIONAL_SLOTS = ((340, 145), (720, 145), (1080, 150))
 REGIONAL_COUNT = len(REGIONAL_ROUTES) * 2 * REGIONAL_TRAINS_PER_DIRECTION
 
 # ---------------------------------------------------------------------------
-# Authored long-distance pairs.
-#
-# These are real train numbers that the federal 001..999 sweep cannot carry:
-# the sweep already pins one letter per number (047 → 047Г, 009 → 009Ж), so a
-# second letter of the same family is only possible as an explicit entry.
-# Every entry is a full stop list with cumulative km and a dwell in minutes;
-# times are derived from the distance at the route's average speed, which keeps
-# the ladder monotonic and the output deterministic.
-#
-# ``reverse_of`` repeats a forward list mirrored with ``total_km - km`` so the
-# two directions can never drift apart.
-# ---------------------------------------------------------------------------
-
-AUTHORED_ROUTES = [
-    # Балаково — Сенная — Ртищево — Мичуринск — Рязань — Москва.
-    # 920 km, departs 18:40, arrives Москва-Казанская ~15:14 next day (~20h34).
-    {
-        "number": "047Ж",
-        "departure": 1120,
-        "speed": 49,
-        "stops": [
-            ("Балаково", 0, 0), ("Вольск-1", 44, 5), ("Сенная", 120, 12),
-            ("Татищево", 155, 4), ("Аткарск", 195, 8),
-            ("Ртищево-1", 270, 10), ("Тамала", 310, 4), ("Умёт", 345, 3),
-            ("Кирсанов", 375, 5), ("Мичуринск-Воронежский", 450, 12),
-            ("Избердей", 485, 6), ("Ряжск-1", 560, 4),
-            ("Кораблино", 600, 8), ("Рязань-1", 720, 10),
-            ("Коломна", 795, 6), ("Воскресенск", 820, 4),
-            ("Люберцы-1", 895, 4), ("Москва-Казанская", 920, 0),
-        ],
-    },
-    # Обратный 047З, 19:10 из Москвы.
-    {
-        "number": "047З",
-        "departure": 1150,
-        "speed": 49,
-        "reverse_of": "047Ж",
-    },
-    # Местный Балаково — Вольск — Сенная — Саратов-1, 128 km, 06:40.
-    {
-        "number": "047Б",
-        "departure": 400,
-        "speed": 48,
-        "stops": [
-            ("Балаково", 0, 0), ("Балаковская АЭС", 8, 3),
-            ("Вольск-1", 44, 4), ("Вольск-2", 50, 2), ("Сенная", 82, 4),
-            ("Зоринский", 98, 3), ("Нефтяная", 107, 2),
-            ("Примыкание", 114, 2), ("Трофимовский-1", 119, 2),
-            ("Саратов-2", 124, 2), ("Саратов-1", 128, 0),
-        ],
-    },
-    # Обратный 047Д, 17:40 из Саратова.
-    {
-        "number": "047Д",
-        "departure": 1060,
-        "speed": 48,
-        "reverse_of": "047Б",
-    },
-    # Саратов — Ртищево — Мичуринск — Рязань — Москва, 860 km, 20:05.
-    # 009Ж занят федеральным шаблоном, поэтому прямой рейс идёт как 009Д.
-    {
-        "number": "009Д",
-        "departure": 1205,
-        "speed": 58,
-        "stops": [
-            ("Саратов-1", 0, 0), ("Аткарск", 80, 5),
-            ("Екатериновка", 115, 4), ("Ртищево-1", 165, 8),
-            ("Тамала", 205, 3), ("Умёт", 240, 3), ("Кирсанов", 270, 4),
-            ("Мичуринск-Воронежский", 350, 10), ("Избердей", 385, 3),
-            ("Ряжск-1", 460, 4), ("Кораблино", 495, 3),
-            ("Рязань-1", 620, 10), ("Коломна", 700, 5),
-            ("Воскресенск", 725, 3), ("Люберцы-1", 815, 3),
-            ("Москва-Казанская", 860, 0),
-        ],
-    },
-    # Обратный 009З, 19:40 из Москвы.
-    {
-        "number": "009З",
-        "departure": 1180,
-        "speed": 58,
-        "reverse_of": "009Д",
-    },
-]
-
-AUTHORED_NUMBERS = tuple(route["number"] for route in AUTHORED_ROUTES)
-
-
-# ---------------------------------------------------------------------------
 # Lines: (human title, approximate length in km, direction class, groups).
 # A line is the concatenation of its groups in order.  Corridors are
 # overlapping windows cut out of these lines.
@@ -1132,83 +1044,6 @@ def build_regional_templates():
     return templates
 
 
-def authored_pairs():
-    """Resolve AUTHORED_ROUTES into (number, departure, speed, stops) tuples."""
-    by_number = {route["number"]: route for route in AUTHORED_ROUTES}
-    resolved = []
-    for route in AUTHORED_ROUTES:
-        number = route["number"]
-        source = route.get("reverse_of")
-        if source is None:
-            stops = [(name, float(km), int(dwell))
-                     for name, km, dwell in route["stops"]]
-        else:
-            forward = by_number.get(source, {}).get("stops")
-            if not forward:
-                raise SystemExit("authored route %s reverses unknown %s"
-                                 % (number, source))
-            total_km = float(forward[-1][1])
-            stops = [(name, total_km - float(km), int(dwell))
-                     for name, km, dwell in reversed(forward)]
-        resolved.append((number, int(route["departure"]), int(route["speed"]), stops))
-    return resolved
-
-
-def authored_stops(stops, speed):
-    """Explicit stop list: travel time from km, dwell as authored."""
-    last = len(stops) - 1
-    built = []
-    previous_departure = 0
-    for index, (name, km, dwell) in enumerate(stops):
-        if index == 0:
-            built.append(build_stop(name, None, 0, platform=0))
-            continue
-        distance = max(0.0, km - stops[index - 1][1])
-        travel = max(2, int(round(distance / speed * 60.0)))
-        arrival = previous_departure + travel
-        if index == last:
-            built.append(build_stop(name, arrival, arrival))
-        else:
-            departure = arrival + dwell
-            built.append(build_stop(name, arrival, departure))
-            previous_departure = departure
-    return built
-
-
-def build_authored_templates():
-    """The explicit long-distance pairs the 001..999 sweep cannot carry."""
-    templates = []
-    for number, departure, speed, stops in authored_pairs():
-        if len(stops) < 2:
-            raise SystemExit("authored route %s has too few stops" % number)
-        if not 0 <= departure <= 1439:
-            raise SystemExit("authored route %s departs outside the day" % number)
-        for index in range(1, len(stops)):
-            previous_km = stops[index - 1][1]
-            km = stops[index][1]
-            if km <= previous_km:
-                raise SystemExit("authored route %s has non-monotonic km at %s"
-                                 % (number, stops[index][0]))
-            travel = max(2, int(round((km - previous_km) / speed * 60.0)))
-            implied = (km - previous_km) / (travel / 60.0)
-            if not 25.0 <= implied <= 110.0:
-                raise SystemExit(
-                    "authored route %s runs %.0f km/h between %s and %s"
-                    % (number, implied, stops[index - 1][0], stops[index][0]))
-        for name, _km, _dwell in stops:
-            if name not in STATION_ZONE:
-                raise SystemExit(
-                    "authored stop %s of %s is not in stations.json" % (name, number))
-        templates.append({
-            "n": number,
-            "r": "%s — %s" % (stops[0][0], stops[-1][0]),
-            "d": departure,
-            "z": zone_of(stops[0][0]),
-            "s": authored_stops(stops, speed),
-        })
-    return templates
-
-
 def curated_demo_stops(corridor):
     """016А: exact anchor times, intermediate stops interpolated between."""
     names = corridor.names
@@ -1398,7 +1233,7 @@ def validate(station_names, templates):
     with open(SCHEDULES_PATH, encoding="utf-8") as handle:
         schedules_raw = json.load(handle)
     assert schedules_raw["v"] == SCHEMA_VERSION
-    expected_total = 999 + REGIONAL_COUNT + len(AUTHORED_ROUTES)
+    expected_total = 999 + REGIONAL_COUNT
     assert len(schedules_raw["trains"]) == expected_total, (
         "expected %d trains" % expected_total)
 
@@ -1409,17 +1244,10 @@ def validate(station_names, templates):
     regional = [train for train in templates if is_regional_number(train["n"])]
     assert len(regional) == REGIONAL_COUNT, (
         "expected %d regional trains, got %d" % (REGIONAL_COUNT, len(regional)))
-    authored = [train for train in templates if train["n"] in AUTHORED_NUMBERS]
-    assert len(authored) == len(AUTHORED_ROUTES), (
-        "expected %d authored trains, got %d"
-        % (len(AUTHORED_ROUTES), len(authored)))
-
     coverage = {name: 0 for name in station_set}
     for train in templates:
         stops = train["s"]
-        if train["n"] in AUTHORED_NUMBERS:
-            assert 2 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
-        elif is_regional_number(train["n"]):
+        if is_regional_number(train["n"]):
             assert 4 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
         else:
             assert 20 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
@@ -1447,10 +1275,6 @@ def validate(station_names, templates):
     return coverage
 
 
-def clock(minutes):
-    return "%02d:%02d" % ((minutes // 60) % 24, minutes % 60)
-
-
 def endpoint_counts(templates, name):
     origin = sum(1 for train in templates if train["s"][0]["n"] == name)
     destination = sum(1 for train in templates if train["s"][-1]["n"] == name)
@@ -1461,8 +1285,7 @@ def main():
     corridors = build_corridors()
     federal = build_templates(corridors)
     regional = build_regional_templates()
-    authored = build_authored_templates()
-    templates = federal + regional + authored
+    templates = federal + regional
     # Terminal stops never depart — matches Trip/Station semantics (last station has no departure).
     for template in templates:
         template["s"][-1]["d"] = None
@@ -1476,24 +1299,10 @@ def main():
     print("corridors:", len(corridors), "| lines:", len(LINES),
           "| regional routes:", len(REGIONAL_ROUTES))
     print("trains:", len(templates),
-          "(federal %d + regional %d + authored %d)"
-          % (len(federal), len(regional), len(authored)))
-    print("authored additions:")
-    for template in authored:
-        route_stops = template["s"]
-        elapsed = route_stops[-1]["a"]
-        arrival = template["d"] + elapsed
-        print("  %s %s — %s | %d stops | dep %s | в пути %dh%02d | приб %s (+%d сут)"
-              % (template["n"], route_stops[0]["n"], route_stops[-1]["n"],
-                 len(route_stops), clock(template["d"]),
-                 elapsed // 60, elapsed % 60, clock(arrival), arrival // 1440))
+          "(federal %d + regional %d)" % (len(federal), len(regional)))
     for city in ("Саратов-1", "Балаково", "Москва-Казанская"):
         origin, destination = endpoint_counts(templates, city)
         print("%s: origin %d | destination %d" % (city, origin, destination))
-    pair = next(train for train in templates if train["n"] == "047Ж")
-    names = [stop["n"] for stop in pair["s"]]
-    resolved = names.index("Балаково") < names.index("Москва-Казанская")
-    print("047Ж Балаково → Москва-Казанская:", "resolves" if resolved else "BROKEN")
     print("avg stops/train: %.1f" % (sum(stops) / len(stops)))
     print("max stops:", max(stops), "| min stops:", min(stops))
     print("coverage min/max:", min(coverage.values()), max(coverage.values()))

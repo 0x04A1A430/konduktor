@@ -296,6 +296,23 @@
         }
       }
     },
+    "Esri, HERE, Garmin, © OpenStreetMap contributors": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esri, HERE, Garmin, © OpenStreetMap contributors"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esri, HERE, Garmin, © участники OpenStreetMap"
+          }
+        }
+      }
+    },
     "Konduktor %@ (%@)": {
       "extractionState": "manual",
       "localizations": {
@@ -413,6 +430,23 @@
         }
       }
     },
+    "Балаково": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балаково"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балаково"
+          }
+        }
+      }
+    },
     "Барнаул": {
       "localizations": {
         "en": {
@@ -425,6 +459,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Барнаул"
+          }
+        }
+      }
+    },
+    "Бесплатный ключ: yandex.ru/dev/rasp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free key: yandex.ru/dev/rasp"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бесплатный ключ: yandex.ru/dev/rasp"
           }
         }
       }
@@ -715,6 +766,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Manual"
+          }
+        }
+      }
+    },
+    "Вставить ключ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste key"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставить ключ"
           }
         }
       }
@@ -1414,6 +1482,23 @@
         }
       }
     },
+    "Зелёный": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зелёный"
+          }
+        }
+      }
+    },
     "ИСТОРИЯ ПУСТА": {
       "extractionState": "manual",
       "localizations": {
@@ -1504,23 +1589,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Изменить задержку"
-          }
-        }
-      }
-    },
-    "Синий": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blue"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Синий"
           }
         }
       }
@@ -1661,6 +1729,23 @@
         }
       }
     },
+    "Ключ API": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API key"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
+          }
+        }
+      }
+    },
     "Конец рейса": {
       "extractionState": "manual",
       "localizations": {
@@ -1783,6 +1868,23 @@
         }
       }
     },
+    "Лимит запросов — попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request limit reached — try again later."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лимит запросов — попробуйте позже."
+          }
+        }
+      }
+    },
     "МАРШРУТ": {
       "extractionState": "manual",
       "localizations": {
@@ -1887,6 +1989,23 @@
         }
       }
     },
+    "Москва-Казанская": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Москва-Казанская"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Москва-Казанская"
+          }
+        }
+      }
+    },
     "НЕТ РЕЙСА": {
       "extractionState": "manual",
       "localizations": {
@@ -1933,6 +2052,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Station name"
+          }
+        }
+      }
+    },
+    "Найдено %lld поездов · первый %@ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found %lld trains · first %@ %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдено %lld поездов · первый %@ %@"
           }
         }
       }
@@ -2110,6 +2246,74 @@
         }
       }
     },
+    "Не удалось проверить подключение.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not test the connection."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить подключение."
+          }
+        }
+      }
+    },
+    "Не удалось прочитать ответ сервера.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the server response."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать ответ сервера."
+          }
+        }
+      }
+    },
+    "Неверный адрес сервиса.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid service address."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неверный адрес сервиса."
+          }
+        }
+      }
+    },
+    "Неверный ключ — проверьте его на yandex.ru/dev/rasp.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid key — check it at yandex.ru/dev/rasp."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неверный ключ — проверьте его на yandex.ru/dev/rasp."
+          }
+        }
+      }
+    },
     "Неизвестно": {
       "extractionState": "manual",
       "localizations": {
@@ -2160,6 +2364,23 @@
         }
       }
     },
+    "Ничего не найдено": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing found"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено"
+          }
+        }
+      }
+    },
     "Нет рейса": {
       "extractionState": "manual",
       "localizations": {
@@ -2167,6 +2388,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "No trip"
+          }
+        }
+      }
+    },
+    "Нет сети — проверьте подключение.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No network — check your connection."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет сети — проверьте подключение."
           }
         }
       }
@@ -2309,6 +2547,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Омск"
+          }
+        }
+      }
+    },
+    "Онлайн-расписание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online schedule"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Онлайн-расписание"
           }
         }
       }
@@ -2499,6 +2754,23 @@
         }
       }
     },
+    "Открыть страницу бесплатного ключа API": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the free API key page"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть страницу бесплатного ключа API"
+          }
+        }
+      }
+    },
     "Откуда": {
       "localizations": {
         "en": {
@@ -2595,6 +2867,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отправление по графику"
+          }
+        }
+      }
+    },
+    "Отправление %@ · по графику": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Departure %@ · on schedule"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправление %@ · по графику"
           }
         }
       }
@@ -2923,6 +3212,23 @@
         }
       }
     },
+    "Поезда": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trains"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поезда"
+          }
+        }
+      }
+    },
     "Поезд %@": {
       "extractionState": "manual",
       "localizations": {
@@ -2947,6 +3253,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Поезд возвращается: %@ %@ → %@, отправление в %@"
+          }
+        }
+      }
+    },
+    "Поездов не нашлось.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trains found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поездов не нашлось."
+          }
+        }
+      }
+    },
+    "Для этого маршрута нет графика": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No schedule for this route"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого маршрута нет графика"
           }
         }
       }
@@ -3003,6 +3343,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing yet"
+          }
+        }
+      }
+    },
+    "Показать ключ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show key"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ"
           }
         }
       }
@@ -3163,6 +3520,23 @@
         }
       }
     },
+    "Проверить подключение": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test connection"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить подключение"
+          }
+        }
+      }
+    },
     "РЕЙС": {
       "extractionState": "manual",
       "localizations": {
@@ -3258,6 +3632,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allow location access"
+          }
+        }
+      }
+    },
+    "Результаты кешируются на 24 часа. Без сети приложение работает по офлайн-графику.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Results are cached for 24 hours. Without a network the app works from the offline timetable."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Результаты кешируются на 24 часа. Без сети приложение работает по офлайн-графику."
           }
         }
       }
@@ -3549,6 +3940,40 @@
         }
       }
     },
+    "Сервер ответил %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server responded %@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер ответил %@."
+          }
+        }
+      }
+    },
+    "Синий": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синий"
+          }
+        }
+      }
+    },
     "Системная": {
       "localizations": {
         "en": {
@@ -3578,6 +4003,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Системный"
+          }
+        }
+      }
+    },
+    "Скрыть ключ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide key"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ"
           }
         }
       }
@@ -3640,6 +4082,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Следующая станция"
+          }
+        }
+      }
+    },
+    "Сначала введите ключ API.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the API key first."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала введите ключ API."
           }
         }
       }
@@ -4025,6 +4484,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Якутск"
+          }
+        }
+      }
+    },
+    "Яндекс Расписание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yandex Schedule"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Яндекс Расписание"
           }
         }
       }

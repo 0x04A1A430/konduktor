@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import SwiftUI
+import WidgetKit
 
 // MARK: - Accent
 
@@ -98,26 +99,35 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 // MARK: - Accent observer
 
-/// Следит за сменой палитры акцента. `Theme.Color.accent*` читают
-/// `UserDefaults` при каждом обращении, но SwiftUI о ключе не знает:
-/// `KonduktorApp` вешает `.id(observer.choice)` на `RootView`,
+/// Следит за сменой палитры акцента. `Theme.Color.accent*` читают групповое
+/// хранилище (`SharedDefaultsKey.store`) при каждом обращении, но SwiftUI о
+/// ключе не знает: `KonduktorApp` вешает `.id(observer.choice)` на `RootView`,
 /// чтобы всё дерево перерисовалось после выбора в настройках.
+/// Настройки пишут в `.standard` через `@AppStorage`, поэтому наблюдатель
+/// сначала переносит выбор в App Group — его же читают виджет и Live Activity.
 final class AccentObserver: ObservableObject {
     @Published private(set) var choice: Theme.AccentChoice
 
     private var token: NSObjectProtocol?
 
     init() {
+        // `.standard` — источник в приложении (настройки пишут только туда),
+        // поэтому на старте выбор переносится в App Group поверх старого.
+        SharedDefaultsKey.syncFromStandard(overwrite: true)
         choice = Theme.AccentChoice.current
+        // object: nil — ловим и `.standard` (настройки), и запись в App Group.
         token = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
-            object: UserDefaults.standard,
+            object: nil,
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
+            SharedDefaultsKey.syncFromStandard(overwrite: true)
             let next = Theme.AccentChoice.current
             if next != self.choice {
                 self.choice = next
+                // Домашний виджет перерисуется сразу, не ждём timeline.
+                WidgetCenter.shared.reloadAllTimelines()
             }
         }
     }

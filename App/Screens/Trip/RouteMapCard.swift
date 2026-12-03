@@ -808,9 +808,21 @@ struct RouteMapPlaceholder: View {
 
 /// Обязательная подпись к тайлам: мелко, тихо, но всегда на виду.
 /// Плашка плоская — стекло поверх карты только мешает читать линию.
+/// Текст меняется вместе с источником тайлов, чтобы подпись не врала.
 struct RouteMapAttribution: View {
+    @ObservedObject private var state = OSMDarkTileState.shared
+
+    private var caption: LocalizedStringKey {
+        switch state.source {
+        case .esri:
+            return "Esri, HERE, Garmin, © OpenStreetMap contributors"
+        case .carto:
+            return "© OpenStreetMap contributors · © CARTO"
+        }
+    }
+
     var body: some View {
-        Text("© OpenStreetMap contributors · © CARTO")
+        Text(caption)
             .font(.system(size: 9, weight: .regular))
             .foregroundStyle(Theme.Color.textTertiary.opacity(0.7))
             .lineLimit(1)
@@ -826,7 +838,7 @@ struct RouteMapAttribution: View {
             )
             .fixedSize()
             .allowsHitTesting(false)
-            .accessibilityLabel("© OpenStreetMap contributors · © CARTO")
+            .accessibilityLabel(Text(caption))
     }
 }
 
@@ -892,11 +904,11 @@ struct RouteMapSurface: UIViewRepresentable {
         // UI-обвязка вокруг остаётся тем, что выбрал пользователь.
         map.overrideUserInterfaceStyle = .dark
 
-        // Подложка карты — наш тёмный фон: без сети и без тайлов видно
-        // линию маршрута, станции и поезд, а не белую пустоту.
+        // Подложка карты — тёмные тайлы поверх карты Apple: пока тайлов нет,
+        // видна тёмная карта Apple, а не белая пустота.
         map.backgroundColor = RouteMapPalette(style: .dark).bgSecondary
 
-        // Стандартный тип без стандартной подложки: её место занимают тайлы.
+        // Стандартный тип остаётся: тайлы ложатся сверху, карта Apple — запас.
         map.mapType = .standard
         let configuration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         configuration.pointOfInterestFilter = .excludingAll
@@ -1009,6 +1021,8 @@ extension RouteMapSurface {
         private var hasAppliedCamera = false
         /// true, пока не придёт колбэк от нашей же смены камеры.
         private var ignoreNextRegionChange = false
+        /// Один раз: тайлы не дошли — уходим на запасной источник.
+        private var didFallBack = false
 
         // MARK: Attach
 
@@ -1342,7 +1356,7 @@ extension RouteMapSurface {
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             if let tile = overlay as? MKTileOverlay {
                 let renderer = MKTileOverlayRenderer(tileOverlay: tile)
-                // Без тайлов подложка просто пустая и тёмная: линия остаётся видна.
+                // Тайлы не прозрачные: пока их нет, под ними видна карта Apple.
                 renderer.alpha = 1
                 return renderer
             }
@@ -1385,6 +1399,14 @@ extension RouteMapSurface {
             guard interactive else { return }
             Haptics.selection()
             onSelectStation?(station.pin.id)
+        }
+
+        /// Карта не смогла загрузить подложку: один раз меняем источник на запасной.
+        /// Дальше подпись и тайлы живут на CARTO, а снизу всё равно карта Apple.
+        func mapViewDidFailLoadingMap(_ mapView: MKMapView, withError error: Error) {
+            guard !didFallBack else { return }
+            didFallBack = true
+            OSMDarkTileOverlay.useFallback()
         }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {

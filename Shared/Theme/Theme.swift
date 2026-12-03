@@ -39,10 +39,59 @@ func adaptiveColor(
 /// `Shared/`, но не видит `App/Services/AppStorageKeys.swift`.
 /// Держать в синхроне с `StorageKey.accentColor` и `StorageKey.glassEnabled`.
 enum SharedDefaultsKey {
+    /// App Group приложения: тот же контейнер, из которого читает виджет.
+    static let appGroup = "group.ru.konduktor.app"
+
     /// Выбранная палитра акцента (`Theme.AccentChoice.rawValue`).
     static let accentColor = "display.accent"
     /// Тумблер liquid glass (по умолчанию включён).
     static let glassEnabled = "display.glass"
+    /// Тема интерфейса (`Theme.Appearance.rawValue`) — копируется ради виджета.
+    static let appearance = "display.appearance"
+
+    /// Единое хранилище для приложения, виджета и Live Activity.
+    /// Без App Group (тесты, preview) — обычный `.standard`.
+    /// Кэш в статике: `Theme.Color.accent` читается на каждый рендер.
+    private static let groupStore: UserDefaults = {
+        UserDefaults(suiteName: appGroup) ?? .standard
+    }()
+
+    static var store: UserDefaults { groupStore }
+
+    /// Переносит выбор из `.standard` в групповое хранилище.
+    /// По умолчанию — только недостающие ключи; `overwrite` — после смены
+    /// в настройках (настройки пишут в `.standard` через `@AppStorage`).
+    static func syncFromStandard(overwrite: Bool = false) {
+        let standard = UserDefaults.standard
+        let group = store
+        guard group !== standard else { return }
+
+        for key in [accentColor, glassEnabled, appearance] {
+            guard let value = standard.object(forKey: key) else { continue }
+            if let current = group.object(forKey: key) {
+                if !overwrite { continue }
+                if (current as? NSObject)?.isEqual(value) == true { continue }
+            }
+            group.set(value, forKey: key)
+        }
+    }
+
+    /// Значение из группового хранилища, если его нет — из `.standard`.
+    static func object(forKey key: String) -> Any? {
+        let group = store
+        if let value = group.object(forKey: key) { return value }
+        return UserDefaults.standard.object(forKey: key)
+    }
+
+    /// Строка из группового хранилища с откатом на `.standard`.
+    static func string(forKey key: String) -> String? {
+        object(forKey: key) as? String
+    }
+
+    /// Флаг из группового хранилища с откатом на `.standard`.
+    static func bool(forKey key: String, default fallback: Bool) -> Bool {
+        object(forKey: key) as? Bool ?? fallback
+    }
 }
 
 // MARK: - Theme
@@ -398,6 +447,7 @@ enum Theme {
         case teal
         case rose
         case blue
+        case green
 
         var id: String { rawValue }
 
@@ -408,12 +458,13 @@ enum Theme {
             case .teal: return "Бирюзовый"
             case .rose: return "Розовый"
             case .blue: return "Синий"
+            case .green: return "Зелёный"
             }
         }
 
         /// Значение из хранилища; янтарь, если ничего не выбрано.
         static var current: AccentChoice {
-            let raw = UserDefaults.standard.string(forKey: SharedDefaultsKey.accentColor) ?? ""
+            let raw = SharedDefaultsKey.string(forKey: SharedDefaultsKey.accentColor) ?? ""
             return AccentChoice(rawValue: raw) ?? .amber
         }
 
@@ -427,6 +478,7 @@ enum Theme {
             case .teal: return (0x1F6F6B, 0x6FD3CB)
             case .rose: return (0xA33B5C, 0xC2556F)
             case .blue: return (0x3B4C9E, 0x5F78C8)
+            case .green: return (0x3F6B4A, 0x8FC49B)
             }
         }
 
@@ -437,6 +489,7 @@ enum Theme {
             case .teal: return (0x175B58, 0x8ADFD8)
             case .rose: return (0x8B2F4C, 0xCB5F7A)
             case .blue: return (0x2F3D82, 0x6B84D0)
+            case .green: return (0x355B3F, 0x9ED1A9)
             }
         }
 
@@ -447,6 +500,7 @@ enum Theme {
             case .teal: return (0x155250, 0xA5E8E2)
             case .rose: return (0x7C2A45, 0xF8C6D4)
             case .blue: return (0x2B3873, 0xC6D1F9)
+            case .green: return (0x30573B, 0xA9D6B3)
             }
         }
 
@@ -457,6 +511,7 @@ enum Theme {
             case .teal: return (0xF6FFFE, 0x0A2422)
             case .rose: return (0xFFF9FB, 0xFFF9FB)
             case .blue: return (0xF9FAFF, 0xF9FAFF)
+            case .green: return (0xF7FCF8, 0x102414)
             }
         }
 
@@ -467,6 +522,7 @@ enum Theme {
             case .teal: return (0x9AC4C1, 0x3F5D5A)
             case .rose: return (0xD2A2B1, 0x6B4150)
             case .blue: return (0xA6AFD2, 0x4A5580)
+            case .green: return (0xA2BEAA, 0x4E6B57)
             }
         }
 

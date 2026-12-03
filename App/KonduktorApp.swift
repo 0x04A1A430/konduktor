@@ -17,6 +17,8 @@ struct KonduktorApp: App {
     @StateObject private var accentObserver = AccentObserver()
 
     init() {
+        // App Group видит выбранный акцент/стекло/тему (виджет, Live Activity).
+        SharedDefaultsKey.syncFromStandard()
         // Один раз за запуск: недельная уборка кэшей (рейс и история не трогаются).
         CacheMaintenance.runIfNeeded()
         // Язык пишется в AppleLanguages только при изменении — применится после рестарта.

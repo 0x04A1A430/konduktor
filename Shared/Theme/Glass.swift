@@ -13,8 +13,9 @@ enum Platform {
     static var glassAllowed: Bool { isGlass }
 
     /// Пользовательский тумблер стекла: `display.glass`, по умолчанию включён.
+    /// Читается из App Group, чтобы виджет видел тот же выбор.
     static var glassToggle: Bool {
-        UserDefaults.standard.object(forKey: SharedDefaultsKey.glassEnabled) as? Bool ?? true
+        SharedDefaultsKey.bool(forKey: SharedDefaultsKey.glassEnabled, default: true)
     }
 
     static var isIOS16_4: Bool {

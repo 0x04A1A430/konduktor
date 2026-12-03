@@ -58,6 +58,13 @@ enum StorageKey {
     /// Язык, который уже записан в `AppleLanguages` при последнем запуске.
     static let languageApplied = "app.language.applied"
 
+    // MARK: Online schedule
+
+    /// Мастер-тумблер секции «Онлайн-расписание» (Яндекс Расписание).
+    static let yandexEnabled = "online.yandexEnabled"
+    /// Ключ API Яндекс Расписания (https://yandex.ru/dev/rasp).
+    static let yandexAPIKey = "online.yandexKey"
+
     // MARK: Trip
 
     /// Показывать технические остановки в маршруте.

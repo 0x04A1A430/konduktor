@@ -18,12 +18,19 @@ Rendering is pure Pillow: everything is drawn at 4x (4096 px), then reduced with
 LANCZOS to 1024 px. No randomness, no timestamps, so reruns are byte-identical.
 Output is always RGB (no alpha channel).
 
+Alternate icons: one full app-icon set per accent choice
+(`AppIconAmber`, `AppIconLavender`, …). Each set is a single 1024x1024
+all-purpose image (iOS 16 alternates use the plain slot) holding the same
+graphite tile with the accent colour swapped in for the mark. Set names match
+`Theme.AccentChoice` raw values so `AppIconChanger` can map them 1:1.
+
 Usage:
-    python3 Tools/make_icon.py            # rewrite the three icon PNGs
+    python3 Tools/make_icon.py            # rewrite every icon PNG
     python3 Tools/make_icon.py --check     # verify the PNGs on disk
 """
 
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
@@ -38,7 +45,23 @@ ICONSET_DIR = (
     / "Assets.xcassets"
     / "AppIcon.appiconset"
 )
+ASSETS_DIR = ICONSET_DIR.parent
 ICON_NAMES = ("icon-default.png", "icon-dark.png", "icon-tinted.png")
+
+# Alternate sets: (accent name as in Theme.AccentChoice, mark colour).
+# `amber` is listed too so every choice has a full set; the app itself keeps
+# the primary `AppIcon` for amber (see AppIconChanger) and never links
+# AppIconAmber... except as a harmless fallback.
+ACCENTS = (
+    ("Amber", (0xE3, 0xB6, 0x67)),
+    ("Lavender", (0xA9, 0x9B, 0xE8)),
+    ("Teal", (0x6F, 0xBD, 0xB4)),
+    ("Rose", (0xE3, 0x9A, 0xA0)),
+    ("Blue", (0x7F, 0xA8, 0xE3)),
+    ("Green", (0x8F, 0xC4, 0x9B)),
+)
+ALTERNATE_PNG = "icon.png"
+ALTERNATE_CONTENTS = "Contents.json"
 
 # --- palette -------------------------------------------------------------
 
@@ -264,7 +287,49 @@ def make_tinted():
     return _finish(_compose(_solid(TINT_BASE), TINTED_PALETTE))
 
 
+# --- alternates ----------------------------------------------------------
+
+
+def alternate_palette(mark):
+    """Default-tile palette with the accent colour on mark and hairline."""
+    return {
+        "mark": mark,
+        "mark_alpha": 255,
+        "dot_fill": GRAPHITE_LO,
+        "hairline": mark,
+        "hairline_alpha": 102,  # 40%
+    }
+
+
+def make_alternate(mark):
+    return _finish(_compose(_gradient(GRAPHITE_HI, GRAPHITE_LO), alternate_palette(mark)))
+
+
+def alternate_set_dir(name):
+    return ASSETS_DIR / f"AppIcon{name}.appiconset"
+
+
+def alternate_contents():
+    """Single-size iOS app-icon catalog: one 1024 px all-purpose slot."""
+    return {
+        "images": [
+            {
+                "filename": ALTERNATE_PNG,
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024",
+            }
+        ],
+        "info": {"author": "xcode", "version": 1},
+    }
+
+
 # --- CLI -----------------------------------------------------------------
+
+
+def _write_png(path, image):
+    image.save(path, format="PNG")
+    print(f"wrote {path} ({SIZE}x{SIZE} RGB, {path.stat().st_size} bytes)")
 
 
 def generate():
@@ -275,30 +340,75 @@ def generate():
         "icon-tinted.png": make_tinted(),
     }
     for name, icon in icons.items():
-        icon.save(ICONSET_DIR / name, format="PNG")
-        print("wrote", ICONSET_DIR / name)
+        _write_png(ICONSET_DIR / name, icon)
+
+    for name, mark in ACCENTS:
+        directory = alternate_set_dir(name)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / ALTERNATE_CONTENTS).write_text(
+            json.dumps(alternate_contents(), indent=2) + "\n",
+            encoding="utf-8",
+        )
+        _write_png(directory / ALTERNATE_PNG, make_alternate(mark))
+
+
+def _check_png(path, label):
+    if not path.is_file():
+        print(f"FAIL {label}: missing")
+        return False
+    with Image.open(path) as image:
+        size, mode = image.size, image.mode
+    problems = []
+    if size != (SIZE, SIZE):
+        problems.append(f"size {size[0]}x{size[1]}")
+    if mode != "RGB":
+        problems.append(f"mode {mode}")
+    if problems:
+        print(f"FAIL {label}: {', '.join(problems)}")
+        return False
+    print(f"OK   {label}: {SIZE}x{SIZE} RGB, {path.stat().st_size} bytes")
+    return True
 
 
 def check():
     failures = 0
     for name in ICON_NAMES:
-        path = ICONSET_DIR / name
-        if not path.is_file():
-            print(f"FAIL {name}: missing")
+        if not _check_png(ICONSET_DIR / name, name):
+            failures += 1
+
+    for name, _ in ACCENTS:
+        directory = alternate_set_dir(name)
+        if not _check_png(directory / ALTERNATE_PNG, f"AppIcon{name}/{ALTERNATE_PNG}"):
+            failures += 1
+        contents_path = directory / ALTERNATE_CONTENTS
+        if not contents_path.is_file():
+            print(f"FAIL AppIcon{name}/{ALTERNATE_CONTENTS}: missing")
             failures += 1
             continue
-        with Image.open(path) as image:
-            size, mode = image.size, image.mode
-        problems = []
-        if size != (SIZE, SIZE):
-            problems.append(f"size {size[0]}x{size[1]}")
-        if mode != "RGB":
-            problems.append(f"mode {mode}")
-        if problems:
-            print(f"FAIL {name}: {', '.join(problems)}")
+        try:
+            contents = json.loads(contents_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            print(f"FAIL AppIcon{name}/{ALTERNATE_CONTENTS}: {error}")
+            failures += 1
+            continue
+        images = contents.get("images") or []
+        if len(images) != 1:
+            print(
+                f"FAIL AppIcon{name}/{ALTERNATE_CONTENTS}: "
+                f"{len(images)} image entr(ies)"
+            )
+            failures += 1
+            continue
+        entry = images[0]
+        expected = {"filename": ALTERNATE_PNG, "idiom": "universal",
+                    "platform": "ios", "size": "1024x1024"}
+        wrong = {k: entry.get(k) for k, v in expected.items() if entry.get(k) != v}
+        if wrong or "appearances" in entry:
+            print(f"FAIL AppIcon{name}/{ALTERNATE_CONTENTS}: {wrong or 'appearances'}")
             failures += 1
         else:
-            print(f"OK   {name}: {SIZE}x{SIZE} RGB")
+            print(f"OK   AppIcon{name}/{ALTERNATE_CONTENTS}: single 1024 slot")
+
     if failures:
         print(f"check failed: {failures} problem(s)")
         return 1

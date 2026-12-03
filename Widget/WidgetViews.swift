@@ -26,8 +26,8 @@ enum QuietCards {
     static let accentSubtle = Theme.Color.accentSoft
     static let ok = Theme.Color.ok
     static let okSubtle = Theme.Color.okSoft
-    static let error = Theme.Color.late
-    static let errorSubtle = Theme.Color.lateSoft
+    static let error = Theme.Color.error
+    static let errorSubtle = Theme.Color.errorSoft
 
     static let textPrimary = Theme.Color.textPrimary
     static let textSecondary = Theme.Color.textSecondary

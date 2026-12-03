@@ -54,7 +54,7 @@ struct TripLiveActivityWidget: Widget {
                 state: context.state,
                 attributes: context.attributes
             )
-            .activityBackgroundTint(QuietCards.elevated)
+            .activityBackgroundTint(Theme.Color.elevated)
             .activitySystemActionForegroundColor(QuietCards.accent)
         } dynamicIsland: { context in
             DynamicIsland {
