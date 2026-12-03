@@ -49,6 +49,8 @@ struct ChecksScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isShowingHandoverDone = false
+    @State private var shareURL: URL?
+    @State private var isShareFailed = false
 
     private var disclosureAnimation: Animation? {
         reduceMotion ? nil : .easeInOut(duration: ChecksMetrics.disclosure)
@@ -82,6 +84,9 @@ struct ChecksScreen: View {
             .alert("Учёт закрыт. Отметки сохранены в рейсе.", isPresented: $isShowingHandoverDone) {
                 Button("ОК") { }
             }
+            .task(id: checks.current?.entries) {
+                await prepareShareFile()
+            }
         }
     }
 
@@ -89,17 +94,79 @@ struct ChecksScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Text("Учёт")
-                .font(Theme.Typo.largeTitle)
-                .foregroundStyle(Theme.Color.textPrimary)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .center, spacing: Theme.Space.s) {
+                Text("Учёт")
+                    .font(Theme.Typo.largeTitle)
+                    .foregroundStyle(Theme.Color.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 0)
+
+                shareControl
+            }
 
             if let trip = trips.trip {
                 Text("Поезд \(trip.trainNumber) · приёмка и сдача вагона")
                     .font(Theme.Typo.footnote)
                     .foregroundStyle(Theme.Color.textTertiary)
             }
+
+            if isShareFailed {
+                Text("Не удалось подготовить файл")
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.Color.warning)
+            }
         }
+    }
+
+    // MARK: - Share
+
+    @ViewBuilder
+    private var shareControl: some View {
+        if let shareURL {
+            ShareLink(item: shareURL, preview: SharePreview("Учёт вагона")) {
+                shareIcon
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Поделиться чек-листом"))
+        } else {
+            Button {
+                Task { await prepareShareFile() }
+            } label: {
+                shareIcon
+            }
+            .buttonStyle(.plain)
+            .disabled(checks.current == nil)
+            .accessibilityLabel(Text("Поделиться чек-листом"))
+        }
+    }
+
+    private var shareIcon: some View {
+        Image(systemName: "square.and.arrow.up")
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(Theme.Color.textSecondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    /// PDF собирается в Task: на экране нет синхронной работы с файлами.
+    /// Пауза 350 мс склеивает правки текста — файл пересобирается один раз.
+    @MainActor
+    private func prepareShareFile() async {
+        guard let trip = trips.trip, let wagon = checks.current else {
+            shareURL = nil
+            isShareFailed = false
+            return
+        }
+
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+
+        let url = try? ChecklistPDF.fileURL(trip: trip, wagon: wagon)
+        guard !Task.isCancelled else { return }
+
+        shareURL = url
+        isShareFailed = url == nil
     }
 
     // MARK: - Progress

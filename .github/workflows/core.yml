@@ -4,10 +4,18 @@ on:
   push:
     paths:
       - "Packages/Core/**"
+      - "Tools/**"
+      - "App/Resources/Localizable.xcstrings"
+      - "App/Resources/Assets.xcassets/**"
+      - "App/Sounds/**"
       - ".github/workflows/core.yml"
   pull_request:
     paths:
       - "Packages/Core/**"
+      - "Tools/**"
+      - "App/Resources/Localizable.xcstrings"
+      - "App/Resources/Assets.xcassets/**"
+      - "App/Sounds/**"
       - ".github/workflows/core.yml"
 
 permissions:
@@ -28,6 +36,27 @@ jobs:
 
       - name: Swift version
         run: swift --version
+
+      - name: Install Pillow
+        run: python3 -m pip install --break-system-packages pillow
+
+      - name: Check localization catalog
+        run: python3 Tools/check_l10n.py --strict
+
+      - name: Check app icons
+        run: python3 Tools/make_icon.py --check
+
+      - name: Check notification sounds
+        run: |
+          before=$(md5sum App/Sounds/*.wav)
+          python3 Tools/make_sounds.py
+          after=$(md5sum App/Sounds/*.wav)
+          if [ "$before" != "$after" ]; then
+            echo "::error::App/Sounds bytes changed: make_sounds.py output differs from the committed wav files"
+            echo "--- committed"; echo "$before"
+            echo "--- regenerated"; echo "$after"
+            exit 1
+          fi
 
       - name: Build Core
         run: swift build --package-path Packages/Core

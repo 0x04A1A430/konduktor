@@ -365,6 +365,23 @@
         }
       }
     },
+    "(обязательно)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(required)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(обязательно)"
+          }
+        }
+      }
+    },
     "+1 д": {
       "extractionState": "manual",
       "localizations": {
@@ -468,6 +485,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Journey."
+          }
+        }
+      }
+    },
+    "Journey. · Учёт вагона": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journey. · Wagon check"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journey. · Учёт вагона"
           }
         }
       }
@@ -2310,6 +2344,23 @@
         }
       }
     },
+    "ЛНП": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LNP"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ЛНП"
+          }
+        }
+      }
+    },
     "Лавандовый": {
       "extractionState": "manual",
       "localizations": {
@@ -2820,6 +2871,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось загрузить расписание с tutu.ru."
+          }
+        }
+      }
+    },
+    "Не удалось подготовить файл": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not prepare the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подготовить файл"
           }
         }
       }
@@ -4030,6 +4098,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Повторить"
+          }
+        }
+      }
+    },
+    "Поделиться историей": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share history"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться историей"
+          }
+        }
+      }
+    },
+    "Поделиться чек-листом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share checklist"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться чек-листом"
+          }
+        }
+      }
+    },
+    "Подписано:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписано:"
           }
         }
       }
@@ -5664,6 +5783,23 @@
         }
       }
     },
+    "Учёт вагона": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wagon check"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учёт вагона"
+          }
+        }
+      }
+    },
     "Учёт закрыт": {
       "extractionState": "manual",
       "localizations": {
@@ -5852,6 +5988,23 @@
         }
       }
     },
+    "дата;поезд;откуда;куда;станций;задержка_мин": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "дата;поезд;откуда;куда;станций;задержка_мин"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "дата;поезд;откуда;куда;станций;задержка_мин"
+          }
+        }
+      }
+    },
     "до %@ · %lld мин": {
       "extractionState": "manual",
       "localizations": {
@@ -5932,6 +6085,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "задержка"
+          }
+        }
+      }
+    },
+    "заметка:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "note:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "заметка:"
           }
         }
       }
@@ -6211,6 +6381,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "прибытие %@ · через %lld мин"
+          }
+        }
+      }
+    },
+    "проводник": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "attendant"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "проводник"
           }
         }
       }

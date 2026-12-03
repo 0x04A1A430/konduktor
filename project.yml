@@ -61,15 +61,22 @@ targets:
               - konduktor
         NSLocationWhenInUseUsageDescription: "Скорость поезда нужна, чтобы посчитать отставание от графика."
         ITSAppUsesNonExemptEncryption: false
+        # App Group id is resolved at runtime by Shared/AppGroup.swift.
+        # Xcode expands the build setting (with the team prefix) at build time;
+        # the fallback keeps a usable literal for builds without a team prefix.
+        AppGroupIdentifier: "$(AppGroupIdentifier)"
+        AppGroupIdentifierFallback: "group.ru.konduktor.app"
     entitlements:
       path: App/App.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.ru.konduktor.app
+          - group.$(AppIdentifierPrefix)ru.konduktor.app
         com.apple.developer.usernotifications.time-sensitive: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ru.konduktor.app
+        # Shared with the Widget target; Info.plist expands it into AppGroupIdentifier.
+        AppGroupIdentifier: "group.$(AppIdentifierPrefix)ru.konduktor.app"
         # Target is named App, but the shipped product (and module) must be Konduktor:
         # CI packages Konduktor.app and AppTests does `@testable import Konduktor`.
         PRODUCT_NAME: Konduktor
@@ -107,11 +114,14 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        # Same App Group contract as the App target (see Shared/AppGroup.swift).
+        AppGroupIdentifier: "$(AppGroupIdentifier)"
+        AppGroupIdentifierFallback: "group.ru.konduktor.app"
     entitlements:
       path: Widget/Widget.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.ru.konduktor.app
+          - group.$(AppIdentifierPrefix)ru.konduktor.app
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ru.konduktor.app.widget

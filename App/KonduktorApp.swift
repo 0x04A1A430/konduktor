@@ -13,6 +13,9 @@ struct KonduktorApp: App {
     /// Закреплённые расписания — общий экземпляр для списка новых рейсов.
     @StateObject private var pinnedRoutes = PinnedRoutesStore.shared
 
+    /// Память станций: общий экземпляр, его же читает `TripStore` при старте рейса.
+    @StateObject private var stationMemory = StationMemoryStore.shared
+
     /// nil == следовать системной теме.
     @AppStorage(StorageKey.appearance) private var appearanceRaw = Theme.Appearance.system.rawValue
 
@@ -44,6 +47,7 @@ struct KonduktorApp: App {
                 .environmentObject(store)
                 .environmentObject(checks)
                 .environmentObject(pinnedRoutes)
+                .environmentObject(stationMemory)
                 .preferredColorScheme(Theme.Appearance.apply(appearanceRaw))
         }
     }

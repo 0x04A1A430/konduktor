@@ -40,7 +40,8 @@ func adaptiveColor(
 /// Держать в синхроне с `StorageKey.accentColor` и `StorageKey.glassEnabled`.
 enum SharedDefaultsKey {
     /// App Group приложения: тот же контейнер, из которого читает виджет.
-    static let appGroup = "group.ru.konduktor.app"
+    /// Значение резолвится в `AppGroup` (Info.plist → фолбэк → литерал).
+    static var appGroup: String { AppGroup.identifier }
 
     /// Выбранная палитра акцента (`Theme.AccentChoice.rawValue`).
     static let accentColor = "display.accent"
@@ -57,11 +58,7 @@ enum SharedDefaultsKey {
     /// приложение тогда не теряет выбор, а цвет в Live Activity всё равно
     /// приезжает в контенте (`ContentState.accentHex`), а не из группы.
     /// Кэш в статике: `Theme.Color.accent` читается на каждый рендер.
-    private static let groupStore: UserDefaults = {
-        UserDefaults(suiteName: appGroup) ?? .standard
-    }()
-
-    static var store: UserDefaults { groupStore }
+    static var store: UserDefaults { AppGroup.defaults }
 
     /// Переносит выбор из `.standard` в групповое хранилище.
     /// По умолчанию — только недостающие ключи; `overwrite` — после смены

@@ -251,7 +251,7 @@ final class ChecklistStore: ObservableObject {
 
     private func persist(_ wagon: CheckedWagon) {
         stored = wagon
-        guard let fileURL, let data = try? ChecklistCodec.encode(wagon) else { return }
+        guard let fileURL, let data = try? ChecklistCodec.encodeVersioned(wagon) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
 
@@ -268,6 +268,20 @@ final class ChecklistStore: ObservableObject {
 
     private static func readWagon(from url: URL?) -> CheckedWagon? {
         guard let url, let data = try? Data(contentsOf: url) else { return nil }
-        return try? ChecklistCodec.decode(data)
+        do {
+            return try ChecklistCodec.decodeVersioned(data)
+        } catch {
+            quarantine(url)
+            return nil
+        }
+    }
+
+    /// Уводит нечитаемый файл в `checklists.json.bak`: байты остаются на диске,
+    /// форма текущего рейса начинается пустой.
+    private static func quarantine(_ url: URL) {
+        let manager = FileManager.default
+        let backup = url.appendingPathExtension("bak")
+        try? manager.removeItem(at: backup)
+        try? manager.moveItem(at: url, to: backup)
     }
 }

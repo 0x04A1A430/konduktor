@@ -81,16 +81,21 @@ final class PinnedRoutesStore: ObservableObject {
     // MARK: Persistence
 
     private static func load(from defaults: UserDefaults) -> [SavedRoute] {
-        guard
-            let data = defaults.data(forKey: StorageKey.pinnedRoutes),
-            let decoded = try? SavedRoutesCodec.decode(data)
-        else { return [] }
+        guard let data = defaults.data(forKey: StorageKey.pinnedRoutes) else { return [] }
 
-        return Array(decoded.prefix(capacity))
+        do {
+            let decoded = try SavedRoutesCodec.decodeVersioned(data)
+            return Array(decoded.prefix(capacity))
+        } catch {
+            // Нечитаемое значение сохраняем рядом и начинаем с пустого списка.
+            defaults.set(data, forKey: StorageKey.pinnedRoutes + ".bak")
+            defaults.removeObject(forKey: StorageKey.pinnedRoutes)
+            return []
+        }
     }
 
     private func persist() {
-        guard let data = try? SavedRoutesCodec.encode(routes) else { return }
+        guard let data = try? SavedRoutesCodec.encodeVersioned(routes) else { return }
         defaults.set(data, forKey: StorageKey.pinnedRoutes)
     }
 }

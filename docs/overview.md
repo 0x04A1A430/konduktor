@@ -34,7 +34,7 @@
 | Уведомления | `UNUserNotificationCenter`, категории/действия, кастомные звуки |
 | Локация | CoreLocation, `requestWhenInUseAuthorization`, без фоновых обновлений |
 | Сборка | XcodeGen (`project.yml`), GitHub Actions (`macos-26`), unsigned IPA |
-| Проверки | Swift Testing/XCTest в Core (141 тест), `Tools/check_l10n.py`, статический аудит API |
+| Проверки | XCTest в Core (122 теста), `Tools/check_l10n.py`, `make_icon.py --check`, `make_sounds.py`, статический аудит API |
 
 SPM-зависимостей нет (SFSafeSymbols и Pow были удалены). Иконки — SF Symbols 4 через `Image(systemName:)`.
 
@@ -136,7 +136,6 @@ Tools/gen_coords.py   → station_coords.json       (реальные ANCHORS + 
 | `RouteGeometry.swift` | проекция, расстояние (haversine), интерполяция, `sanitize` (ремонт выбросов), `simplify` (DP) |
 | `RouteGeometryProvider.swift` | `RoutePath`, `PolylineCodec` (precision 5), Straight/Bundled/Remote-провайдеры, кеш |
 | `TutuTimetable.swift` | онлайн-клиент tutu.ru (доска станции + страница маршрута, кеши 30 мин / 24 ч) |
-| `RZDTimetable.swift` | клиент РЖД (в приложении не используется, домен недоступен с наших хостов) |
 | `LocationEstimator.swift` | `SpeedSample`, `DelayEstimator.estimate(...)` (EMA, deadband, клампы) |
 | `WagonChecklist.swift` | модель учёта вагона: 38 пунктов, 3 раздела, `ChecklistProgress`, `ChecklistCodec` |
 
@@ -292,9 +291,9 @@ Tools/gen_coords.py   → station_coords.json       (реальные ANCHORS + 
 
 ## 13. Тесты и проверки
 
-- `Packages/Core/Tests/CoreTests` — **141 тест**: движок времени (14), форматирование (5), кодеки (3),
-  провайдеры (3), каталог (31), геометрия (27), обратный рейс (9), закреплённые маршруты (8),
-  зоны станций (3), онлайн tutu (8), РЖД-клиент (19), чек-листы (6), поиск нового рейса (4).
+- `Packages/Core/Tests/CoreTests` — **122 теста**: движок времени (14), форматирование (5), кодеки (3),
+  провайдеры (3), каталог (32), геометрия (27), обратный рейс (9), закреплённые маршруты (8),
+  зоны станций (3), онлайн tutu (8), чек-листы (6), поиск нового рейса (4).
 - Запуск локально: `docker run --rm -v /root/konduktor:/w -w /w swift:5.10-jammy bash -lc "swift test --package-path Packages/Core"`.
 - `python3 Tools/check_l10n.py` — гейт локализации.
 - `Tools/make_icon.py --check` — размеры/режим/наборы иконок; `Tools/make_sounds.py` — детерминированные wav.
@@ -313,9 +312,12 @@ Tools/gen_coords.py   → station_coords.json       (реальные ANCHORS + 
 3. `MARKETING_VERSION` из проекта, `CURRENT_PROJECT_VERSION = github.run_number`;
 4. `xcodebuild build-for-testing` (симулятор без запуска рантайма) и `xcodebuild archive`
    с `CODE_SIGNING_ALLOWED=NO CODE_SIGN_REQUIRED=NO`;
-5. `Payload/Konduktor.app` → `ditto` → `Konduktor.ipa`, артефакт `ipa` (14 дней).
+5. `Payload/Konduktor.app` → `ditto` → `Journey.ipa`, артефакт `ipa` (14 дней).
 
-`.github/workflows/core.yml` — ubuntu, `swift test --package-path Packages/Core` на push/PR.
+`.github/workflows/core.yml` — ubuntu, на push/PR (пути `Packages/Core/**`, `Tools/**`,
+локализация, иконки, звуки): `python3 Tools/check_l10n.py`, `python3 Tools/make_icon.py --check`,
+перегенерация звуков с побайтовой сверкой `App/Sounds/*.wav`, затем
+`swift build`/`swift test --package-path Packages/Core`.
 
 Репозиторий **публичный**, поэтому macOS-раннеры бесплатны; очередь на них иногда длинная,
 и GitHub пару раз отменял job без шагов (не ошибка кода — просто перезапуск).
@@ -336,10 +338,9 @@ Tools/gen_coords.py   → station_coords.json       (реальные ANCHORS + 
 4. Геометрия маршрута: реальные полилинии есть только для отдельных поездов; остальное — прямые между
    станциями с ремонтом выбросов, поэтому линия «схематичная» (бейдж «схема»). Координаты 127 опорных
    станций реальные, остальные — интерполированы и могут быть неточны.
-5. РЖД-клиент в Core не используется: `passport.rzd.ru` недоступен с наших хостов; онлайн — tutu.
-6. Часовые пояса: у остановок в `schedules.json` нет своего пояса, он берётся из справочника станций;
+5. Часовые пояса: у остановок в `schedules.json` нет своего пояса, он берётся из справочника станций;
    для новых станций пояс выводится по соседям (может ошибаться на границах поясов).
-7. GPS-оценка опоздания зависит от сигнала и не работает в фоне (by design).
+6. GPS-оценка опоздания зависит от сигнала и не работает в фоне (by design).
 
 ---
 

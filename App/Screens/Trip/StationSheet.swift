@@ -35,6 +35,8 @@ struct StationSheet: View {
     let onReminderChange: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    /// Долгая память станций: правка заметки/платформы живёт и после рейса.
+    @EnvironmentObject private var stationMemory: StationMemoryStore
 
     @State private var note: String
     @State private var platform: PlatformSide
@@ -410,7 +412,14 @@ struct StationSheet: View {
 
     private func save() {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        onSave(trimmed.isEmpty ? nil : trimmed, platform)
+        let savedNote = trimmed.isEmpty ? nil : trimmed
+        onSave(savedNote, platform)
+        // Пишем в рейс (существующее поведение) и в память станции: следующая
+        // поездка через эту станцию получит платформу и заметку сама.
+        if let station {
+            stationMemory.setNote(savedNote, for: station.name)
+            stationMemory.setPlatform(platform, for: station.name)
+        }
         dismiss()
     }
 }

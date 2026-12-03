@@ -443,15 +443,26 @@ public struct CheckedWagon: Codable, Hashable, Sendable {
 
 // MARK: - Codec
 
-/// JSON-представление чек-листа (отсортированные ключи, ISO-8601 даты).
+/// JSON-представление чек-листа (отсортированные ключи, ISO-8601 даты)
+/// в общем конверте версий (`{"schemaVersion":1,"payload":{…}}`).
 public enum ChecklistCodec {
 
+    public static func encodeVersioned(_ wagon: CheckedWagon) throws -> Data {
+        try SchemaEnvelope.encode(wagon, with: encoder())
+    }
+
+    /// Читает конверт и старый «голый» чек-лист.
+    public static func decodeVersioned(_ data: Data) throws -> CheckedWagon {
+        try SchemaEnvelope.decode(CheckedWagon.self, from: data, with: decoder())
+    }
+
+    /// Прежние имена: пишут конверт, читают оба формата.
     public static func encode(_ wagon: CheckedWagon) throws -> Data {
-        try encoder().encode(wagon)
+        try encodeVersioned(wagon)
     }
 
     public static func decode(_ data: Data) throws -> CheckedWagon {
-        try decoder().decode(CheckedWagon.self, from: data)
+        try decodeVersioned(data)
     }
 
     static func encoder() -> JSONEncoder {

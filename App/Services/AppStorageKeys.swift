@@ -95,6 +95,9 @@ enum StorageKey {
 
     static let currentTrip = "storage.currentTrip"
     static let history = "storage.history"
+    /// Память станций (`StationMemoryStore`, JSON `StationMemoryCodec`):
+    /// файл в Application Support, а не в defaults.
+    static let stationMemoryFile = "station-memory.json"
     /// Закреплённые расписания (`PinnedRoutesStore`, JSON `SavedRoutesCodec`).
     static let pinnedRoutes = "storage.pinnedRoutes"
 }

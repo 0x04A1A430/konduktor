@@ -28,9 +28,7 @@ struct TripPersistenceStore {
             return
         }
         // Общий контейнер нужен виджетам: они читают current-trip.json и delay.json оттуда.
-        if let group = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.ru.konduktor.app"
-        ) {
+        if let group = AppGroup.containerURL {
             self.directory = group
             return
         }
@@ -45,7 +43,12 @@ struct TripPersistenceStore {
 
     func loadCurrentTrip() -> Trip? {
         guard let data = try? Data(contentsOf: url(FileName.currentTrip)) else { return nil }
-        return try? TripCodec.decode(data)
+        do {
+            return try TripCodec.decodeVersioned(data)
+        } catch {
+            quarantine(FileName.currentTrip)
+            return nil
+        }
     }
 
     func saveCurrentTrip(_ trip: Trip?) {
@@ -53,7 +56,7 @@ struct TripPersistenceStore {
             remove(FileName.currentTrip)
             return
         }
-        guard let data = try? TripCodec.encode(trip) else { return }
+        guard let data = try? TripCodec.encodeVersioned(trip) else { return }
         write(data, to: FileName.currentTrip)
     }
 
@@ -74,12 +77,16 @@ struct TripPersistenceStore {
 
     func loadHistory() -> [TripRecord] {
         guard let data = try? Data(contentsOf: url(FileName.history)) else { return [] }
-        guard let records = try? TripRecordsCodec.decode(data) else { return [] }
-        return records
+        do {
+            return try TripRecordsCodec.decodeVersioned(data)
+        } catch {
+            quarantine(FileName.history)
+            return []
+        }
     }
 
     func saveHistory(_ records: [TripRecord]) {
-        guard let data = try? TripRecordsCodec.encode(records) else { return }
+        guard let data = try? TripRecordsCodec.encodeVersioned(records) else { return }
         write(data, to: FileName.history)
     }
 
@@ -108,5 +115,14 @@ struct TripPersistenceStore {
 
     private func remove(_ name: String) {
         try? FileManager.default.removeItem(at: url(name))
+    }
+
+    /// Уводит нечитаемый файл в `<name>.bak`: данные на диске остаются,
+    /// приложение стартует пустым и не падает.
+    private func quarantine(_ name: String) {
+        let manager = FileManager.default
+        let backup = url(name + ".bak")
+        try? manager.removeItem(at: backup)
+        try? manager.moveItem(at: url(name), to: backup)
     }
 }

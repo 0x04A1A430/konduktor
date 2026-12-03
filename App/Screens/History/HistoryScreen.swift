@@ -25,6 +25,8 @@ struct HistoryScreen: View {
 
     @State private var query = ""
     @State private var delayFilter: HistoryDelayFilter = .all
+    @State private var shareURL: URL?
+    @State private var isShareFailed = false
 
     var body: some View {
         NavigationStack {
@@ -53,6 +55,9 @@ struct HistoryScreen: View {
             .navigationTitle("История")
             .navigationBarTitleDisplayMode(.large)
             .appNavBarBackground()
+            .task(id: store.history.count) {
+                await prepareShareFile()
+            }
         }
     }
 
@@ -62,12 +67,68 @@ struct HistoryScreen: View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
             summaryLine
             HistorySearchField(text: $query)
-            SegmentedBar(
-                items: HistoryDelayFilter.allCases,
-                selection: $delayFilter,
-                floating: false
-            ) { $0.title }
+            HStack(spacing: Theme.Space.s) {
+                SegmentedBar(
+                    items: HistoryDelayFilter.allCases,
+                    selection: $delayFilter,
+                    floating: false
+                ) { $0.title }
+
+                shareControl
+            }
+
+            if isShareFailed {
+                Text("Не удалось подготовить файл")
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.Color.warning)
+            }
         }
+    }
+
+    // MARK: Share
+
+    @ViewBuilder
+    private var shareControl: some View {
+        if let shareURL {
+            ShareLink(item: shareURL, preview: SharePreview("История рейсов")) {
+                shareIcon
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Поделиться историей"))
+        } else {
+            Button {
+                Task { await prepareShareFile() }
+            } label: {
+                shareIcon
+            }
+            .buttonStyle(.plain)
+            .disabled(store.history.isEmpty)
+            .accessibilityLabel(Text("Поделиться историей"))
+        }
+    }
+
+    private var shareIcon: some View {
+        Image(systemName: "square.and.arrow.up")
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(Theme.Color.textSecondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    /// CSV собирается в Task, а не на каждом рендере списка.
+    @MainActor
+    private func prepareShareFile() async {
+        guard !store.history.isEmpty else {
+            shareURL = nil
+            isShareFailed = false
+            return
+        }
+
+        let url = try? HistoryCSV.fileURL(records: store.history, now: store.now)
+        guard !Task.isCancelled else { return }
+
+        shareURL = url
+        isShareFailed = url == nil
     }
 
     private var summaryLine: some View {

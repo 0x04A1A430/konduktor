@@ -48,6 +48,8 @@ final class TripStore: ObservableObject {
     private let notifications: NotificationScheduling?
     private let persistence: TripPersistence
     private let disk: TripPersistenceStore?
+    /// Долгая память станций: платформа и заметка переживают рейс.
+    private let stationMemory: StationMemoryStore
     private var delay: Delay?
     private var timerCancellable: AnyCancellable?
 
@@ -57,12 +59,14 @@ final class TripStore: ObservableObject {
         clock: TripClock = SystemClock(),
         notifications: NotificationScheduling? = nil,
         persistence: TripPersistence = .onDisk,
-        demoFlags: DemoFlags = DemoFlags()
+        demoFlags: DemoFlags = DemoFlags(),
+        stationMemory: StationMemoryStore? = nil
     ) {
         self.clock = clock
         self.notifications = notifications
         self.persistence = persistence
         self.demoFlags = demoFlags
+        self.stationMemory = stationMemory ?? StationMemoryStore.shared
 
         self.now = clock.now
         self.delayMinutes = 0
@@ -116,7 +120,9 @@ final class TripStore: ObservableObject {
                 clock: FixedClock(now: DemoData.fixedNow),
                 notifications: nil,
                 persistence: .none,
-                demoFlags: flags
+                demoFlags: flags,
+                // Демо-рейс не подмешивает настоящую память станций.
+                stationMemory: StationMemoryStore(fileURL: nil)
             )
             store.history = DemoData.sampleHistory.enumerated().map { offset, trip in
                 TripRecord(
@@ -176,7 +182,10 @@ final class TripStore: ObservableObject {
     // MARK: Trip lifecycle
 
     func startTrip(_ trip: Trip) {
-        self.trip = trip
+        // Известные станции получают запомненную платформу и заметку сразу;
+        // значения самого рейса не перезаписываются.
+        let merged = StationMemoryMerging.apply(memory: stationMemory.entries, to: trip)
+        self.trip = merged
         self.delay = nil
         self.delayMinutes = 0
         disk?.saveDelay(nil)
@@ -184,8 +193,8 @@ final class TripStore: ObservableObject {
         self.selectedStationID = nil
         self.isShowingNewTrip = false
         recompute()
-        disk?.saveCurrentTrip(trip)
-        notifications?.postTripStarted(trip: trip, next: nextStation, now: now)
+        disk?.saveCurrentTrip(merged)
+        notifications?.postTripStarted(trip: merged, next: nextStation, now: now)
         requestAuthorizationAndReschedule()
     }
 
@@ -237,6 +246,7 @@ final class TripStore: ObservableObject {
         guard let finished = lastFinishedTrip else { return }
         let reversed = TripReversal.reversed(finished, turnaround: turnaround)
         lastFinishedTrip = nil
+        // `startTrip` уже накладывает память станций на обратный рейс.
         startTrip(reversed)
     }
 
@@ -285,6 +295,8 @@ final class TripStore: ObservableObject {
         guard let current = trip else { return }
         var updated = current
         updated.stations.append(station)
+        // Добавленная вручную станция тоже подхватывает память по имени.
+        updated = StationMemoryMerging.apply(memory: stationMemory.entries, to: updated)
         self.trip = updated
         recompute()
         persistAndReloadWidgets()

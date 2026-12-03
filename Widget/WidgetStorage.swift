@@ -19,14 +19,11 @@ struct WidgetSnapshot {
 /// (`Trip`/`Delay` через `TripCodec`). Любая проблема — «данных нет», без падений.
 enum WidgetStorage {
 
-    static let appGroupID = "group.ru.konduktor.app"
     static let tripFileName = "current-trip.json"
     static let delayFileName = "delay.json"
 
     static func load(now: Date) -> WidgetSnapshot {
-        guard let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroupID
-        ) else {
+        guard let container = AppGroup.containerURL else {
             return WidgetSnapshot(trip: nil, delay: nil, now: now)
         }
 

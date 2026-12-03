@@ -50,22 +50,41 @@ public struct SavedRoute: Codable, Hashable, Identifiable, Sendable {
 
 // MARK: - Codec
 
-/// JSON persistence for the saved routes list.
+/// JSON persistence for the saved routes list, wrapped in the shared
+/// versioned envelope (`{"schemaVersion":1,"payload":[…]}`).
 public enum SavedRoutesCodec {
 
+    public static func encodeVersioned(_ routes: [SavedRoute]) throws -> Data {
+        try SchemaEnvelope.encode(routes, with: encoder())
+    }
+
+    /// Читает конверт и старый «голый» массив маршрутов.
+    public static func decodeVersioned(_ data: Data) throws -> [SavedRoute] {
+        try SchemaEnvelope.decode([SavedRoute].self, from: data, with: decoder())
+    }
+
+    /// Прежние имена: пишут конверт, читают оба формата.
     public static func encode(_ routes: [SavedRoute]) throws -> Data {
+        try encodeVersioned(routes)
+    }
+
+    public static func decode(_ data: Data) throws -> [SavedRoute] {
+        try decodeVersioned(data)
+    }
+
+    static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         // Seconds keep sub-second precision, so a decode/encode cycle returns
         // the same dates.
         encoder.dateEncodingStrategy = .secondsSince1970
         encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(routes)
+        return encoder
     }
 
-    public static func decode(_ data: Data) throws -> [SavedRoute] {
+    static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
-        return try decoder.decode([SavedRoute].self, from: data)
+        return decoder
     }
 }
 
