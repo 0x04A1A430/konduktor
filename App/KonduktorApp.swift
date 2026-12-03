@@ -2,6 +2,9 @@ import SwiftUI
 
 @main
 struct KonduktorApp: App {
+    /// Только для быстрых действий с иконки (ярлыки из `project.yml`).
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     @StateObject private var store = TripStore.bootstrap()
 
     /// Закреплённые расписания — общий экземпляр для списка новых рейсов.

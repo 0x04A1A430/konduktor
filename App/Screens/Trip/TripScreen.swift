@@ -12,6 +12,7 @@ struct TripScreen: View {
     @State private var didAutoScroll = false
     @State private var isConfirmingEnd = false
     @State private var isShowingMap = false
+    @AppStorage(StorageKey.showMap) private var showMap = true
     /// Второй вопрос после завершения: предложить обратный рейс.
     @State private var isConfirmingReverse = false
     @State private var offersReverse = false
@@ -112,7 +113,9 @@ struct TripScreen: View {
                         .padding(.top, Theme.Space.s)
 
                     hero(runtime)
-                    mapCard(runtime)
+                    if showMap {
+                        mapCard(runtime)
+                    }
                     infoCard(runtime)
                     hintCard
                     routeSection(runtime)

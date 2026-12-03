@@ -165,6 +165,7 @@ struct SettingsScreen: View {
     // Рейс
     @AppStorage(StorageKey.showTechnical) private var showTechnical = true
     @AppStorage(StorageKey.autoScroll) private var autoScroll = true
+    @AppStorage(StorageKey.showMap) private var showMap = true
     @AppStorage(StorageKey.confirmEnd) private var confirmEnd = true
 
     // Время
@@ -181,6 +182,7 @@ struct SettingsScreen: View {
     @State private var notificationAccess: NotificationAccess = .notAsked
     @State private var isShowingClearHistoryAlert = false
     @State private var isShowingLanguageAlert = false
+    @State private var isDemoBlocked = false
     @State private var cacheLastRun: Date?
     @State private var isCheckingRZD = false
     @State private var rzdOutcome: RZDCheckOutcome?
@@ -722,6 +724,14 @@ struct SettingsScreen: View {
             title: "Автопрокрутка к текущей станции",
             isOn: $autoScroll
         )
+
+        separator
+
+        toggleRow(
+            symbol: "map",
+            title: "Карта маршрута",
+            isOn: $showMap
+        )
     }
 
     // MARK: - Поведение
@@ -749,6 +759,46 @@ struct SettingsScreen: View {
         separator
 
         toggleRow(symbol: "24.circle", title: "24-часовой формат", isOn: $use24h)
+
+        separator
+
+        demoRow
+    }
+
+    /// «Открыть демо-рейс»: только когда активного рейса нет, иначе подпись под строкой.
+    private var demoRow: some View {
+        Button {
+            guard store.trip == nil else {
+                Haptics.warning()
+                isDemoBlocked = true
+                return
+            }
+            isDemoBlocked = false
+            Haptics.success()
+            store.loadDemoTrip()
+            // Демо-рейс сразу виден на вкладке «Рейс».
+            NotificationCenter.default.post(name: .konduktorOpenTrip, object: nil)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                row(symbol: "play.rectangle", title: "Открыть демо-рейс") {
+                    Image(systemName: "chevron.right")
+                        .font(Theme.Typo.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.Color.textTertiary)
+                }
+
+                if isDemoBlocked {
+                    Text("Сначала завершите рейс")
+                        .font(Theme.Typo.footnote)
+                        .foregroundStyle(Theme.Color.error)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, SettingsMetrics.textInset)
+                        .padding(.bottom, Theme.Space.xs)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Открыть демо-рейс"))
     }
 
     // MARK: - Данные

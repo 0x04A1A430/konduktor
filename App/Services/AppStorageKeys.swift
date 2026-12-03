@@ -64,6 +64,7 @@ enum StorageKey {
     static let showTechnical = "trip.showTechnical"
     /// Автопрокрутка к текущей станции.
     static let autoScroll = "trip.autoScroll"
+    static let showMap = "trip.showMap"
     /// Подтверждение завершения рейса.
     static let confirmEnd = "trip.confirmEnd"
 

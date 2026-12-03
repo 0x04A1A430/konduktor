@@ -39,6 +39,16 @@ targets:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: konduktor.newTrip
+            UIApplicationShortcutItemTitle: Новый рейс
+            UIApplicationShortcutItemIconSymbolName: plus
+          - UIApplicationShortcutItemType: konduktor.history
+            UIApplicationShortcutItemTitle: История рейсов
+            UIApplicationShortcutItemIconSymbolName: clock.arrow.circlepath
+          - UIApplicationShortcutItemType: konduktor.reverse
+            UIApplicationShortcutItemTitle: Обратный рейс
+            UIApplicationShortcutItemIconSymbolName: arrow.uturn.backward
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSSupportsLiveActivities: true

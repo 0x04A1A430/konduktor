@@ -27,6 +27,7 @@ extension Notification.Name {
 
 struct RootView: View {
     @EnvironmentObject private var store: TripStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = .trip
     @State private var isShowingHistory = false
 
@@ -54,6 +55,19 @@ struct RootView: View {
             guard delta != 0 else { return }
             store.setDelay(store.delayMinutes + delta)
             UserDefaults.standard.removeObject(forKey: StorageKey.pendingDelayDelta)
+        }
+        .onAppear {
+            // Ярлык с иконки мог прийти до появления корня.
+            QuickActions.consumePending(store: store)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .konduktorQuickActionReceived)) { _ in
+            QuickActions.consumePending(store: store)
+        }
+        .onChangeCompat(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            // В фоне таймер не тикал: пересчитываем сразу, не ждём секунды.
+            store.refresh()
+            QuickActions.consumePending(store: store)
         }
         .fullScreenCover(isPresented: $store.isShowingNewTrip, onDismiss: {
             store.isShowingNewTrip = false

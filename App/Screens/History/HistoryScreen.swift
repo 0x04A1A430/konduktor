@@ -9,6 +9,11 @@ private enum HistoryMetrics {
     static let chartBars = 8
     static let chartBarWidth: CGFloat = 2
     static let chartAccentOpacity: Double = 0.6
+    static let searchHeight: CGFloat = 40
+    static let searchIcon: CGFloat = 14
+    static let searchClearIcon: CGFloat = 12
+    static let searchClearHit: CGFloat = 24
+    static let border: CGFloat = 1
 }
 
 // MARK: - Screen
@@ -18,6 +23,9 @@ private enum HistoryMetrics {
 struct HistoryScreen: View {
     @EnvironmentObject private var store: TripStore
 
+    @State private var query = ""
+    @State private var delayFilter: HistoryDelayFilter = .all
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -25,9 +33,14 @@ struct HistoryScreen: View {
                     if store.history.isEmpty {
                         emptyState
                     } else {
-                        chartBlock
-                        ForEach(groups) { group in
-                            monthSection(group)
+                        header
+                        if filteredRecords.isEmpty {
+                            noResultsState
+                        } else {
+                            chartBlock
+                            ForEach(groups) { group in
+                                monthSection(group)
+                            }
                         }
                     }
                 }
@@ -41,6 +54,100 @@ struct HistoryScreen: View {
             .navigationBarTitleDisplayMode(.large)
             .appNavBarBackground()
         }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.l) {
+            summaryLine
+            HistorySearchField(text: $query)
+            SegmentedBar(
+                items: HistoryDelayFilter.allCases,
+                selection: $delayFilter,
+                floating: false
+            ) { $0.title }
+        }
+    }
+
+    private var summaryLine: some View {
+        let filtered = filteredRecords
+        return HStack(spacing: Theme.Space.s) {
+            Text(verbatim: countText(filteredCount: filtered.count, totalCount: store.history.count))
+
+            if !filtered.isEmpty {
+                Text(verbatim: "·")
+                    .accessibilityHidden(true)
+
+                Text("Средняя задержка \(TripFormat.signedMinutes(averageDelay(filtered)))")
+            }
+        }
+        .font(Theme.Typo.footnote)
+        .foregroundStyle(Theme.Color.textSecondary)
+    }
+
+    private func countText(filteredCount: Int, totalCount: Int) -> String {
+        let noun = HistoryPlural.trip(totalCount)
+        if filteredCount == totalCount {
+            return "\(totalCount) \(noun)"
+        }
+        return String(localized: "\(filteredCount) из \(totalCount) \(noun)")
+    }
+
+    private func averageDelay(_ records: [TripRecord]) -> Int {
+        guard !records.isEmpty else { return 0 }
+        let total = records.reduce(0) { $0 + $1.delayMinutes }
+        return Int((Double(total) / Double(records.count)).rounded())
+    }
+
+    // MARK: Filtering
+
+    private var filteredRecords: [TripRecord] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return store.history.filter { record in
+            delayFilter.matches(record)
+                && (needle.isEmpty || matchesQuery(record, query: needle))
+        }
+    }
+
+    private func matchesQuery(_ record: TripRecord, query: String) -> Bool {
+        let stations = record.trip.stations
+        let fields = [
+            record.trip.trainNumber,
+            stations.first?.name ?? "",
+            stations.last?.name ?? "",
+            record.trip.routeTitle
+        ]
+        return fields.contains { field in
+            !field.isEmpty
+                && field.range(
+                    of: query,
+                    options: [.caseInsensitive, .diacriticInsensitive]
+                ) != nil
+        }
+    }
+
+    private func resetFilters() {
+        query = ""
+        delayFilter = .all
+    }
+
+    private var noResultsState: some View {
+        VStack(spacing: Theme.Space.s) {
+            Text("Ничего не найдено")
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .multilineTextAlignment(.center)
+
+            Button("Сбросить фильтры") {
+                resetFilters()
+            }
+            .font(Theme.Typo.subhead.weight(.semibold))
+            .foregroundStyle(Theme.Color.primary)
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, Theme.Space.xl)
     }
 
     // MARK: Chart
@@ -75,7 +182,7 @@ struct HistoryScreen: View {
     }
 
     private var delayPoints: [DelayPoint] {
-        let recent = store.history
+        let recent = filteredRecords
             .sorted { $0.endedAt < $1.endedAt }
             .suffix(HistoryMetrics.chartBars)
         return recent.enumerated().map { index, record in
@@ -110,7 +217,7 @@ struct HistoryScreen: View {
 
     private var groups: [HistoryGroup] {
         let calendar = Calendar.current
-        let sorted = store.history.sorted { $0.endedAt > $1.endedAt }
+        let sorted = filteredRecords.sorted { $0.endedAt > $1.endedAt }
 
         var order: [Int] = []
         var buckets: [Int: [TripRecord]] = [:]
@@ -167,6 +274,60 @@ struct HistoryScreen: View {
     }
 }
 
+// MARK: - Search field
+
+/// Поиск по истории: утопленное поле 40pt, лупа слева, очистка справа.
+private struct HistorySearchField: View {
+    @Binding var text: String
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.field, style: .continuous)
+
+        HStack(spacing: Theme.Space.s) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: HistoryMetrics.searchIcon))
+                .foregroundStyle(Theme.Color.textTertiary)
+                .accessibilityHidden(true)
+
+            TextField(LocalizedStringKey("Поезд или станция"), text: $text)
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.Color.textPrimary)
+                .tint(Theme.Color.primary)
+                .focused($isFocused)
+                .submitLabel(.search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .onSubmit { isFocused = false }
+
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: HistoryMetrics.searchClearIcon, weight: .semibold))
+                        .foregroundStyle(Theme.Color.textTertiary)
+                        .frame(
+                            width: HistoryMetrics.searchClearHit,
+                            height: HistoryMetrics.searchClearHit
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Очистить поиск"))
+            }
+        }
+        .padding(.horizontal, Theme.Space.l)
+        .frame(
+            maxWidth: .infinity,
+            minHeight: HistoryMetrics.searchHeight,
+            alignment: .leading
+        )
+        .background(shape.fill(Theme.Color.inset))
+        .overlay(shape.strokeBorder(Theme.Color.outlineVariant, lineWidth: HistoryMetrics.border))
+    }
+}
+
 // MARK: - Models
 
 private struct DelayPoint: Identifiable {
@@ -180,6 +341,29 @@ private struct HistoryGroup: Identifiable {
     let records: [TripRecord]
 }
 
+/// Сегмент фильтра по задержке: отрицательная задержка считается «по графику».
+private enum HistoryDelayFilter: String, CaseIterable, Hashable {
+    case all
+    case late
+    case onTime
+
+    var title: String {
+        switch self {
+        case .all: return "Все"
+        case .late: return "С задержкой"
+        case .onTime: return "По графику"
+        }
+    }
+
+    func matches(_ record: TripRecord) -> Bool {
+        switch self {
+        case .all: return true
+        case .late: return record.delayMinutes > 0
+        case .onTime: return record.delayMinutes <= 0
+        }
+    }
+}
+
 // MARK: - Plurals
 
 /// Русские формы счётчика станций в строке истории.
@@ -190,6 +374,16 @@ private enum HistoryPlural {
         if last == 1 && lastTwo != 11 { return "станция" }
         if (2...4).contains(last) && !(12...14).contains(lastTwo) { return "станции" }
         return "станций"
+    }
+
+    static func trip(_ count: Int) -> String {
+        let last = count % 10
+        let lastTwo = count % 100
+        if last == 1 && lastTwo != 11 { return String(localized: "рейс") }
+        if (2...4).contains(last) && !(12...14).contains(lastTwo) {
+            return String(localized: "рейса")
+        }
+        return String(localized: "рейсов")
     }
 }
 

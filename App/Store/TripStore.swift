@@ -36,7 +36,9 @@ final class TripStore: ObservableObject {
 
     /// Последний завершённый рейс: источник для обратного рейса.
     /// Живёт до старта следующего рейса, на диск не пишется.
-    private(set) var lastFinishedTrip: Trip?
+    /// `@Published`: EmptyTripView и кнопка «Обратный рейс» должны обновиться,
+    /// когда рейс завершается или обратный рейс стартует.
+    @Published private(set) var lastFinishedTrip: Trip? = nil
 
     // MARK: Dependencies
 

@@ -56,3 +56,13 @@
 Дальние расписания больше не собираются офлайн: они приходят из Яндекс.Расписаний, когда пользователь включает источник в настройках (ключ), а встроенная сеть — только региональный пример.
 
 Яндекс.Расписание удалено по требованию; онлайн-график будет парситься с сайта РЖД.
+
+## Обновление после завершения рейса и ярлыки иконки — 2026-12-03
+
+- `TripStore.lastFinishedTrip` стал `@Published private(set)`: `EmptyTripView` и её кнопка «Обратный рейс» зависят от `canStartReverseTrip`, а без публикации вьюха не перерисовывалась после `endTrip()`/`startReverseTrip()`. Точки записи те же: `endTrip` ставит рейс, `startReverseTrip` очищает; `canStartReverseTrip` остаётся вычисляемым (`trip == nil && lastFinishedTrip != nil`).
+- `RootView` на возврате в `.active` вызывает `store.refresh()`: в фоне таймер не тикает, и без этого время на экране отставало до следующего тика (до 1 с, дольше — если таймер был разорван).
+- Ярлыки иконки объявлены в `project.yml` → `info.properties.UIApplicationShortcutItems` (статические, без `UIApplication.shared.shortcutItems`): новый рейс, история, обратный рейс. Шрифтовые иконки — SF Symbols 4 (`plus`, `clock.arrow.circlepath`, `arrow.uturn.backward`).
+- Обработка без `SceneDelegate`: `AppDelegate` через `@UIApplicationDelegateAdaptor` ловит `application(_:performActionFor:completionHandler:)`, кладёт тип в `AppDelegate.pendingAction` и постит `.konduktorQuickActionReceived`. `RootView` забирает действие в `onAppear`, по этому уведомлению и при переходе в `.active` — `QuickActions.consumePending(store:)` очищает `pendingAction` перед применением, поэтому действие не повторяется.
+- `QuickActions` (`@MainActor enum`, `handle(_:store:)`): `konduktor.newTrip` → `isShowingNewTrip = true`; `konduktor.history` → `.konduktorOpenHistory`; `konduktor.reverse` → `startReverseTrip()`, если `canStartReverseTrip`, иначе экран нового рейса. Неизвестный тип игнорируется.
+- Холодный старт по ярлыку: ярлык приходит в `UIScene.ConnectionOptions`, а SwiftUI-приложение без своего scene delegate их не отдаёт; `AppDelegate` дополнительно читает `launchOptions[.shortcutItem]` на случай не-сценового запуска. Если тип не дошёл, приложение открывается на «Рейсе» — ничего чужого не применяется.
+- «Открыть демо-рейс» в настройках (группа «Поведение»): только при `store.trip == nil`; иначе под строкой появляется «Сначала завершите рейс» (Haptics.warning). После `loadDemoTrip()` постится `.konduktorOpenTrip` — корень переключается на вкладку рейса.
