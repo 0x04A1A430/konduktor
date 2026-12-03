@@ -4,28 +4,45 @@ import Core
 
 // MARK: - Palette
 
-/// MapKit не умеет динамические цвета SwiftUI: карта всегда тёмная,
-/// поэтому токены темы разворачиваются один раз в тёмной схеме.
+/// MapKit не умеет динамические цвета SwiftUI: токены темы разворачиваются
+/// один раз в ту схему, в которой сейчас живёт карта.
 struct RouteMapPalette {
-    private let traits = UITraitCollection(userInterfaceStyle: .dark)
+    let style: UIUserInterfaceStyle
+
+    init(style: UIUserInterfaceStyle = .dark) {
+        self.style = style
+    }
+
+    private var traits: UITraitCollection {
+        UITraitCollection(userInterfaceStyle: style)
+    }
 
     func resolve(_ color: Color) -> UIColor {
         UIColor(color).resolvedColor(with: traits)
     }
 
+    var bg: UIColor { resolve(Theme.Color.bg) }
+    var bgSecondary: UIColor { resolve(Theme.Color.bgSecondary) }
+    var elevated: UIColor { resolve(Theme.Color.elevated) }
+    var border: UIColor { resolve(Theme.Color.border) }
     var accent: UIColor { resolve(Theme.Color.accent) }
     var onAccent: UIColor { resolve(Theme.Color.onAccent) }
     var passed: UIColor { resolve(Theme.Color.textTertiary) }
     var hollow: UIColor { resolve(Theme.Color.textSecondary) }
     var label: UIColor { resolve(Theme.Color.textPrimary) }
-    var casing: UIColor { UIColor.white.withAlphaComponent(0.10) }
+    var tertiary: UIColor { resolve(Theme.Color.textTertiary) }
+    var accentSubtle: UIColor { resolve(Theme.Color.accentSubtle) }
+    var accentText: UIColor { resolve(Theme.Color.accentText) }
+    var shadow: UIColor { resolve(Theme.Color.shadowSoft) }
+    /// Подложка линии: тот же фон карточки, без свечения и полутонов.
+    var casing: UIColor { bg }
 }
 
 // MARK: - Pin
 
 /// Станция на карте: точка, её роль в поездке и нужна ли подпись.
 struct RouteMapPin: Equatable {
-    enum Kind: Equatable { case passed, current, upcoming, technical }
+    enum Kind: Equatable { case passed, current, next, upcoming, technical }
 
     let id: UUID
     let name: String
@@ -43,21 +60,63 @@ struct RouteMapPin: Equatable {
     }
 }
 
+/// Выбранная станция в полноэкранном режиме: чип-подпись над точкой.
+struct RouteMapSelection: Equatable {
+    let id: UUID
+    let name: String
+    let detail: String?
+    let coordinate: CLLocationCoordinate2D
+
+    static func == (lhs: RouteMapSelection, rhs: RouteMapSelection) -> Bool {
+        lhs.id == rhs.id
+            && lhs.name == rhs.name
+            && lhs.detail == rhs.detail
+            && lhs.coordinate.latitude == rhs.coordinate.latitude
+            && lhs.coordinate.longitude == rhs.coordinate.longitude
+    }
+}
+
 // MARK: - Snapshot
+
+/// Сколько станций вообще рисовать: карточке хватает четырёх, полному экрану — всех.
+enum RouteMapPinScope {
+    case essential
+    case all
+}
+
+/// Один непрерывный кусок линии: между разрывами рисуем отдельные полилинии.
+struct RouteMapSegment: Equatable {
+    let path: [Coordinate]
+    let passed: [Coordinate]
+    let remaining: [Coordinate]
+}
 
 /// Всё, что карте нужно знать о поездке, одним снимком.
 struct RouteMapSnapshot {
     let path: [Coordinate]
-    let passed: [Coordinate]
-    let remaining: [Coordinate]
+    let segments: [RouteMapSegment]
+    let travelledFraction: Double
     let pins: [RouteMapPin]
     let train: Coordinate?
-    let mapRect: MKMapRect?
+    let wholeRect: MKMapRect?
+    let segmentRect: MKMapRect?
+    let segmentKey: String
     let currentStationName: String?
     let nextStationName: String?
+    let stationFractions: [Double?]
     let countdown: TimeInterval?
+    let isSimplified: Bool
+    /// Сколько перегонов выкинуто из рисунка: одноимённая станция из другого
+    /// региона даёт скачок на сотни километров, такой перегон — не путь.
+    let gapCount: Int
 
     var isUsable: Bool { path.count >= 2 }
+
+    /// Камера по умолчанию: текущий перегон, а не весь маршрут.
+    var cameraRect: MKMapRect? { segmentRect ?? wholeRect }
+
+    /// Линия приблизительная: прямые между станциями или выкинутые перегоны.
+    var isApproximate: Bool { isSimplified || gapCount > 0 }
 }
 
 // MARK: - Composer
@@ -65,18 +124,57 @@ struct RouteMapSnapshot {
 /// Снимок строится одинаково для карточки и для полноэкранного режима.
 enum RouteMapComposer {
 
-    static func snapshot(runtime: TripRuntime, path: RoutePath?) -> RouteMapSnapshot? {
+    /// Перегон длиннее этого не рисуем: почти всегда это одноимённая станция
+    /// из другого региона, а не реальный путь. Лучше разрыв, чем прямая на 1000 км.
+    static let maxHopKilometres: Double = 200
+
+    static func snapshot(
+        runtime: TripRuntime,
+        path: RoutePath?,
+        scope: RouteMapPinScope = .all
+    ) -> RouteMapSnapshot? {
         guard let route = path, route.points.count >= 2 else { return nil }
         let points = route.points
         let fractions = RouteGeometry.fractions(of: runtime.trip.stations, on: points)
         let travelled = travelledFraction(runtime: runtime, fractions: fractions)
-        let split = RouteGeometry.split(points, at: travelled)
+        let layout = drawnSpans(runtime: runtime, fractions: fractions)
+
+        var train = snapped(
+            RouteGeometry.position(
+                on: points,
+                stationFractions: fractions,
+                tripProgress: runtime.progress
+            ),
+            onto: points
+        )
+        train = keptInsideSpans(train, spans: layout, on: points)
+
+        let segments: [RouteMapSegment] = layout.spans.compactMap { span in
+            let segmentPath = slice(points, from: span.lower, to: span.upper)
+            guard segmentPath.count >= 2 else { return nil }
+
+            let passedEnd = min(max(travelled, span.lower), span.upper)
+            let passed = slice(points, from: span.lower, to: passedEnd)
+            let remaining = slice(points, from: passedEnd, to: span.upper)
+
+            return RouteMapSegment(
+                path: segmentPath,
+                passed: passed,
+                remaining: remaining
+            )
+        }
+
+        let lastIndex = runtime.trip.stations.indices.last
+        let essential: Set<Int> = Set(
+            [runtime.currentIndex, runtime.nextIndex, runtime.previousIndex, lastIndex]
+                .compactMap { $0 }
+        )
 
         var pins: [RouteMapPin] = []
-        let lastIndex = runtime.trip.stations.indices.last
         for index in runtime.trip.stations.indices {
             guard fractions.indices.contains(index), let fraction = fractions[index] else { continue }
             guard let point = coordinate(at: fraction, on: points) else { continue }
+            if scope == .essential, !essential.contains(index) { continue }
             let station = runtime.trip.stations[index]
             pins.append(
                 RouteMapPin(
@@ -84,29 +182,38 @@ enum RouteMapComposer {
                     name: station.name,
                     coordinate: CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude),
                     kind: kind(index: index, runtime: runtime, isTechnical: station.isTechnical),
-                    showsTitle: index == runtime.currentIndex
+                    showsTitle: scope == .essential
+                        || index == runtime.currentIndex
                         || index == runtime.nextIndex
                         || index == lastIndex
                 )
             )
         }
 
-        let train = RouteGeometry.position(
-            on: points,
-            stationFractions: fractions,
-            tripProgress: runtime.progress
+        let camera = cameraSegment(
+            runtime: runtime,
+            fractions: fractions,
+            points: points,
+            spans: layout.spans,
+            train: train
         )
+        let drawn = segments.flatMap { $0.path }
 
         return RouteMapSnapshot(
             path: points,
-            passed: split.passed,
-            remaining: split.remaining,
+            segments: segments,
+            travelledFraction: travelled,
             pins: pins,
             train: train,
-            mapRect: mapRect(for: points),
+            wholeRect: mapRect(for: drawn, minimumMeters: 400),
+            segmentRect: camera?.rect,
+            segmentKey: camera?.key ?? "whole",
             currentStationName: runtime.currentStation?.name ?? runtime.nextStation?.name,
             nextStationName: runtime.nextStation?.name,
-            countdown: runtime.countdown
+            stationFractions: fractions,
+            countdown: runtime.countdown,
+            isSimplified: route.isSimplified,
+            gapCount: layout.gapCount
         )
     }
 
@@ -128,11 +235,165 @@ enum RouteMapComposer {
 
     private static func kind(index: Int, runtime: TripRuntime, isTechnical: Bool) -> RouteMapPin.Kind {
         if isTechnical { return .technical }
-        if index == runtime.currentIndex || index == runtime.nextIndex { return .current }
+        if index == runtime.currentIndex { return .current }
+        if index == runtime.nextIndex { return .next }
         if runtime.stations.indices.contains(index), runtime.stations[index].status == .passed {
             return .passed
         }
         return .upcoming
+    }
+
+    // MARK: Drawn geometry
+
+    /// Непрерывные куски пути и число выкинутых разрывов.
+    private struct Layout {
+        let spans: [(lower: Double, upper: Double)]
+        let gapCount: Int
+    }
+
+    /// Идём по станциям, у которых есть координата. Скачок длиннее
+    /// `maxHopKilometres` закрывает текущий кусок: через него линию не тянем.
+    private static func drawnSpans(runtime: TripRuntime, fractions: [Double?]) -> Layout {
+        var cuts: [(lower: Double, upper: Double)] = []
+        var previous: (fraction: Double, coordinate: Coordinate)?
+
+        for index in runtime.trip.stations.indices {
+            guard fractions.indices.contains(index), let fraction = fractions[index] else { continue }
+            guard let coordinate = CoordinateResolver.coordinate(for: runtime.trip.stations[index]) else {
+                continue
+            }
+
+            if let previous {
+                let kilometres = RouteGeometry.distanceKilometres(previous.coordinate, coordinate)
+                if kilometres > maxHopKilometres {
+                    let lower = min(previous.fraction, fraction)
+                    let upper = max(previous.fraction, fraction)
+                    if upper - lower > 1e-6 {
+                        cuts.append((lower, upper))
+                    }
+                }
+            }
+            previous = (fraction, coordinate)
+        }
+
+        guard !cuts.isEmpty else {
+            return Layout(spans: [(0, 1)], gapCount: 0)
+        }
+
+        let sorted = cuts.sorted { $0.lower < $1.lower }
+        var merged: [(lower: Double, upper: Double)] = []
+        for cut in sorted {
+            if let last = merged.last, cut.lower <= last.upper {
+                merged[merged.count - 1] = (last.lower, max(last.upper, cut.upper))
+            } else {
+                merged.append(cut)
+            }
+        }
+
+        var spans: [(lower: Double, upper: Double)] = []
+        var cursor = 0.0
+        for cut in merged {
+            if cut.lower > cursor + 1e-6 {
+                spans.append((cursor, cut.lower))
+            }
+            cursor = max(cursor, cut.upper)
+        }
+        if cursor < 1 - 1e-6 {
+            spans.append((cursor, 1))
+        }
+
+        return Layout(spans: spans, gapCount: merged.count)
+    }
+
+    /// Кусок пути между двумя долями: сохраняет реальные вершины полилинии.
+    private static func slice(_ path: [Coordinate], from: Double, to: Double) -> [Coordinate] {
+        let lower = min(max(from, 0), 1)
+        let upper = min(max(to, 0), 1)
+        guard path.count >= 2, upper - lower > 1e-9 else { return [] }
+
+        let total = RouteGeometry.totalKilometres(path)
+        guard total > 0 else { return [] }
+
+        let startTarget = total * lower
+        let endTarget = total * upper
+        var travelled = 0.0
+        var result: [Coordinate] = []
+
+        for index in 0..<(path.count - 1) {
+            let a = path[index]
+            let b = path[index + 1]
+            let segment = RouteGeometry.distanceKilometres(a, b)
+            let segmentEnd = travelled + segment
+
+            if segmentEnd > startTarget && travelled < endTarget {
+                let localStart = segment > 0 ? min(max((startTarget - travelled) / segment, 0), 1) : 0
+                let localEnd = segment > 0 ? min(max((endTarget - travelled) / segment, 0), 1) : 0
+                let first = RouteGeometry.interpolate(a, b, fraction: localStart)
+                if result.last.map({ !same($0, first) }) ?? true {
+                    result.append(first)
+                }
+                if localEnd > localStart + 1e-9 {
+                    result.append(RouteGeometry.interpolate(a, b, fraction: localEnd))
+                }
+            }
+            travelled = segmentEnd
+        }
+        return result
+    }
+
+    private static func same(_ lhs: Coordinate, _ rhs: Coordinate) -> Bool {
+        abs(lhs.latitude - rhs.latitude) < 1e-9 && abs(lhs.longitude - rhs.longitude) < 1e-9
+    }
+
+    /// Доля пути, на которой лежит точка (по проекции на полилинию).
+    private static func fraction(
+        of point: Coordinate,
+        on path: [Coordinate],
+        totalKilometres: Double
+    ) -> Double? {
+        guard path.count >= 2, totalKilometres > 0 else { return nil }
+        guard let projection = RouteGeometry.project(point, onto: path),
+              projection.segmentIndex >= 0,
+              projection.segmentIndex + 1 < path.count else { return nil }
+
+        var travelled = 0.0
+        if projection.segmentIndex > 0 {
+            for index in 0..<projection.segmentIndex {
+                travelled += RouteGeometry.distanceKilometres(path[index], path[index + 1])
+            }
+        }
+        let segment = RouteGeometry.distanceKilometres(
+            path[projection.segmentIndex],
+            path[projection.segmentIndex + 1]
+        )
+        travelled += segment * min(max(projection.fraction, 0), 1)
+        return min(1, max(0, travelled / totalKilometres))
+    }
+
+    /// Поезд не должен висеть над выкинутым перегоном: подтягиваем его
+    /// к концу предыдущего нарисованного куска.
+    private static func keptInsideSpans(
+        _ train: Coordinate?,
+        spans: Layout,
+        on path: [Coordinate]
+    ) -> Coordinate? {
+        guard let train else { return nil }
+        let total = RouteGeometry.totalKilometres(path)
+        guard total > 0 else { return nil }
+
+        guard let fraction = fraction(of: train, on: path, totalKilometres: total) else {
+            return train
+        }
+        if spans.spans.contains(where: { fraction >= $0.lower - 1e-6 && fraction <= $0.upper + 1e-6 }) {
+            return train
+        }
+        if let before = spans.spans.last(where: { $0.upper < fraction }) {
+            return coordinate(at: before.upper, on: path)
+        }
+        if let first = spans.spans.first {
+            return coordinate(at: first.lower, on: path)
+        }
+        return nil
     }
 
     /// Координата на доле пути: интерполяция по накопленным километрам.
@@ -156,8 +417,53 @@ enum RouteMapComposer {
         return path.last
     }
 
-    /// Прямоугольник всего маршрута; короткие отрезки принудительно расширяем.
-    static func mapRect(for points: [Coordinate]) -> MKMapRect? {
+    /// Поезд обязан стоять на линии: подтягиваем точку к пути, если она рядом.
+    /// Дальше трёх километров снап был бы уже выдумкой — оставляем как есть.
+    private static func snapped(_ point: Coordinate?, onto path: [Coordinate]) -> Coordinate? {
+        guard let point else { return nil }
+        guard let projection = RouteGeometry.project(point, onto: path),
+              projection.distanceMeters <= 3_000 else { return point }
+        return projection.coordinate
+    }
+
+    /// Перегон «текущая → следующая», но только по нарисованным кускам.
+    /// `nil`, если перегона нет, станций меньше трёх или перегон выкинут.
+    private static func cameraSegment(
+        runtime: TripRuntime,
+        fractions: [Double?],
+        points: [Coordinate],
+        spans: [(lower: Double, upper: Double)],
+        train: Coordinate?
+    ) -> (rect: MKMapRect, key: String)? {
+        guard runtime.trip.stations.count >= 3 else { return nil }
+        guard let current = runtime.currentIndex,
+              let next = runtime.nextIndex,
+              current != next,
+              fractions.indices.contains(current),
+              fractions.indices.contains(next),
+              let from = fractions[current],
+              let to = fractions[next] else { return nil }
+
+        let lower = min(from, to)
+        let upper = max(from, to)
+
+        var coordinates: [Coordinate] = []
+        for span in spans where span.upper > lower && span.lower < upper {
+            coordinates.append(contentsOf: slice(
+                points,
+                from: max(lower, span.lower),
+                to: min(upper, span.upper)
+            ))
+        }
+        guard coordinates.count >= 2 else { return nil }
+        if let train { coordinates.append(train) }
+
+        guard let rect = mapRect(for: coordinates, minimumMeters: 6_000) else { return nil }
+        return (rect, "segment:\(current)-\(next)")
+    }
+
+    /// Прямоугольник точек; короткие отрезки принудительно расширяем.
+    static func mapRect(for points: [Coordinate], minimumMeters: Double) -> MKMapRect? {
         guard let first = points.first else { return nil }
 
         var rect = MKMapRect.null
@@ -169,7 +475,7 @@ enum RouteMapComposer {
         }
         guard !rect.isNull else { return nil }
 
-        let minimum = 400 * MKMapPointsPerMeterAtLatitude(first.latitude)
+        let minimum = minimumMeters * MKMapPointsPerMeterAtLatitude(first.latitude)
         if rect.width < minimum { rect = rect.insetBy(dx: -(minimum - rect.width) / 2, dy: 0) }
         if rect.height < minimum { rect = rect.insetBy(dx: 0, dy: -(minimum - rect.height) / 2) }
         return rect
@@ -188,6 +494,8 @@ struct RouteMapCard: View {
     private let onSelectStation: ((UUID) -> Void)?
     private let onOpen: (() -> Void)?
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var loader = RouteGeometryLoader.shared
 
     init(
@@ -204,34 +512,46 @@ struct RouteMapCard: View {
         self.onOpen = onOpen
     }
 
+    private var palette: RouteMapPalette {
+        RouteMapPalette(style: colorScheme == .dark ? .dark : .light)
+    }
+
+    /// Отступы камеры: заголовок сверху, кнопка снизу, воздух по бокам.
     private var insets: UIEdgeInsets {
-        UIEdgeInsets(top: 32, left: 24, bottom: 32, right: 24)
+        UIEdgeInsets(top: 64, left: 32, bottom: 40, right: 32)
+    }
+
+    /// Рейс завершён — позиция поезда уже не «по расписанию».
+    private var isFinished: Bool {
+        if case .finished = runtime.phase { return true }
+        return false
     }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
 
         ZStack {
-            if let snapshot = RouteMapComposer.snapshot(runtime: runtime, path: loader.path) {
+            if let snapshot = RouteMapComposer.snapshot(
+                runtime: runtime,
+                path: loader.path,
+                scope: .essential
+            ) {
                 mapLayer
                 if !interactive, onOpen != nil {
                     tapCatcher
                 }
                 chrome(snapshot)
             } else if loader.isLoading {
-                // Пока геометрия грузится, не пугаем «недоступен» — просто держим фон.
-                Color.clear
+                RouteMapLoading()
             } else {
                 RouteMapPlaceholder()
             }
         }
         .frame(maxWidth: .infinity)
         .frame(height: height)
-        .background(Theme.Color.surface2)
+        .background(Theme.Color.bgSecondary)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: 1))
-        .shadow(color: Theme.Color.elevatedShadow, radius: 22, x: 0, y: 8)
-        .shadow(color: Theme.Color.elevatedShadowTight, radius: 2, x: 0, y: 1)
+        .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: 1))
         .contentShape(shape)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Карта маршрута")
@@ -245,14 +565,19 @@ struct RouteMapCard: View {
     private var mapLayer: some View {
         TimelineView(.periodic(from: runtime.now, by: 1)) { _ in
             RouteMapSurface(
-                snapshot: RouteMapComposer.snapshot(runtime: runtime, path: loader.path),
+                snapshot: RouteMapComposer.snapshot(
+                    runtime: runtime,
+                    path: loader.path,
+                    scope: .essential
+                ),
                 interactive: interactive,
-                follow: false,
+                followsSegment: true,
                 focusTick: 0,
                 fitTick: 0,
                 insets: insets,
-                onSelectStation: onSelectStation,
-                onUserInteraction: nil
+                colorScheme: colorScheme,
+                reduceMotion: reduceMotion,
+                onSelectStation: onSelectStation
             )
         }
     }
@@ -272,66 +597,85 @@ struct RouteMapCard: View {
 
     private func chrome(_ snapshot: RouteMapSnapshot) -> some View {
         ZStack {
-            labelChip(Text("КАРТА"))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(10)
-                .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("КАРТА")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(Color(uiColor: palette.tertiary))
 
-            if loader.path?.isSimplified == true {
-                Text("упрощённо")
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(Theme.Color.textSecondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Theme.Color.surface.opacity(0.7)))
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(10)
-                    .allowsHitTesting(false)
+                if let line = relativeLine(snapshot) {
+                    line
+                        .font(Theme.Typo.sectionTitle)
+                        .foregroundStyle(Color(uiColor: palette.label))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+
+                if !isFinished {
+                    Text("позиция по расписанию")
+                        .font(.system(size: 10, weight: .regular))
+                        .foregroundStyle(Color(uiColor: palette.tertiary))
+                        .lineLimit(1)
+                }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color(uiColor: palette.bg).opacity(0.8))
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(Theme.Space.m)
+            .allowsHitTesting(false)
 
-            if let name = snapshot.currentStationName {
-                legendChip(name)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .padding(10)
+            if snapshot.isApproximate {
+                simplifiedBadge(snapshot)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(Theme.Space.m)
                     .allowsHitTesting(false)
             }
 
             if onOpen != nil {
                 expandButton
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(10)
+                    .padding(Theme.Space.m)
             }
         }
     }
 
-    private func labelChip(_ text: Text) -> some View {
-        text
-            .font(.system(size: 11, weight: .semibold))
-            .tracking(Theme.Metric.captionTracking)
-            .foregroundStyle(Theme.Color.textSecondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(Theme.Color.surface.opacity(0.8)))
-            .fixedSize()
+    /// «до Ртищево-1 · 41 мин» — честный ответ, что происходит, без открытия.
+    private func relativeLine(_ snapshot: RouteMapSnapshot) -> Text? {
+        guard let name = snapshot.nextStationName else { return nil }
+        guard let countdown = snapshot.countdown, countdown > 0 else {
+            return Text(name)
+        }
+        let minutes = max(1, Int((countdown / 60).rounded(.up)))
+        if minutes < 60 {
+            return Text("до \(name) · \(minutes) мин")
+        }
+        if minutes % 60 == 0 {
+            return Text("до \(name) · \(minutes / 60) ч")
+        }
+        return Text("до \(name) · \(minutes / 60) ч \(minutes % 60) мин")
     }
 
-    private func legendChip(_ name: String) -> some View {
-        HStack(spacing: Theme.Space.inline) {
-            Circle()
-                .fill(Theme.Color.accent)
-                .frame(width: 6, height: 6)
-
-            Text(name)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.Color.textPrimary)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(Theme.Color.surface.opacity(0.8)))
-        .fixedSize()
-        .accessibilityElement(children: .combine)
+    /// Линия приблизительная: прямые между станциями или выкинутые перегоны.
+    private func simplifiedBadge(_ snapshot: RouteMapSnapshot) -> some View {
+        Text("схема")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Color(uiColor: palette.accentText))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color(uiColor: palette.accentSubtle))
+            )
+            .fixedSize()
+            .accessibilityLabel {
+                snapshot.gapCount > 0
+                    ? Text("Схема: часть пути не показана")
+                    : Text("Схема: линия упрощена")
+            }
     }
 
     private var expandButton: some View {
@@ -340,14 +684,32 @@ struct RouteMapCard: View {
             onOpen?()
         } label: {
             Image(systemName: "arrow.up.left.and.arrow.down.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.Color.textPrimary)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color(uiColor: palette.label))
                 .frame(width: 30, height: 30)
-                .glassSurface(in: Circle(), interactive: true)
+                .background(Circle().fill(Color(uiColor: palette.bgSecondary)))
+                .overlay(Circle().strokeBorder(Color(uiColor: palette.border), lineWidth: 1))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Открыть карту на весь экран")
+    }
+}
+
+// MARK: - Loading
+
+/// Пока геометрия грузится — ровная плашка вместо пугающей пустоты.
+struct RouteMapLoading: View {
+    var body: some View {
+        ZStack {
+            Theme.Color.bgSecondary
+            Text("Загружаем маршрут…")
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textSecondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Загружаем маршрут…")
     }
 }
 
@@ -361,14 +723,18 @@ struct RouteMapPlaceholder: View {
                 .foregroundStyle(Theme.Color.textTertiary)
                 .accessibilityHidden(true)
 
-            Text("Маршрут на карте недоступен")
-                .font(Theme.Typo.footnote)
+            Text("Маршрут недоступен")
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.Color.textSecondary)
+
+            Text("Нет координат станций")
+                .font(Theme.Typo.micro)
+                .foregroundStyle(Theme.Color.textTertiary)
                 .multilineTextAlignment(.center)
         }
         .padding(Theme.Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.Color.surface2)
+        .background(Theme.Color.bgSecondary)
         .accessibilityElement(children: .combine)
     }
 }
@@ -380,30 +746,45 @@ struct RouteMapPlaceholder: View {
 struct RouteMapSurface: UIViewRepresentable {
     let snapshot: RouteMapSnapshot?
     let interactive: Bool
-    let follow: Bool
+    let followsSegment: Bool
     let focusTick: Int
     let fitTick: Int
     let insets: UIEdgeInsets
+    let colorScheme: ColorScheme
+    let reduceMotion: Bool
+    let selection: RouteMapSelection?
     let onSelectStation: ((UUID) -> Void)?
+    let onOpenStation: ((UUID) -> Void)?
+    let onClearSelection: (() -> Void)?
     let onUserInteraction: (() -> Void)?
 
     init(
         snapshot: RouteMapSnapshot?,
         interactive: Bool,
-        follow: Bool,
+        followsSegment: Bool,
         focusTick: Int,
         fitTick: Int,
         insets: UIEdgeInsets,
-        onSelectStation: ((UUID) -> Void)?,
+        colorScheme: ColorScheme,
+        reduceMotion: Bool = false,
+        selection: RouteMapSelection? = nil,
+        onSelectStation: ((UUID) -> Void)? = nil,
+        onOpenStation: ((UUID) -> Void)? = nil,
+        onClearSelection: (() -> Void)? = nil,
         onUserInteraction: (() -> Void)? = nil
     ) {
         self.snapshot = snapshot
         self.interactive = interactive
-        self.follow = follow
+        self.followsSegment = followsSegment
         self.focusTick = focusTick
         self.fitTick = fitTick
         self.insets = insets
+        self.colorScheme = colorScheme
+        self.reduceMotion = reduceMotion
+        self.selection = selection
         self.onSelectStation = onSelectStation
+        self.onOpenStation = onOpenStation
+        self.onClearSelection = onClearSelection
         self.onUserInteraction = onUserInteraction
     }
 
@@ -414,7 +795,7 @@ struct RouteMapSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> MKMapView {
         let map = RouteMapView(frame: .zero)
         map.delegate = context.coordinator
-        map.overrideUserInterfaceStyle = .dark
+        map.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
 
         let configuration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         configuration.pointOfInterestFilter = .excludingAll
@@ -439,9 +820,14 @@ struct RouteMapSurface: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.map = map
         coordinator.interactive = interactive
+        coordinator.followsSegment = followsSegment
+        coordinator.reduceMotion = reduceMotion
         coordinator.onSelectStation = onSelectStation
+        coordinator.onOpenStation = onOpenStation
+        coordinator.onClearSelection = onClearSelection
         coordinator.onUserInteraction = onUserInteraction
 
+        map.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
         map.isZoomEnabled = interactive
         map.isScrollEnabled = interactive
         map.isRotateEnabled = false
@@ -450,10 +836,11 @@ struct RouteMapSurface: UIViewRepresentable {
         coordinator.sync(
             map: map,
             snapshot: snapshot,
-            follow: follow,
+            followsSegment: followsSegment,
             focusTick: focusTick,
             fitTick: fitTick,
-            insets: insets
+            insets: insets,
+            selection: selection
         )
     }
 
@@ -463,6 +850,8 @@ struct RouteMapSurface: UIViewRepresentable {
         map.removeOverlays(map.overlays)
         coordinator.map = nil
         coordinator.onSelectStation = nil
+        coordinator.onOpenStation = nil
+        coordinator.onClearSelection = nil
         coordinator.onUserInteraction = nil
     }
 }
@@ -482,19 +871,27 @@ final class RouteMapView: MKMapView {
 
 extension RouteMapSurface {
 
-    final class Coordinator: NSObject, MKMapViewDelegate {
+    final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         weak var map: MKMapView?
         var onSelectStation: ((UUID) -> Void)?
+        var onOpenStation: ((UUID) -> Void)?
+        var onClearSelection: (() -> Void)?
         var onUserInteraction: (() -> Void)?
         var interactive = false
+        var followsSegment = false
+        var reduceMotion = false
 
         private var appliedPath: [Coordinate]?
-        private var appliedPassedCount = -1
+        private var appliedSegmentPaths: [[Coordinate]] = []
+        private var appliedSplit: Double = -1
         private var appliedPins: [RouteMapPin] = []
         private var revealed: Set<UUID> = []
+        private var appliedSelection: RouteMapSelection?
+        private var calloutAnnotation: StationCalloutAnnotation?
         private var trainAnnotation: TrainAnnotation?
-        private var fittedPath: [Coordinate]?
+        private var fittedKey: String?
         private var pendingRect: MKMapRect?
+        private var pendingKey: String?
         private var pendingInsets: UIEdgeInsets = .zero
         private var lastPath: [Coordinate]?
         private var lastFocusTick: Int?
@@ -504,14 +901,21 @@ extension RouteMapSurface {
         /// true, пока не придёт колбэк от нашей же смены камеры.
         private var ignoreNextRegionChange = false
 
+        // MARK: Attach
+
         func attach(to map: MKMapView) {
             (map as? RouteMapView)?.onLayout = { [weak self, weak map] in
                 guard let self, let map, self.pendingRect != nil else { return }
-                // Вписываем маршрут после раскладки, вне её собственного прохода.
+                // Вписываем кадр после раскладки, вне её собственного прохода.
                 DispatchQueue.main.async {
                     self.applyPendingCamera(map: map)
                 }
             }
+
+            let tap = UITapGestureRecognizer(target: self, action: #selector(handleMapTap(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delegate = self
+            map.addGestureRecognizer(tap)
         }
 
         // MARK: Sync
@@ -519,10 +923,11 @@ extension RouteMapSurface {
         func sync(
             map: MKMapView,
             snapshot: RouteMapSnapshot?,
-            follow: Bool,
+            followsSegment: Bool,
             focusTick: Int,
             fitTick: Int,
-            insets: UIEdgeInsets
+            insets: UIEdgeInsets,
+            selection: RouteMapSelection?
         ) {
             guard let snapshot else {
                 clear(map)
@@ -532,9 +937,23 @@ extension RouteMapSurface {
             lastPath = snapshot.path
 
             let pathChanged = appliedPath != snapshot.path
-            if pathChanged || appliedPassedCount != snapshot.passed.count {
+            let geometryChanged = pathChanged || segmentPathsChanged(snapshot.segments)
+            let splitMoved = abs(appliedSplit - snapshot.travelledFraction) > 0.002
+
+            if pathChanged {
                 appliedPath = snapshot.path
-                appliedPassedCount = snapshot.passed.count
+                appliedPins = []
+                revealed.removeAll()
+                removeCallout(map: map)
+                appliedSelection = nil
+                // Новая геометрия (в том числе другая поездка) — вписываем заново,
+                // даже если перегон остался тем же по счёту.
+                fittedKey = nil
+            }
+
+            if geometryChanged || splitMoved {
+                appliedSegmentPaths = snapshot.segments.map { $0.path }
+                appliedSplit = snapshot.travelledFraction
                 rebuildOverlays(map: map, snapshot: snapshot)
             }
 
@@ -544,29 +963,28 @@ extension RouteMapSurface {
             }
 
             moveTrain(map: map, to: snapshot.train)
+            applySelection(map: map, selection)
 
             let focusChanged = lastFocusTick.map { $0 != focusTick } ?? false
             let fitChanged = lastFitTick.map { $0 != fitTick } ?? false
             lastFocusTick = focusTick
             lastFitTick = fitTick
 
-            guard let rect = snapshot.mapRect else { return }
+            guard let rect = snapshot.cameraRect else { return }
 
-            if fittedPath != snapshot.path {
-                guard canFit(map) else {
-                    pendingRect = rect
-                    pendingInsets = insets
-                    return
-                }
-                let animated = fittedPath != nil
-                fittedPath = snapshot.path
-                applyCamera(map: map, rect: rect, insets: insets, animated: animated)
+            if fitChanged {
+                apply(
+                    camera: snapshot.wholeRect ?? rect,
+                    key: "whole",
+                    map: map,
+                    insets: insets
+                )
             } else if focusChanged {
-                focusTrain(map: map, snapshot: snapshot, animated: true)
-            } else if fitChanged {
-                applyCamera(map: map, rect: rect, insets: insets, animated: true)
-            } else if follow {
-                keepTrainVisible(map: map, snapshot: snapshot, animated: true)
+                // Держим ключ перегона, чтобы следующий тик не отъехал обратно.
+                fittedKey = snapshot.segmentKey
+                focusTrain(map: map, snapshot: snapshot, animated: !reduceMotion)
+            } else if followsSegment, fittedKey != snapshot.segmentKey {
+                apply(camera: rect, key: snapshot.segmentKey, map: map, insets: insets)
             }
         }
 
@@ -574,10 +992,16 @@ extension RouteMapSurface {
             if !map.overlays.isEmpty { map.removeOverlays(map.overlays) }
             if !map.annotations.isEmpty { map.removeAnnotations(map.annotations) }
             trainAnnotation = nil
+            calloutAnnotation = nil
+            appliedSelection = nil
             appliedPath = nil
-            appliedPassedCount = -1
+            appliedSegmentPaths = []
+            appliedSplit = -1
             appliedPins = []
-            fittedPath = nil
+            revealed.removeAll()
+            fittedKey = nil
+            pendingRect = nil
+            pendingKey = nil
             expectedRegion = nil
             hasAppliedCamera = false
         }
@@ -588,10 +1012,24 @@ extension RouteMapSurface {
             map.bounds.width >= 1 && map.bounds.height >= 1
         }
 
+        private func apply(camera rect: MKMapRect, key: String, map: MKMapView, insets: UIEdgeInsets) {
+            guard canFit(map) else {
+                pendingRect = rect
+                pendingKey = key
+                pendingInsets = insets
+                return
+            }
+            let animated = fittedKey != nil && !reduceMotion
+            fittedKey = key
+            applyCamera(map: map, rect: rect, insets: insets, animated: animated)
+        }
+
         private func applyPendingCamera(map: MKMapView) {
             guard let rect = pendingRect, canFit(map) else { return }
+            let key = pendingKey ?? fittedKey ?? "whole"
             pendingRect = nil
-            fittedPath = lastPath
+            pendingKey = nil
+            fittedKey = key
             applyCamera(map: map, rect: rect, insets: pendingInsets, animated: false)
         }
 
@@ -604,41 +1042,15 @@ extension RouteMapSurface {
 
         private func focusTrain(map: MKMapView, snapshot: RouteMapSnapshot, animated: Bool) {
             guard let train = snapshot.train else {
-                if let rect = snapshot.mapRect {
+                if let rect = snapshot.cameraRect {
                     applyCamera(map: map, rect: rect, insets: .zero, animated: animated)
                 }
                 return
             }
 
             let coordinate = CLLocationCoordinate2D(latitude: train.latitude, longitude: train.longitude)
-            let current = map.region.span
-            let span = MKCoordinateSpan(
-                latitudeDelta: min(max(current.latitudeDelta, 0.02), 0.18),
-                longitudeDelta: min(max(current.longitudeDelta, 0.02), 0.18)
-            )
+            let span = MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
             map.setRegion(MKCoordinateRegion(center: coordinate, span: span), animated: animated)
-            expectedRegion = map.region
-            ignoreNextRegionChange = true
-            hasAppliedCamera = true
-        }
-
-        /// Режим слежения: камера сдвигается, только когда поезд ушёл из центральной зоны.
-        private func keepTrainVisible(map: MKMapView, snapshot: RouteMapSnapshot, animated: Bool) {
-            guard let train = snapshot.train else { return }
-
-            let point = MKMapPoint(
-                CLLocationCoordinate2D(latitude: train.latitude, longitude: train.longitude)
-            )
-            let visible = map.visibleMapRect
-            guard visible.width > 0, visible.height > 0 else { return }
-
-            let inner = visible.insetBy(dx: visible.width * 0.25, dy: visible.height * 0.25)
-            guard !inner.contains(point) else { return }
-
-            var target = visible
-            target.origin.x = point.x - visible.width / 2
-            target.origin.y = point.y - visible.height / 2
-            map.setVisibleMapRect(target, animated: animated)
             expectedRegion = map.region
             ignoreNextRegionChange = true
             hasAppliedCamera = true
@@ -649,9 +1061,19 @@ extension RouteMapSurface {
         private func rebuildOverlays(map: MKMapView, snapshot: RouteMapSnapshot) {
             if !map.overlays.isEmpty { map.removeOverlays(map.overlays) }
 
-            addPolyline(map: map, coordinates: snapshot.path, title: Line.casing)
-            addPolyline(map: map, coordinates: snapshot.passed, title: Line.passed)
-            addPolyline(map: map, coordinates: snapshot.remaining, title: Line.remaining)
+            for segment in snapshot.segments {
+                addPolyline(map: map, coordinates: segment.path, title: Line.casing)
+                addPolyline(map: map, coordinates: segment.passed, title: Line.passed)
+                addPolyline(map: map, coordinates: segment.remaining, title: Line.remaining)
+            }
+        }
+
+        private func segmentPathsChanged(_ segments: [RouteMapSegment]) -> Bool {
+            guard appliedSegmentPaths.count == segments.count else { return true }
+            for index in segments.indices where appliedSegmentPaths[index] != segments[index].path {
+                return true
+            }
+            return false
         }
 
         private func addPolyline(map: MKMapView, coordinates: [Coordinate], title: String) {
@@ -699,7 +1121,7 @@ extension RouteMapSurface {
             guard old.latitude != target.latitude || old.longitude != target.longitude else { return }
 
             annotation.coordinate = target
-            guard let view = map.view(for: annotation) else { return }
+            guard !reduceMotion, let view = map.view(for: annotation) else { return }
 
             let from = map.convert(old, toPointTo: map)
             let to = map.convert(target, toPointTo: map)
@@ -714,16 +1136,76 @@ extension RouteMapSurface {
             }
         }
 
+        // MARK: Selection
+
+        private func applySelection(_ map: MKMapView, _ selection: RouteMapSelection?) {
+            guard appliedSelection != selection else { return }
+            appliedSelection = selection
+            removeCallout(map: map)
+
+            guard let selection else { return }
+            let annotation = StationCalloutAnnotation(selection: selection)
+            calloutAnnotation = annotation
+            map.addAnnotation(annotation)
+        }
+
+        private func removeCallout(map: MKMapView) {
+            guard let calloutAnnotation else {
+                self.calloutAnnotation = nil
+                return
+            }
+            map.removeAnnotation(calloutAnnotation)
+            self.calloutAnnotation = nil
+        }
+
+        // MARK: Gestures
+
+        @objc private func handleMapTap(_ recognizer: UITapGestureRecognizer) {
+            guard interactive, recognizer.state == .ended else { return }
+            onClearSelection?()
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            var candidate: UIView? = touch.view
+            while let current = candidate {
+                if current is MKAnnotationView { return false }
+                candidate = current.superview
+            }
+            return true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+
         // MARK: Delegate
 
+        private func palette(for map: MKMapView) -> RouteMapPalette {
+            RouteMapPalette(style: map.overrideUserInterfaceStyle == .light ? .light : .dark)
+        }
+
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            let palette = RouteMapPalette()
+            let palette = palette(for: mapView)
 
             if let train = annotation as? TrainAnnotation {
                 let view = (mapView.dequeueReusableAnnotationView(withIdentifier: TrainMarkerView.reuseID) as? TrainMarkerView)
                     ?? TrainMarkerView(annotation: train, reuseIdentifier: TrainMarkerView.reuseID)
                 view.annotation = train
                 view.apply(palette: palette)
+                return view
+            }
+
+            if let callout = annotation as? StationCalloutAnnotation {
+                let view = (mapView.dequeueReusableAnnotationView(withIdentifier: StationCalloutView.reuseID) as? StationCalloutView)
+                    ?? StationCalloutView(annotation: callout, reuseIdentifier: StationCalloutView.reuseID)
+                view.annotation = callout
+                view.configure(selection: callout.selection, palette: palette)
                 return view
             }
 
@@ -735,7 +1217,8 @@ extension RouteMapSurface {
             view.isEnabled = interactive
             view.configure(
                 pin: station.pin,
-                revealed: revealed.contains(station.pin.id),
+                revealed: revealed.contains(station.pin.id)
+                    || appliedSelection?.id == station.pin.id,
                 palette: palette
             )
             return view
@@ -746,35 +1229,40 @@ extension RouteMapSurface {
                 return MKOverlayRenderer(overlay: overlay)
             }
 
-            let palette = RouteMapPalette()
+            let palette = palette(for: mapView)
             let renderer = RoutePolylineRenderer(polyline: line).rounded()
 
             switch line.title {
             case Line.passed:
                 renderer.strokeColor = palette.passed
-                renderer.lineWidth = 4
+                renderer.lineWidth = 3
             case Line.remaining:
                 renderer.strokeColor = palette.accent
-                renderer.lineWidth = 4
+                renderer.lineWidth = 3.5
             default:
                 renderer.strokeColor = palette.casing
-                renderer.lineWidth = 9
+                renderer.lineWidth = 7
             }
             return renderer
         }
 
         func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
-            guard let station = view.annotation as? StationAnnotation else { return }
-            mapView.deselectAnnotation(view.annotation, animated: false)
-
-            if !station.pin.showsTitle, !revealed.contains(station.pin.id) {
-                revealed.insert(station.pin.id)
-                (view as? StationMarkerView)?.reveal(palette: RouteMapPalette())
+            if let callout = view.annotation as? StationCalloutAnnotation {
+                mapView.deselectAnnotation(callout, animated: false)
+                Haptics.selection()
+                onOpenStation?(callout.selection.id)
+                return
             }
 
-            guard interactive, let onSelectStation else { return }
+            guard let station = view.annotation as? StationAnnotation else { return }
+            mapView.deselectAnnotation(station, animated: false)
+
+            revealed.insert(station.pin.id)
+            (view as? StationMarkerView)?.reveal(palette: palette(for: mapView))
+
+            guard interactive else { return }
             Haptics.selection()
-            onSelectStation(station.pin.id)
+            onSelectStation?(station.pin.id)
         }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
@@ -849,16 +1337,25 @@ final class TrainAnnotation: NSObject, MKAnnotation {
     }
 }
 
+final class StationCalloutAnnotation: NSObject, MKAnnotation {
+    let selection: RouteMapSelection
+
+    var coordinate: CLLocationCoordinate2D { selection.coordinate }
+
+    init(selection: RouteMapSelection) {
+        self.selection = selection
+        super.init()
+    }
+}
+
 // MARK: - Station marker
 
 final class StationMarkerView: MKAnnotationView {
     static let reuseID = "route.station"
 
-    private static let side: CGFloat = 34
-    private static let labelWidth: CGFloat = 120
+    private static let side: CGFloat = 24
+    private static let labelWidth: CGFloat = 140
 
-    private let halo = UIView()
-    private let ring = UIView()
     private let dot = UIView()
     private let label = UILabel()
     private var pin: RouteMapPin?
@@ -874,31 +1371,20 @@ final class StationMarkerView: MKAnnotationView {
         collisionMode = .none
         displayPriority = .required
 
-        halo.frame = CGRect(x: 2, y: 2, width: 30, height: 30)
-        halo.layer.cornerRadius = 15
-        halo.isHidden = true
+        dot.frame = CGRect(x: 5, y: 5, width: 14, height: 14)
+        dot.layer.cornerRadius = 7
 
-        ring.frame = CGRect(x: 8, y: 8, width: 18, height: 18)
-        ring.layer.cornerRadius = 9
-        ring.layer.borderWidth = 3
-        ring.isHidden = true
-
-        dot.frame = CGRect(x: 12, y: 12, width: 10, height: 10)
-        dot.layer.cornerRadius = 5
-
-        label.frame = CGRect(x: Self.side / 2 - Self.labelWidth / 2, y: 28, width: Self.labelWidth, height: 15)
+        label.frame = CGRect(
+            x: Self.side / 2 - Self.labelWidth / 2,
+            y: 19,
+            width: Self.labelWidth,
+            height: 14
+        )
         label.font = .systemFont(ofSize: 11, weight: .medium)
-        label.textColor = .white
         label.textAlignment = .center
         label.clipsToBounds = false
-        label.layer.shadowColor = UIColor.black.cgColor
-        label.layer.shadowOpacity = 0.9
-        label.layer.shadowRadius = 1
-        label.layer.shadowOffset = CGSize(width: 0, height: 1)
         label.isHidden = true
 
-        addSubview(halo)
-        addSubview(ring)
         addSubview(dot)
         addSubview(label)
     }
@@ -910,34 +1396,35 @@ final class StationMarkerView: MKAnnotationView {
     func configure(pin: RouteMapPin, revealed: Bool, palette: RouteMapPalette) {
         self.pin = pin
 
-        halo.isHidden = true
-        ring.isHidden = true
-        dot.isHidden = false
         dot.transform = .identity
         dot.layer.borderWidth = 0
         dot.layer.borderColor = UIColor.clear.cgColor
-        ring.layer.borderColor = palette.accent.cgColor
 
         switch pin.kind {
         case .passed:
-            layoutDot(size: 10, radius: 5)
+            layoutDot(size: 6, radius: 3)
             dot.backgroundColor = palette.passed
 
         case .current:
-            layoutDot(size: 8, radius: 4)
+            layoutDot(size: 14, radius: 7)
             dot.backgroundColor = palette.accent
-            ring.isHidden = false
-            halo.isHidden = false
-            halo.backgroundColor = palette.accent.withAlphaComponent(0.2)
+            dot.layer.borderWidth = 3
+            dot.layer.borderColor = palette.bg.cgColor
+
+        case .next:
+            layoutDot(size: 12, radius: 6)
+            dot.backgroundColor = palette.bg
+            dot.layer.borderWidth = 2
+            dot.layer.borderColor = palette.accent.cgColor
 
         case .upcoming:
-            layoutDot(size: 10, radius: 5)
-            dot.backgroundColor = .clear
+            layoutDot(size: 7, radius: 3.5)
+            dot.backgroundColor = palette.bg
             dot.layer.borderWidth = 1.5
             dot.layer.borderColor = palette.hollow.cgColor
 
         case .technical:
-            layoutDot(size: 8, radius: 1.5)
+            layoutDot(size: 5, radius: 1)
             dot.backgroundColor = palette.passed
             dot.transform = CGAffineTransform(rotationAngle: .pi / 4)
         }
@@ -948,7 +1435,6 @@ final class StationMarkerView: MKAnnotationView {
 
         isAccessibilityElement = true
         accessibilityLabel = pin.name
-        accessibilityHint = "Открыть станцию"
         accessibilityTraits = .button
     }
 
@@ -969,13 +1455,101 @@ final class StationMarkerView: MKAnnotationView {
     }
 }
 
+// MARK: - Callout
+
+/// Тихий чип над выбранной станцией: имя и время прибытия.
+final class StationCalloutView: MKAnnotationView {
+    static let reuseID = "route.callout"
+
+    private static let height: CGFloat = 28
+    private static let maxWidth: CGFloat = 220
+
+    private let container = UIView()
+    private let nameLabel = UILabel()
+    private let detailLabel = UILabel()
+
+    override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+
+        backgroundColor = .clear
+        isOpaque = false
+        clipsToBounds = false
+        collisionMode = .none
+        displayPriority = .required
+        zPriority = .max
+        isEnabled = true
+
+        container.layer.cornerRadius = 10
+        container.layer.borderWidth = 1
+        container.clipsToBounds = false
+        container.layer.shadowRadius = 6
+        container.layer.shadowOpacity = 1
+        container.layer.shadowOffset = CGSize(width: 0, height: 2)
+        addSubview(container)
+
+        nameLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        nameLabel.lineBreakMode = .byTruncatingTail
+        container.addSubview(nameLabel)
+
+        detailLabel.font = .systemFont(ofSize: 12, weight: .regular)
+        detailLabel.textAlignment = .right
+        container.addSubview(detailLabel)
+
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityHint = "Открыть станцию"
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    func configure(selection: RouteMapSelection, palette: RouteMapPalette) {
+        nameLabel.text = selection.name
+        nameLabel.textColor = palette.label
+        detailLabel.text = selection.detail
+        detailLabel.textColor = palette.hollow
+        detailLabel.isHidden = selection.detail == nil
+
+        container.backgroundColor = palette.elevated
+        container.layer.borderColor = palette.border.cgColor
+        container.layer.shadowColor = palette.shadow.cgColor
+
+        let detailWidth = selection.detail == nil
+            ? 0
+            : ceil(detailLabel.intrinsicContentSize.width)
+        let spacing: CGFloat = selection.detail == nil ? 0 : 6
+        let nameWidth = ceil(nameLabel.intrinsicContentSize.width)
+        let width = min(Self.maxWidth, nameWidth + detailWidth + spacing + 20)
+        let height = Self.height
+
+        frame = CGRect(x: 0, y: 0, width: width, height: height)
+        container.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        nameLabel.frame = CGRect(
+            x: 10,
+            y: 0,
+            width: max(0, width - 20 - detailWidth - spacing),
+            height: height
+        )
+        detailLabel.frame = CGRect(
+            x: width - 10 - detailWidth,
+            y: 0,
+            width: detailWidth,
+            height: height
+        )
+        centerOffset = CGPoint(x: 0, y: -(height / 2 + 14))
+
+        accessibilityLabel = selection.detail.map { "\(selection.name), \($0)" } ?? selection.name
+    }
+}
+
 // MARK: - Train marker
 
 final class TrainMarkerView: MKAnnotationView {
     static let reuseID = "route.train"
 
-    private static let side: CGFloat = 40
-    private static let circleSize: CGFloat = 18
+    private static let side: CGFloat = 30
+    private static let circleSize: CGFloat = 22
 
     private let circle = UIView()
     private let icon = UIImageView()
@@ -1002,11 +1576,10 @@ final class TrainMarkerView: MKAnnotationView {
         )
         circle.layer.cornerRadius = Self.circleSize / 2
         circle.layer.borderWidth = 2
-        circle.layer.borderColor = UIColor.white.cgColor
         addSubview(circle)
 
         icon.contentMode = .scaleAspectFit
-        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
+        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
         icon.image = UIImage(systemName: "tram.fill")
         icon.frame = CGRect(x: 0, y: 0, width: Self.circleSize, height: Self.circleSize)
         icon.isUserInteractionEnabled = false
@@ -1019,15 +1592,7 @@ final class TrainMarkerView: MKAnnotationView {
 
     func apply(palette: RouteMapPalette) {
         circle.backgroundColor = palette.accent
+        circle.layer.borderColor = palette.bg.cgColor
         icon.tintColor = palette.onAccent
-
-        circle.layer.shadowColor = palette.accent.withAlphaComponent(0.4).cgColor
-        circle.layer.shadowOpacity = 1
-        circle.layer.shadowRadius = 6
-        circle.layer.shadowOffset = .zero
-        circle.layer.shadowPath = UIBezierPath(
-            roundedRect: circle.bounds,
-            cornerRadius: Self.circleSize / 2
-        ).cgPath
     }
 }

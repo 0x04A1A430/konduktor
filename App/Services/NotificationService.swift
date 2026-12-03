@@ -2,6 +2,87 @@ import Foundation
 import UserNotifications
 import Core
 
+// MARK: - Kind
+
+/// Вид уведомления: своя категория (кнопки на шторке), срочность, приоритет
+/// в сводке iOS и собственный текст.
+enum NotificationKind: String {
+    case arrivalLead = "arrival"
+    case departureLead = "departure"
+    case delayChanged = "delay"
+    case tripStarted = "start"
+    case tripFinished = "finish"
+    case stationReminder = "station"
+
+    /// Категория = набор действий под уведомлением.
+    var categoryIdentifier: String {
+        switch self {
+        case .arrivalLead: return "trip.arrival"
+        case .departureLead: return "trip.departure"
+        case .delayChanged: return "trip.delay"
+        case .tripStarted: return "trip.start"
+        case .tripFinished: return "trip.finish"
+        case .stationReminder: return "trip.station"
+        }
+    }
+
+    /// Прибытие и отправление — срочные (пробивают «Фокусирование»),
+    /// остальные показываются как обычные.
+    var interruptionLevel: UNNotificationInterruptionLevel {
+        switch self {
+        case .arrivalLead, .departureLead: return .timeSensitive
+        default: return .active
+        }
+    }
+
+    /// Чем выше, тем выше уведомление в сводке iOS.
+    var relevanceScore: Double {
+        switch self {
+        case .arrivalLead: return 0.9
+        case .stationReminder: return 0.85
+        case .departureLead: return 0.8
+        case .delayChanged: return 0.7
+        case .tripStarted: return 0.5
+        case .tripFinished: return 0.4
+        }
+    }
+
+    /// Ключ персональной настройки вида. `nil` — видом управляет флаг станции.
+    var settingKey: String? {
+        switch self {
+        case .arrivalLead: return StorageKey.notifArrivalEnabled
+        case .departureLead: return StorageKey.notifDepartureEnabled
+        case .delayChanged: return StorageKey.notifDelayEnabled
+        case .tripStarted: return StorageKey.notifStartEnabled
+        case .tripFinished: return StorageKey.notifFinishEnabled
+        case .stationReminder: return nil
+        }
+    }
+
+    /// По умолчанию все виды включены.
+    var isEnabled: Bool {
+        guard let key = settingKey else { return true }
+        return UserDefaults.standard.object(forKey: key) as? Bool ?? true
+    }
+}
+
+// MARK: - Actions
+
+/// Идентификаторы кнопок на шторке. Обрабатываются в `didReceive`.
+enum NotificationActionID {
+    static let openTrip = "OPEN_TRIP"
+    static let snooze5 = "SNOOZE_5"
+    static let delayPlus5 = "DELAY_PLUS_5"
+    static let muteTrip = "MUTE_TRIP"
+}
+
+extension Notification.Name {
+    /// Тап по уведомлению рейса: UI открывает текущий рейс.
+    static let konduktorOpenTrip = Notification.Name("konduktor.openTrip")
+    /// Кнопка «Задержка +5»: `pendingDelayDelta` уже записан в UserDefaults.
+    static let konduktorDelayDelta = Notification.Name("konduktor.delayDelta")
+}
+
 // MARK: - Protocol
 
 /// Store/notification seam. `NotificationService` is the shipping implementation.
@@ -10,6 +91,12 @@ protocol NotificationScheduling {
     func requestAuthorization() async -> Bool
     func reschedule(trip: Trip, delay: Delay?, now: Date, leadArrival: Int, leadDeparture: Int) async
     func cancelAll()
+    /// Показывает «Задержка изменилась» сразу, если значение поменялось хотя бы на минуту.
+    func postDelayChanged(trip: Trip, previousMinutes: Int, delay: Delay, now: Date)
+    /// Показывает «Рейс начат».
+    func postTripStarted(trip: Trip, next: Station?, now: Date)
+    /// Показывает «Рейс завершён» и снимает ожидающие уведомления рейса.
+    func postTripFinished(trip: Trip, stationCount: Int, now: Date)
 }
 
 // MARK: - Service
@@ -27,14 +114,21 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
     /// Fire dates closer than this are dropped: UNTimeIntervalNotificationTrigger needs > 0.
     static let minimumLead: TimeInterval = 1
 
+    /// Сдвиг для кнопки «Ещё 5 минут».
+    static let snoozeInterval: TimeInterval = 5 * 60
+
     override init() {
         super.init()
         UNUserNotificationCenter.current().delegate = self
+        // Старт приложения: категории должны быть на месте до первого показа.
+        Self.registerCategories()
     }
 
     // MARK: Authorization
 
     func requestAuthorization() async -> Bool {
+        Self.registerCategories()
+
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
 
@@ -68,6 +162,12 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
             return
         }
 
+        // Мастер-тумблер выключен: гасим то, что уже стоит в очереди.
+        guard Self.masterEnabled else {
+            await Self.removeNotifications(prefix: Self.identifierPrefix, center: center)
+            return
+        }
+
         let planned = Self.plannedNotifications(
             trip: trip,
             delay: delay,
@@ -87,20 +187,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
             center.removePendingNotificationRequests(withIdentifiers: Array(stale))
         }
 
-        let soundEnabled = UserDefaults.standard.object(forKey: StorageKey.notifSound) as? Bool ?? true
-
         for item in planned where !pendingIDs.contains(item.id) {
-            let content = UNMutableNotificationContent()
-            // «016А · до Ртищево-1»
-            content.title = "\(item.trainNumber) · до \(item.stationName)"
-            content.body = Self.body(for: item)
-            content.sound = soundEnabled ? .default : nil
-            // Все уведомления рейса собираются в одну группу и переиспользуют
-            // категорию приложения.
-            content.threadIdentifier = "trip"
-            content.categoryIdentifier = "trip"
-            // iOS 15+: пробивает «Фокусирование», если пользователь разрешил срочные.
-            content.interruptionLevel = .timeSensitive
+            let content = Self.content(for: item)
 
             let interval = max(item.fireDate.timeIntervalSince(now), Self.minimumLead)
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
@@ -109,25 +197,184 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
         }
     }
 
+    // MARK: Immediate posts
+
+    func postDelayChanged(trip: Trip, previousMinutes: Int, delay: Delay, now: Date) {
+        guard Self.masterEnabled, NotificationKind.delayChanged.isEnabled else { return }
+
+        let change = delay.minutes - previousMinutes
+        guard abs(change) >= 1 else { return }
+        guard let upcoming = Self.nextArrival(trip: trip, delay: delay, now: now) else { return }
+
+        // Оба фрагмента — строки: интерполяция функций остаётся %@, а не %lld.
+        let deltaText = TripFormat.signedMinutes(change)
+        let clockText = TripFormat.clock(upcoming.date, in: upcoming.station.timeZone)
+        let body = String(localized: "\(deltaText) · новое прибытие в \(clockText)")
+
+        let content = Self.makeContent(
+            kind: .delayChanged,
+            title: String(localized: "Задержка изменилась"),
+            subtitle: nil,
+            body: body,
+            trip: trip,
+            station: upcoming.station
+        )
+        // Без триггера: показываем сразу, очередь рейса не трогаем.
+        let identifier = "\(Self.identifierPrefix)\(trip.id.uuidString)-delay-\(Int(now.timeIntervalSince1970))"
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        Task { try? await UNUserNotificationCenter.current().add(request) }
+    }
+
+    func postTripStarted(trip: Trip, next: Station?, now: Date) {
+        guard Self.masterEnabled, NotificationKind.tripStarted.isEnabled else { return }
+        guard let firstStation = trip.stations.first, let lastStation = trip.stations.last else { return }
+
+        let nextStation = next ?? trip.stations.first { $0.arrival != nil || $0.departure != nil }
+        let nextName = nextStation?.name ?? lastStation.name
+        let nextClock: String
+        if let nextStation, let date = nextStation.arrival ?? nextStation.departure {
+            nextClock = TripFormat.clock(date, in: nextStation.timeZone)
+        } else {
+            nextClock = "--:--"
+        }
+
+        let body = String(
+            localized: "\(trip.trainNumber) · \(firstStation.name) → \(lastStation.name) · следующая \(nextName) в \(nextClock)"
+        )
+        let content = Self.makeContent(
+            kind: .tripStarted,
+            title: String(localized: "Рейс начат"),
+            subtitle: nil,
+            body: body,
+            trip: trip,
+            station: nextStation ?? firstStation
+        )
+        let identifier = "\(Self.identifierPrefix)\(trip.id.uuidString)-start-\(Int(now.timeIntervalSince1970))"
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        Task { try? await UNUserNotificationCenter.current().add(request) }
+    }
+
+    func postTripFinished(trip: Trip, stationCount: Int, now: Date) {
+        let center = UNUserNotificationCenter.current()
+        let prefix = Self.tripPrefix(tripID: trip.id)
+        var request: UNNotificationRequest?
+
+        if Self.masterEnabled, NotificationKind.tripFinished.isEnabled,
+           let firstStation = trip.stations.first, let lastStation = trip.stations.last {
+            let body = String(
+                localized: "\(trip.trainNumber) · \(firstStation.name) → \(lastStation.name) · \(stationCount) станций в истории"
+            )
+            let content = Self.makeContent(
+                kind: .tripFinished,
+                title: String(localized: "Рейс завершён"),
+                subtitle: nil,
+                body: body,
+                trip: trip,
+                station: lastStation
+            )
+            let identifier = "\(Self.identifierPrefix)\(trip.id.uuidString)-finish-\(Int(now.timeIntervalSince1970))"
+            request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        }
+
+        // Финиш снимает всё, что ещё висело по рейсу, даже если сам баннер выключен.
+        Task {
+            await Self.removeNotifications(prefix: prefix, center: center)
+            if let request {
+                try? await center.add(request)
+            }
+        }
+    }
+
     // MARK: Cancel
 
     func cancelAll() {
-        let center = UNUserNotificationCenter.current()
-        let prefix = Self.identifierPrefix
+        Task { await Self.removeNotifications(prefix: Self.identifierPrefix) }
+    }
 
-        center.getPendingNotificationRequests { requests in
-            let ids = requests.map(\.identifier).filter { $0.hasPrefix(prefix) }
-            if !ids.isEmpty {
-                center.removePendingNotificationRequests(withIdentifiers: ids)
-            }
+    // MARK: Categories
+
+    /// Регистрирует категории с действиями. Вызывается из `init` (старт приложения)
+    /// и из `requestAuthorization`.
+    static func registerCategories() {
+        UNUserNotificationCenter.current().setNotificationCategories(makeCategories())
+    }
+
+    static func makeCategories() -> Set<UNNotificationCategory> {
+        let openTrip = UNNotificationAction(
+            identifier: NotificationActionID.openTrip,
+            title: String(localized: "Открыть рейс"),
+            options: [.foreground]
+        )
+        // Без .foreground — действие уходит в фон и не поднимает приложение.
+        let snooze = UNNotificationAction(
+            identifier: NotificationActionID.snooze5,
+            title: String(localized: "Ещё 5 минут"),
+            options: []
+        )
+        let delayPlus = UNNotificationAction(
+            identifier: NotificationActionID.delayPlus5,
+            title: String(localized: "Задержка +5"),
+            options: []
+        )
+        let mute = UNNotificationAction(
+            identifier: NotificationActionID.muteTrip,
+            title: String(localized: "Скрыть уведомления рейса"),
+            options: [.destructive]
+        )
+
+        func category(_ kind: NotificationKind, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
+            UNNotificationCategory(
+                identifier: kind.categoryIdentifier,
+                actions: actions,
+                intentIdentifiers: [],
+                options: []
+            )
         }
 
-        center.getDeliveredNotifications { delivered in
-            let ids = delivered.map(\.request.identifier).filter { $0.hasPrefix(prefix) }
-            if !ids.isEmpty {
-                center.removeDeliveredNotifications(withIdentifiers: ids)
+        return [
+            category(.arrivalLead, [openTrip, snooze]),
+            category(.departureLead, [openTrip, delayPlus]),
+            category(.delayChanged, [openTrip, mute]),
+            category(.tripStarted, [openTrip]),
+            category(.tripFinished, [openTrip]),
+            category(.stationReminder, [openTrip])
+        ]
+    }
+
+    // MARK: Actions
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let request = response.notification.request
+        let info = request.content.userInfo
+        let tripID = info["tripID"] as? String
+
+        switch response.actionIdentifier {
+        case NotificationActionID.openTrip, UNNotificationDefaultActionIdentifier:
+            // Приложение открылось само: экрану остаётся перейти к рейсу.
+            NotificationCenter.default.post(name: .konduktorOpenTrip, object: nil, userInfo: info)
+
+        case NotificationActionID.snooze5:
+            Self.snooze(request: request, center: center)
+
+        case NotificationActionID.delayPlus5:
+            UserDefaults.standard.set(5, forKey: StorageKey.pendingDelayDelta)
+            NotificationCenter.default.post(name: .konduktorDelayDelta, object: nil, userInfo: ["delta": 5])
+
+        case NotificationActionID.muteTrip:
+            if let tripID {
+                let prefix = "\(Self.identifierPrefix)\(tripID)-"
+                Task { await Self.removeNotifications(prefix: prefix, center: center) }
             }
+
+        default:
+            break
         }
+
+        completionHandler()
     }
 
     // MARK: Foreground presentation
@@ -137,38 +384,35 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        let soundEnabled = UserDefaults.standard.object(forKey: StorageKey.notifSound) as? Bool ?? true
-        completionHandler(soundEnabled ? [.banner, .sound] : [.banner])
+        completionHandler(Self.soundEnabled ? [.banner, .sound] : [.banner])
     }
 
     // MARK: Planning
 
     struct PlannedNotification {
-        /// Событие, к которому относится уведомление.
-        enum Kind {
-            case arrival
-            case departure
-        }
-
         let id: String
         let fireDate: Date
-        let stationName: String
-        let trainNumber: String
+        let kind: NotificationKind
+        let trip: Trip
+        let station: Station
         /// «21:19» — время события в поясе станции.
         let clock: String
         /// Сколько минут остаётся до события в момент срабатывания.
         let minutes: Int
-        let kind: Kind
     }
 
-    /// Текст уведомления: «Прибытие в 21:19 · через 41 мин» /
-    /// «Отправление в 21:19 · через 41 мин». Заголовок собирается отдельно.
+    /// Текст тела для планируемых видов: «Прибытие в 21:19 · через 41 мин»,
+    /// «Отправление в 21:19 · через 41 мин» или заметка станции.
     static func body(for item: PlannedNotification) -> String {
         switch item.kind {
-        case .arrival:
-            return "Прибытие в \(item.clock) · через \(item.minutes) мин"
-        case .departure:
-            return "Отправление в \(item.clock) · через \(item.minutes) мин"
+        case .arrivalLead:
+            return String(localized: "Прибытие в \(item.clock) · через \(item.minutes) мин")
+        case .departureLead:
+            return String(localized: "Отправление в \(item.clock) · через \(item.minutes) мин")
+        case .stationReminder:
+            return item.station.note ?? ""
+        default:
+            return ""
         }
     }
 
@@ -189,11 +433,11 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
                     PlannedNotification(
                         id: identifier(trip: trip, station: station, kind: "arr"),
                         fireDate: fireDate,
-                        stationName: station.name,
-                        trainNumber: trip.trainNumber,
+                        kind: .arrivalLead,
+                        trip: trip,
+                        station: station,
                         clock: TripFormat.clock(eventDate, in: station.timeZone),
-                        minutes: leadArrival,
-                        kind: .arrival
+                        minutes: leadArrival
                     )
                 )
             }
@@ -205,11 +449,31 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
                     PlannedNotification(
                         id: identifier(trip: trip, station: station, kind: "dep"),
                         fireDate: fireDate,
-                        stationName: station.name,
-                        trainNumber: trip.trainNumber,
+                        kind: .departureLead,
+                        trip: trip,
+                        station: station,
                         clock: TripFormat.clock(eventDate, in: station.timeZone),
-                        minutes: leadDeparture,
-                        kind: .departure
+                        minutes: leadDeparture
+                    )
+                )
+            }
+
+            // Заметка + включённый тумблер станции: напоминание идёт тем же
+            // упреждением, что и прибытие.
+            if let note = station.note, !note.isEmpty,
+               stationReminderEnabled(station.id),
+               let base = station.arrival ?? station.departure {
+                let eventDate = delay?.applied(to: base) ?? base
+                let fireDate = eventDate.addingTimeInterval(-Double(leadArrival) * 60)
+                items.append(
+                    PlannedNotification(
+                        id: identifier(trip: trip, station: station, kind: "rem"),
+                        fireDate: fireDate,
+                        kind: .stationReminder,
+                        trip: trip,
+                        station: station,
+                        clock: TripFormat.clock(eventDate, in: station.timeZone),
+                        minutes: leadArrival
                     )
                 )
             }
@@ -217,10 +481,145 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
 
         let threshold = now.addingTimeInterval(minimumLead)
         let upcoming = items
-            .filter { $0.fireDate > threshold }
+            .filter { $0.fireDate > threshold && $0.kind.isEnabled }
             .sorted { $0.fireDate < $1.fireDate }
 
         return Array(upcoming.prefix(maxScheduledEvents))
+    }
+
+    // MARK: Content
+
+    static func content(for item: PlannedNotification) -> UNMutableNotificationContent {
+        let title: String
+        let subtitle: String?
+
+        switch item.kind {
+        case .arrivalLead:
+            title = String(localized: "\(item.trip.trainNumber) · прибытие")
+            subtitle = String(localized: "\(item.station.name) · \(item.trip.routeTitle)")
+        case .departureLead:
+            title = String(localized: "\(item.trip.trainNumber) · отправление")
+            subtitle = nil
+        case .stationReminder:
+            title = String(localized: "Напоминание · \(item.station.name)")
+            subtitle = nil
+        default:
+            title = String(localized: "\(item.trip.trainNumber) · прибытие")
+            subtitle = nil
+        }
+
+        return makeContent(
+            kind: item.kind,
+            title: title,
+            subtitle: subtitle,
+            body: body(for: item),
+            trip: item.trip,
+            station: item.station
+        )
+    }
+
+    /// Общая обвязка: группировка, категория, приоритет, userInfo.
+    static func makeContent(
+        kind: NotificationKind,
+        title: String,
+        subtitle: String?,
+        body: String,
+        trip: Trip,
+        station: Station?
+    ) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        if let subtitle, !subtitle.isEmpty {
+            content.subtitle = subtitle
+        }
+        content.body = body
+        // В бандле нет аудиофайлов: только системный звук, кастомных .caf нет.
+        content.sound = Self.soundEnabled ? .default : nil
+        content.categoryIdentifier = kind.categoryIdentifier
+        // Все баннеры рейса — в одну группу.
+        content.threadIdentifier = "trip-\(trip.id.uuidString)"
+        content.summaryArgument = trip.trainNumber
+        content.targetContentIdentifier = station?.id.uuidString
+        content.interruptionLevel = kind.interruptionLevel
+        content.relevanceScore = kind.relevanceScore
+        content.userInfo = userInfo(tripID: trip.id, stationID: station?.id, kind: kind)
+        return content
+    }
+
+    static func userInfo(tripID: UUID, stationID: UUID?, kind: NotificationKind) -> [AnyHashable: Any] {
+        [
+            "tripID": tripID.uuidString,
+            "stationID": stationID?.uuidString ?? "",
+            "kind": kind.rawValue
+        ]
+    }
+
+    // MARK: Settings
+
+    static var masterEnabled: Bool {
+        UserDefaults.standard.object(forKey: StorageKey.notificationsEnabled) as? Bool ?? true
+    }
+
+    static var soundEnabled: Bool {
+        UserDefaults.standard.object(forKey: StorageKey.notifSound) as? Bool ?? true
+    }
+
+    /// Флаг «Напомнить на этой станции» из StationSheet. Ключ `reminder.<uuid>`,
+    /// по умолчанию выключен.
+    static func stationReminderEnabled(_ id: UUID) -> Bool {
+        UserDefaults.standard.object(forKey: StorageKey.stationReminderFlag(id)) as? Bool ?? false
+    }
+
+    // MARK: Remove
+
+    /// `trip-<uuid>-` — всё, что относится к одному рейсу.
+    static func tripPrefix(tripID: UUID) -> String {
+        "\(identifierPrefix)\(tripID.uuidString)-"
+    }
+
+    static func removeNotifications(prefix: String, center: UNUserNotificationCenter = .current()) async {
+        let pending = await center.pendingNotificationRequests()
+        let pendingIDs = pending.map(\.identifier).filter { $0.hasPrefix(prefix) }
+        if !pendingIDs.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: pendingIDs)
+        }
+
+        let delivered = await center.deliveredNotifications()
+        let deliveredIDs = delivered.map(\.request.identifier).filter { $0.hasPrefix(prefix) }
+        if !deliveredIDs.isEmpty {
+            center.removeDeliveredNotifications(withIdentifiers: deliveredIDs)
+        }
+    }
+
+    /// «Ещё 5 минут»: та же нотификация, тот же идентификатор, сдвиг на 5 минут.
+    private static func snooze(request: UNNotificationRequest, center: UNUserNotificationCenter) {
+        let content = request.content.mutableCopy() as? UNMutableNotificationContent
+            ?? UNMutableNotificationContent()
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: snoozeInterval, repeats: false)
+        center.add(UNNotificationRequest(identifier: request.identifier, content: content, trigger: trigger))
+    }
+
+    // MARK: Sort keys
+
+    /// Ближайшее прибытие после `now` (с учётом задержки) и его станция.
+    /// Нужно для текста «новое прибытие в HH:mm».
+    static func nextArrival(trip: Trip, delay: Delay?, now: Date) -> (date: Date, station: Station)? {
+        let upcoming = trip.stations
+            .compactMap { station -> (date: Date, station: Station)? in
+                guard let arrival = station.arrival else { return nil }
+                let date = delay?.applied(to: arrival) ?? arrival
+                return date > now ? (date, station) : nil
+            }
+            .min { $0.date < $1.date }
+
+        if let upcoming {
+            return upcoming
+        }
+
+        guard let last = trip.stations.last(where: { $0.arrival != nil }), let arrival = last.arrival else {
+            return nil
+        }
+        return (delay?.applied(to: arrival) ?? arrival, last)
     }
 
     private static func identifier(trip: Trip, station: Station, kind: String) -> String {

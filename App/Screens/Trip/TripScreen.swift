@@ -12,6 +12,9 @@ struct TripScreen: View {
     @State private var didAutoScroll = false
     @State private var isConfirmingEnd = false
     @State private var isShowingMap = false
+    /// Второй вопрос после завершения: предложить обратный рейс.
+    @State private var isConfirmingReverse = false
+    @State private var offersReverse = false
 
     @AppStorage(StorageKey.hintWidget) private var hintWidgetDismissed = false
 
@@ -40,12 +43,63 @@ struct TripScreen: View {
         .screenBackground()
         .alert("Завершить рейс?", isPresented: $isConfirmingEnd) {
             Button("Завершить", role: .destructive) {
-                store.endTrip()
+                finishTrip()
             }
             Button("Отмена", role: .cancel) { }
         } message: {
             Text("Рейс уйдёт в историю, напоминания отключатся.")
         }
+        .alert("Начать обратный рейс?", isPresented: $isConfirmingReverse) {
+            Button("Начать обратный") {
+                Haptics.impact()
+                store.startReverseTrip(turnaround: Metrics.reverseTurnaround)
+            }
+            Button("Позже", role: .cancel) { }
+        } message: {
+            reversePromptMessage
+        }
+        .onChangeCompat(of: isConfirmingEnd) { presented in
+            // Второй вопрос задаём, когда первый alert уже ушёл с экрана.
+            guard !presented, offersReverse else { return }
+            offersReverse = false
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: Metrics.reversePromptDelay)
+                isConfirmingReverse = true
+            }
+        }
+    }
+
+    // MARK: - Reverse trip
+
+    /// Завершение рейса: запоминаем, стоит ли предложить обратный.
+    private func finishTrip() {
+        store.endTrip()
+        offersReverse = store.canStartReverseTrip
+    }
+
+    /// «Поезд возвращается: 016А Саратов-1 → Москва-Павелецкая, отправление в 03:42».
+    @ViewBuilder
+    private var reversePromptMessage: some View {
+        if let preview = reversePreview {
+            Text("Поезд возвращается: \(preview.trainNumber) \(preview.from) → \(preview.to), отправление в \(preview.departure)")
+        }
+    }
+
+    /// Обратный рейс по последнему завершённому — только для показа в вопросе.
+    private var reversePreview: ReversePreview? {
+        guard let finished = store.lastFinishedTrip else { return nil }
+        let reversed = TripReversal.reversed(finished, turnaround: Metrics.reverseTurnaround)
+        guard let first = reversed.stations.first,
+              let last = reversed.stations.last,
+              let departure = reversed.firstDeparture
+        else { return nil }
+
+        return ReversePreview(
+            trainNumber: reversed.trainNumber,
+            from: first.name,
+            to: last.name,
+            departure: TripFormat.clock(departure, in: first.timeZone)
+        )
     }
 
     // MARK: - Content
@@ -53,21 +107,18 @@ struct TripScreen: View {
     private func timetable(_ runtime: TripRuntime) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Theme.Space.l) {
                     header(runtime)
-                        .padding(.horizontal, Theme.Space.screen)
                         .padding(.top, Theme.Space.s)
-                        .padding(.bottom, Theme.Space.m)
-
-                    Rule(color: Theme.Color.separator)
 
                     hero(runtime)
-                    dataBlock(runtime)
-                    mapSection(runtime)
+                    mapCard(runtime)
+                    infoCard(runtime)
                     hintCard
-                    routeCard(runtime)
+                    routeSection(runtime)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Space.screen)
                 .padding(.bottom, Theme.Space.xxxl)
             }
             .coordinateSpace(name: Metrics.scrollSpace)
@@ -100,12 +151,12 @@ struct TripScreen: View {
 
     // MARK: - Header
 
-    /// Шапка v4: номер поезда h1, маршрут caption, справа статус-чип и меню.
+    /// Минимальная шапка: номер поезда h2, маршрут с датой, меню справа.
     private func header(_ runtime: TripRuntime) -> some View {
-        HStack(alignment: .top, spacing: Theme.Space.s) {
+        HStack(alignment: .center, spacing: Theme.Space.s) {
             VStack(alignment: .leading, spacing: Metrics.headerTextGap) {
                 Text(runtime.trip.trainNumber)
-                    .font(Theme.Typo.largeTitle)
+                    .font(Theme.Typo.title1)
                     .foregroundStyle(Theme.Color.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(Metrics.trainScale)
@@ -119,13 +170,7 @@ struct TripScreen: View {
 
             Spacer(minLength: Theme.Space.s)
 
-            HStack(spacing: Theme.Space.s) {
-                StatusChip(delayMinutes: runtime.delay?.minutes ?? 0) {
-                    store.isShowingDelaySheet = true
-                }
-                .padding(.top, Metrics.chipTop)
-                tripMenu
-            }
+            tripMenu
         }
     }
 
@@ -146,9 +191,9 @@ struct TripScreen: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(Metrics.menuFont)
+                .font(Theme.Typo.headline)
                 .foregroundStyle(Theme.Color.textSecondary)
-                .frame(width: Metrics.menuHit, height: Metrics.menuHit)
+                .frame(width: Theme.Metric.buttonHeight, height: Theme.Metric.buttonHeight)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Действия рейса")
@@ -169,9 +214,13 @@ struct TripScreen: View {
     // MARK: - Hero
 
     private func hero(_ runtime: TripRuntime) -> some View {
-        HeroCard(runtime: runtime, showSeconds: showSeconds)
-            .id(Metrics.heroID)
-            .background(heroFrameReader)
+        HeroCard(
+            runtime: runtime,
+            showSeconds: showSeconds,
+            onStatusTap: { store.isShowingDelaySheet = true }
+        )
+        .id(Metrics.heroID)
+        .background(heroFrameReader)
     }
 
     private var heroFrameReader: some View {
@@ -183,71 +232,78 @@ struct TripScreen: View {
         }
     }
 
-    // MARK: - Departure / platform data
+    // MARK: - Map
 
-    /// Одна таблица в две колонки вместо двух карточек: линии сверху и снизу, вертикальный разделитель.
-    private func dataBlock(_ runtime: TripRuntime) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            departureColumn(runtime)
-            Rectangle()
-                .fill(Theme.Color.separator)
-                .frame(width: Metrics.hairline)
-            platformColumn(runtime)
-                .padding(.leading, Theme.Space.screen)
+    /// Карта в тихой рамке: радиус героя, контур 1pt, содержимое обрезано.
+    private func mapCard(_ runtime: TripRuntime) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
+        return RouteMapCard(
+            runtime: runtime,
+            height: Metrics.mapHeight,
+            interactive: false,
+            onSelectStation: { store.selectedStationID = $0 },
+            onOpen: { isShowingMap = true }
+        )
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: 1))
+        .task(id: runtime.trip.id) {
+            RouteGeometryLoader.shared.load(trip: runtime.trip)
         }
-        .padding(.horizontal, Theme.Space.screen)
-        .padding(.vertical, Theme.Space.screen)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rule(color: Theme.Color.separator) }
-        .overlay(alignment: .bottom) { Rule(color: Theme.Color.separator) }
     }
 
-    private func departureColumn(_ runtime: TripRuntime) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.dataSpacing) {
-            Text("ОТПРАВЛЕНИЕ")
-                .font(Theme.Typo.caption)
-                .tracking(Metrics.capsTracking)
-                .foregroundStyle(Theme.Color.textTertiary)
-                .lineLimit(1)
-            Text(departureTime(runtime))
-                .font(Theme.Typo.time)
-                .foregroundStyle(Theme.Color.textPrimary)
-                .lineLimit(1)
-            if !scheduleCaption(runtime).isEmpty {
-                Text(scheduleCaption(runtime))
-                    .font(Theme.Typo.footnote)
-                    .foregroundStyle(Theme.Color.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(Metrics.captionScale)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+    // MARK: - Departure / platform
 
-    private func platformColumn(_ runtime: TripRuntime) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.dataSpacing) {
-            Text("ПЛАТФОРМА")
-                .font(Theme.Typo.caption)
-                .tracking(Metrics.capsTracking)
-                .foregroundStyle(Theme.Color.textTertiary)
-                .lineLimit(1)
-            HStack(spacing: Theme.Space.xs) {
-                if let symbol = platformSymbol(runtime) {
-                    Image(systemName: symbol)
-                        .font(Metrics.platformGlyphFont)
-                        .foregroundStyle(Theme.Color.textSecondary)
+    /// Один тихий блок в две колонки: отправление и платформа.
+    private func infoCard(_ runtime: TripRuntime) -> some View {
+        Panel {
+            HStack(alignment: .top, spacing: Theme.Space.l) {
+                infoColumn("Отправление") {
+                    Text(departureTime(runtime))
+                        .font(Theme.Typo.time)
+                        .foregroundStyle(Theme.Color.textPrimary)
+                        .lineLimit(1)
+
+                    if !scheduleCaption(runtime).isEmpty {
+                        Text(scheduleCaption(runtime))
+                            .font(Theme.Typo.footnote)
+                            .foregroundStyle(Theme.Color.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(Metrics.captionScale)
+                    }
                 }
-                Text(platformTitle(runtime))
-                    .font(Theme.Typo.time)
-                    .foregroundStyle(Theme.Color.textPrimary)
+
+                infoColumn("Платформа") {
+                    HStack(spacing: Theme.Space.xs) {
+                        if let symbol = platformSymbol(runtime) {
+                            Image(systemName: symbol)
+                                .font(Theme.Typo.caption)
+                                .foregroundStyle(Theme.Color.textSecondary)
+                                .accessibilityHidden(true)
+                        }
+                        Text(platformTitle(runtime))
+                            .font(Theme.Typo.time)
+                            .foregroundStyle(Theme.Color.textPrimary)
+                            .lineLimit(1)
+                    }
+
+                    if !dwellText(runtime).isEmpty {
+                        Text(dwellText(runtime))
+                            .font(Theme.Typo.footnote)
+                            .foregroundStyle(Theme.Color.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
             }
-            .lineLimit(1)
-            if !dwellText(runtime).isEmpty {
-                Text(dwellText(runtime))
-                    .font(Theme.Typo.footnote)
-                    .foregroundStyle(Theme.Color.textSecondary)
-                    .lineLimit(1)
-            }
+        }
+    }
+
+    private func infoColumn<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            SectionLabel(title)
+            content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -307,43 +363,6 @@ struct TripScreen: View {
         }
     }
 
-    // MARK: - Map
-
-    /// Секция «КАРТА»: капс-подпись с линией, карта 240, тап открывает полный экран.
-    private func mapSection(_ runtime: TripRuntime) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader("КАРТА")
-                .padding(.horizontal, Theme.Space.screen)
-            RouteMapCard(
-                runtime: runtime,
-                height: Metrics.mapHeight,
-                interactive: false,
-                onSelectStation: { store.selectedStationID = $0 },
-                onOpen: { isShowingMap = true }
-            )
-            .task(id: runtime.trip.id) {
-                RouteGeometryLoader.shared.load(trip: runtime.trip)
-            }
-        }
-    }
-
-    /// Заголовок секции v4: капс-label 10, трекинг 1.2, линия до края.
-    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
-        HStack(spacing: Theme.Space.s) {
-            Text(title)
-                .font(Theme.Typo.caption)
-                .tracking(Metrics.capsTracking)
-                .foregroundStyle(Theme.Color.textTertiary)
-                .lineLimit(1)
-                .fixedSize()
-            Rectangle()
-                .fill(Theme.Color.separator)
-                .frame(height: Metrics.hairline)
-        }
-        .padding(.top, Metrics.sectionHeaderTop)
-        .padding(.bottom, Metrics.sectionHeaderBottom)
-    }
-
     // MARK: - Hint
 
     /// Подсказка про виджет: HintCard сам хранит флаг по ключу StorageKey.hintWidget.
@@ -357,12 +376,21 @@ struct TripScreen: View {
                 symbol: "lock.rectangle",
                 storageKey: StorageKey.hintWidget
             )
-            .padding(.horizontal, Theme.Space.screen)
-            .padding(.top, Metrics.sectionHeaderTop)
         }
     }
 
     // MARK: - Route
+
+    private func routeSection(_ runtime: TripRuntime) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            Text("Маршрут")
+                .font(Theme.Typo.footnote.weight(.semibold))
+                .foregroundStyle(Theme.Color.textSecondary)
+                .padding(.top, Theme.Space.s)
+
+            routeCard(runtime)
+        }
+    }
 
     private func routeCard(_ runtime: TripRuntime) -> some View {
         RouteCard(
@@ -470,6 +498,16 @@ private struct HeroTopKey: PreferenceKey {
     }
 }
 
+// MARK: - Reverse preview
+
+/// Короткая выжимка обратного рейса для вопроса после завершения.
+private struct ReversePreview {
+    let trainNumber: String
+    let from: String
+    let to: String
+    let departure: String
+}
+
 // MARK: - Metrics
 
 private enum Metrics {
@@ -479,19 +517,13 @@ private enum Metrics {
 
     static let trainScale: CGFloat = 0.7
     static let headerTextGap: CGFloat = 2
-    static let capsTracking: CGFloat = 1.2
     static let captionScale: CGFloat = 0.85
-    static let dataSpacing: CGFloat = 3
-    static let platformGlyphFont = Font.system(size: 9, weight: .semibold)
-
     static let mapHeight: CGFloat = 240
-    static let sectionHeaderTop: CGFloat = 16
-    static let sectionHeaderBottom: CGFloat = 6
 
-    static let menuFont = Font.system(size: 18, weight: .regular)
-    static let menuHit: CGFloat = 28
-    static let chipTop: CGFloat = 2
-    static let hairline: CGFloat = 1
+    /// Стоянка перед обратным рейсом та же, что считает `TripStore`.
+    static let reverseTurnaround: TimeInterval = TripReversal.defaultTurnaround
+    /// Пауза, чтобы первый alert успел уйти до второго вопроса: 0,35 с.
+    static let reversePromptDelay: UInt64 = 350_000_000
 
     static let autoScrollDelay: UInt64 = 70_000_000
     static let scrollAnimation: Double = 0.35

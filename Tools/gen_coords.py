@@ -84,6 +84,10 @@ ANCHORS = {
     "Рукополь": (51.6500, 47.5000),
     "Титоренко": (51.6000, 47.3000),
     "Балашов-1": (51.5500, 43.1500),
+    "Аркадак": (51.9330, 43.5000),
+    "Романовка": (51.7531, 42.7506),
+    "Петровск-Саратовский": (52.2958, 45.3880),
+    "Урбах": (51.2369, 46.9770),
     "Красноармейск": (51.0233, 45.6983),
     "Казань-Пассажирская": (55.7880, 49.1010),
     "Нижний Новгород-Московский": (56.3220, 43.9360),
@@ -323,23 +327,31 @@ def anchor_diff_report(old, anchors):
           % (len(anchors), len(anchors) - len(new_only), len(new_only)))
     if new_only:
         print("new anchor keys       : %s" % ", ".join(sorted(new_only)))
+    print("anchor diff (old -> new, km):")
+    for d, name, o, p in moved:
+        flag = "  <== >30 km" if d > 30.0 else ""
+        print("  %-28s %7.1f km  (%.4f,%.4f) -> (%.4f,%.4f)%s"
+              % (name, d, o[0], o[1], p[0], p[1], flag))
     big = [m for m in moved if m[0] > 30.0]
-    print("anchors moved > 30 km : %d" % len(big))
-    for d, name, o, p in big:
-        print("  %-28s %7.1f km  (%.4f,%.4f) -> (%.4f,%.4f)"
-              % (name, d, o[0], o[1], p[0], p[1]))
-    small = [m for m in moved if m[0] <= 30.0]
-    if small:
-        print("  (remaining %d anchors moved <= 30 km)" % len(small))
+    print("anchors moved > 30 km : %d%s"
+          % (len(big), (": " + ", ".join(m[1] for m in big)) if big else ""))
     return big
 
 
 def route_sanity_report(trains, coords):
-    """Adjacent-stop distances and implied polyline speed. Report only."""
-    pairs = []
+    """Adjacent-stop distances and implied polyline speed. Report only.
+
+    Plausible average rail speed on these routes is roughly 40-160 km/h, so
+    anything far outside that band means the polyline is lying. Adjacent-stop
+    jumps above 120 km are collected by unique station pair (a repeated pair
+    from 20 trains is one data problem, not twenty).
+    """
+    pairs = {}
+    pair_hits = 0
     speeds = []
     for t in trains:
         stops = t.get("s") or []
+        offs = stop_offsets(stops)
         pts = [coords.get(s.get("n")) for s in stops]
         total = 0.0
         for i in range(1, len(pts)):
@@ -348,18 +360,21 @@ def route_sanity_report(trains, coords):
             d = haversine_km(pts[i - 1], pts[i])
             total += d
             if d > 120.0:
-                pairs.append((d, stops[i - 1].get("n"),
-                              stops[i].get("n"), t.get("n")))
-        dur = t.get("d")
-        if dur:
-            speeds.append((total / (float(dur) / 60.0), total, dur, t.get("n")))
+                pair_hits += 1
+                key = tuple(sorted((stops[i - 1].get("n"), stops[i].get("n"))))
+                if key not in pairs or d > pairs[key][0]:
+                    pairs[key] = (d, t.get("n"))
+        dur = offs[-1] if offs else 0.0
+        if dur > 0:
+            speeds.append((total / (dur / 60.0), total, dur, t.get("n")))
 
-    pairs.sort(reverse=True)
-    print("sanity: adjacent pairs > 120 km : %d" % len(pairs))
-    for d, a, b, tn in pairs[:10]:
-        print("  %7.1f km  %s -> %s  (%s)" % (d, a, b, tn))
-    if len(pairs) > 10:
-        print("  ... %d more" % (len(pairs) - 10))
+    worst = sorted(pairs.items(), key=lambda kv: kv[1][0], reverse=True)
+    print("sanity: adjacent pairs > 120 km : %d occurrences, %d unique pairs"
+          % (pair_hits, len(worst)))
+    for (a, b), (d, tn) in worst[:10]:
+        print("  %7.1f km  %s <-> %s  (e.g. %s)" % (d, a, b, tn))
+    if len(worst) > 10:
+        print("  ... %d more unique pairs" % (len(worst) - 10))
 
     speeds.sort(key=lambda x: x[0], reverse=True)
     fast = [s for s in speeds if s[0] > 200.0]
@@ -367,9 +382,9 @@ def route_sanity_report(trains, coords):
     print("sanity: implied avg speed > 200 km/h: %d, < 15 km/h: %d"
           % (len(fast), len(slow)))
     for sp, total, dur, tn in speeds[:3]:
-        print("  fastest %6.1f km/h  %5.0f km / %4d min  (%s)"
+        print("  fastest %6.1f km/h  %5.0f km / %4.0f min  (%s)"
               % (sp, total, dur, tn))
-    return pairs
+    return worst
 
 
 def main():
@@ -487,12 +502,20 @@ def main():
 
     names_sorted = sorted(out.keys())
     pts = [(n, out[n]) for n in names_sorted]
+    anchor_names = set(ANCHORS)
     dupes = []
+    anchor_twins = []
     for i in range(len(pts)):
         for j in range(i + 1, len(pts)):
             d = deg_dist(pts[i][1], pts[j][1])
             if d < DUPE_EPS:
-                dupes.append((pts[i][0], pts[j][0], round(d, 6)))
+                rec = (pts[i][0], pts[j][0], round(d, 6))
+                # Real hubs (Moscow terminals, Чита-1/2) sit metres apart: an
+                # anchor coincidence is not an interpolation bug.
+                if pts[i][0] in anchor_names or pts[j][0] in anchor_names:
+                    anchor_twins.append(rec)
+                else:
+                    dupes.append(rec)
 
     bad_round = [n for n in names_sorted
                  if any(v != round(v, DECIMALS) for v in out[n])]
@@ -507,11 +530,18 @@ def main():
     print("fallback (needed)     : %d  (limit 30)" % len(fallback))
     for name, src_name in fallback:
         print("  fallback: %s <- %s" % (name, src_name))
-    print("max dist from segment : %.4f deg [%s]  (< %.1f)"
-          % (max_seg, max_seg_name, SEG_MAX))
+    if max_seg_name is None:
+        print("max dist from segment : n/a (no interpolated points)  (< %.1f)"
+              % SEG_MAX)
+    else:
+        print("max dist from segment : %.4f deg [%s]  (< %.1f)"
+              % (max_seg, max_seg_name, SEG_MAX))
     print("max extrap from anchor: %.4f deg  (<= %.1f)" % (max_from_anchor, MAX_EXTRAP))
     print("dupes < %.3f deg      : %d %s"
           % (DUPE_EPS, len(dupes), dupes[:5] if dupes else ""))
+    if anchor_twins:
+        print("anchor twins (ok)     : %d %s"
+              % (len(anchor_twins), anchor_twins[:5]))
     print("keys sorted           : %s" % ("yes" if in_order else "NO"))
     print("rounding 4 decimals   : %s"
           % ("yes" if not bad_round else "NO %s" % bad_round[:5]))

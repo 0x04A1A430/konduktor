@@ -54,124 +54,85 @@ struct TripLiveActivityWidget: Widget {
                 state: context.state,
                 attributes: context.attributes
             )
-            .padding(14)
-            .activityBackgroundTint(Theme.Color.bgBottom)
-            .activitySystemActionForegroundColor(Theme.Color.accent)
+            .activityBackgroundTint(QuietCards.elevated)
+            .activitySystemActionForegroundColor(QuietCards.accent)
         } dynamicIsland: { context in
             DynamicIsland {
+                // Ведущая зона: только иконка, 14pt — номер поезда живёт в баннере.
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "tram.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Theme.Color.accent)
-                        Text(context.attributes.trainNumber)
-                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Theme.Color.textSecondary)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "tram.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(QuietCards.accent)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
+                // Замыкающая зона: подпись статуса, без дублирования таймера.
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(delayLabel(context.state.delayMinutes))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(delayColor(context.state.delayMinutes))
+                    Text(statusText(context.state))
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(statusColor(context.state))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(context.state.stationName)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Theme.Color.textPrimary)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(QuietCards.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(context.state.eventDate, style: .timer)
-                                .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(Theme.Color.accent)
+
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            // Единый DigitText: ширина 118 зафиксирована под «1:02:33».
+                            DigitText(
+                                date: context.state.eventDate,
+                                slot: .islandExpanded,
+                                color: QuietCards.accent
+                            )
+
+                            Spacer(minLength: 8)
+
+                            Text(TripFormat.clock(context.state.eventDate, in: .current))
+                                .font(.system(size: 12, weight: .regular).monospacedDigit())
+                                .foregroundStyle(QuietCards.textSecondary)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                                .frame(width: 132, alignment: .leading)
-                            Spacer(minLength: 0)
-                            Text(context.state.phaseLabel)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.Color.textTertiary)
-                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
-                        ProgressView(value: clamped(context.state.progress))
-                            .progressViewStyle(.linear)
-                            .tint(Theme.Color.accent)
+
+                        QuietProgressBar(value: context.state.progress, height: 3)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
             } compactLeading: {
                 Image(systemName: "tram.fill")
-                    .foregroundStyle(Theme.Color.accent)
+                    .foregroundStyle(QuietCards.accent)
             } compactTrailing: {
-                Text(context.state.eventDate, style: .timer)
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .frame(width: 52, alignment: .trailing)
+                DigitText(
+                    date: context.state.eventDate,
+                    slot: .islandCompact,
+                    color: QuietCards.accent
+                )
             } minimal: {
                 Image(systemName: "tram.fill")
-                    .foregroundStyle(Theme.Color.accent)
+                    .foregroundStyle(QuietCards.accent)
             }
-            .keylineTint(Theme.Color.accent)
+            .keylineTint(QuietCards.accent)
         }
     }
 
-    private func clamped(_ value: Double) -> Double {
-        min(max(value, 0), 1)
+    /// Подпись статуса: опоздание — числом, иначе фаза рейса.
+    private func statusText(_ state: TripActivityAttributes.ContentState) -> LocalizedStringKey {
+        if state.delayMinutes > 0 { return "Опаздывает +\(state.delayMinutes) мин" }
+        if state.delayMinutes < 0 { return "Впереди −\(abs(state.delayMinutes)) мин" }
+        return LocalizedStringKey(state.phaseLabel)
     }
 
-    private func delayLabel(_ minutes: Int) -> LocalizedStringKey {
-        if minutes > 0 { return "Опаздывает +\(minutes) мин" }
-        if minutes < 0 { return "Впереди −\(abs(minutes)) мин" }
-        return "По графику"
-    }
-
-    private func delayColor(_ minutes: Int) -> Color {
-        if minutes > 0 { return Theme.Color.late }
-        if minutes < 0 { return Theme.Color.accent }
-        return Theme.Color.ok
-    }
-}
-
-@available(iOS 16.2, *)
-struct TripLiveActivityLockView: View {
-    let state: TripActivityAttributes.ContentState
-    let attributes: TripActivityAttributes
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "tram.fill")
-                .font(.system(size: 22, weight: .regular))
-                .foregroundStyle(Theme.Color.accent)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(attributes.routeTitle)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.Color.textTertiary)
-                    .lineLimit(1)
-                Text(state.stationName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.Color.textPrimary)
-                    .lineLimit(1)
-                ProgressView(value: min(max(state.progress, 0), 1))
-                    .progressViewStyle(.linear)
-                    .tint(Theme.Color.accent)
-            }
-
-            Spacer(minLength: 8)
-
-            Text(state.eventDate, style: .timer)
-                .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(Theme.Color.accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
+    private func statusColor(_ state: TripActivityAttributes.ContentState) -> Color {
+        if state.delayMinutes > 0 { return QuietCards.error }
+        if state.delayMinutes < 0 { return QuietCards.ok }
+        return QuietCards.textSecondary
     }
 }
 

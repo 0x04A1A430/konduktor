@@ -45,35 +45,37 @@ private enum NewTripField: Hashable {
 // MARK: - Metrics
 
 private enum NewTripMetrics {
-    /// Поле ввода: 40 pt по макету, не кнопка.
+    /// Поле ввода: высота токена поля, не кнопка.
     static let fieldHeight: CGFloat = Theme.Metric.fieldHeight
     static let dropdownGap: CGFloat = Theme.Space.xs
-    static let footerFade: CGFloat = 40
     static let animation: Double = 0.18
-    static let timeColumn: CGFloat = Theme.Metric.timeColumn
+    /// Колонка времени в таблице графика: 52 pt.
+    static let timeColumn: CGFloat = 52
     static let suggestionLimit: Int = 8
     static let trainSuggestionLimit: Int = 8
     /// Сколько поездов по выбранной станции/маршруту берём для фильтра подсказок.
     static let scopeTrainLimit: Int = 40
     /// Задержка перед пересчётом подсказок: пока печатают, фильтр не крутится.
     static let searchDebounce: Double = 0.12
-    /// Анимируются только появление и исчезновение списка, но не его содержимое.
-    static let searchAnimation: Double = 0.15
+    /// Список подсказок только проявляется: 0,18 с easeOut, без сдвига.
+    static let searchAnimation: Double = 0.18
     /// Сколько совпадений вообще смотрим на один запрос.
     static let matchCap: Int = 40
     /// Сколько станций показываем в ручном редакторе.
     static let manualSuggestionLimit: Int = 6
     /// Сколько поездов из «Откуда» просматриваем для списка «Куда».
     static let reachableTrainLimit: Int = 200
-    /// Строка подсказки — 44 pt, как строка маршрута на экране рейса.
-    static let suggestionRowHeight: CGFloat = Theme.Metric.routeRowHeight
+    /// Строка подсказки — 52 pt: крупнее строки маршрута, палец не промахивается.
+    static let suggestionRowHeight: CGFloat = 52
     /// Сколько строк показываем без прокрутки; дальше список фиксируется по высоте.
     static let suggestionVisibleRows: Int = 8
     static let trainNumberColumn: CGFloat = 56
-    /// Строка таблицы графика и ручного маршрута: 40 pt.
-    static let rowHeight: CGFloat = Theme.Metric.rowHeight
+    /// Строка таблицы графика и ручного маршрута: 44 pt.
+    static let rowHeight: CGFloat = Theme.Metric.routeRowHeight
     /// Шаг строки вместе с волосяной линией — по нему считается перенос при перетаскивании.
     static let rowPitch: CGFloat = rowHeight + Theme.Metric.hairline
+    /// Разделитель строк графика начинается от колонки названия: поле карточки + время.
+    static let separatorInset: CGFloat = Theme.Space.xl + timeColumn
     /// Ширина ручки перетаскивания в ручной строке.
     static let gripWidth: CGFloat = 20
     /// Мини-плашка счётчика в строке подсказки поезда.
@@ -81,6 +83,11 @@ private enum NewTripMetrics {
     static let countChipHPadding: CGFloat = Theme.Space.inline
     /// Тап-цель крестика на плашке фильтра.
     static let chipClearTarget: CGFloat = 22
+    /// Закреплённые: строка 48 pt и не больше шести строк над «Откуда».
+    static let pinnedRowHeight: CGFloat = Theme.Metric.routeRowHeight
+    static let pinnedRowLimit: Int = 6
+    /// Тап-цель крестика «Открепить» в строке закреплённого: 24 pt.
+    static let unpinTarget: CGFloat = 24
 
     /// Внутренняя высота списка без полей карточки: строки, но не больше восьми.
     static func suggestionListHeight(count: Int) -> CGFloat {
@@ -191,6 +198,7 @@ struct NewTripScreen: View {
     let onStart: (Trip) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var pinnedRoutes: PinnedRoutesStore
 
     @State private var trainNumber: String = ""
     @State private var pickedTrain: ScheduleTemplate?
@@ -276,118 +284,282 @@ struct NewTripScreen: View {
         }
     }
 
-    /// Шапка документа: «Отмена» слева, «Новый рейс» по центру, волосяная линия снизу.
+    /// Шапка документа: «Отмена» слева, «Новый рейс» h2 по центру, hairline снизу.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 0) {
             HStack(spacing: Theme.Space.s) {
                 Button("Отмена") {
                     dismiss()
                 }
-                .font(Theme.Typo.button)
-                .foregroundStyle(Theme.Color.accent)
-                .buttonStyle(.plain)
+                .buttonStyle(QuietButton())
+                .accessibilityLabel(Text("Отмена"))
 
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, minHeight: Theme.Metric.buttonHeight)
             .overlay {
                 Text("Новый рейс")
-                    .font(Theme.Typo.headline)
+                    .font(Theme.Typo.title1)
                     .foregroundStyle(Theme.Color.textPrimary)
             }
-            .padding(.horizontal, Theme.Space.screen)
+            .padding(.horizontal, Theme.Space.xl)
             .padding(.top, Theme.Space.s)
 
-            Rule(color: Theme.Color.line, height: Theme.Metric.hairline)
+            Rule(color: Theme.Color.borderSubtle, height: Theme.Metric.hairline)
         }
     }
 
     private var scrollContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.Space.l) {
+                // Закреплённые расписания — под рукой, выше выбора маршрута.
+                pinnedSection
+
                 // Порядок чтения: Откуда → Куда → Поезд → Дата.
                 // Маршрут выбирается первым и сужает подсказки поездов.
                 fromSection
-                    .zIndex(fromResults.isEmpty ? 0 : 4)
+                    .zIndex(fromResults.isEmpty ? 0 : 5)
 
                 toSection
-                    .zIndex(toResults.isEmpty ? 0 : 4)
+                    .zIndex(toResults.isEmpty ? 0 : 5)
 
                 trainSection
-                    .zIndex(isTrainDropdownVisible ? 3 : 0)
+                    .zIndex(isTrainDropdownVisible ? 4 : 0)
 
                 dateSection
 
                 scheduleSection
-                    .zIndex(isManualFieldFocused ? 3 : 0)
+                    .zIndex(isManualFieldFocused ? 4 : 0)
             }
-            .padding(.horizontal, Theme.Space.screen)
+            .padding(.horizontal, Theme.Space.xl)
+            .padding(.top, Theme.Space.l)
             .padding(.bottom, Theme.Space.xxxl)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    // MARK: Pinned
+
+    /// Закреплённые расписания: до шести строк 48 pt над «Откуда».
+    /// Пока рейс не начат, это первое, что видно на экране.
+    @ViewBuilder
+    private var pinnedSection: some View {
+        let visible = isDraftEmpty
+            ? Array(pinnedRoutes.routes.prefix(NewTripMetrics.pinnedRowLimit))
+            : []
+
+        if !visible.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                // Заголовок секции предложением, без капса.
+                Text("Закреплённые")
+                    .font(Theme.Typo.sectionTitle)
+                    .foregroundStyle(Theme.Color.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Panel(padding: 0) {
+                    VStack(spacing: 0) {
+                        ForEach(visible) { route in
+                            pinnedRouteRow(route)
+
+                            if route.id != visible.last?.id {
+                                ntSeparator(inset: Theme.Space.xl)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Строка закреплённого: маршрут, «последний раз 2 дек» и крестик открепления.
+    private func pinnedRouteRow(_ route: SavedRoute) -> some View {
+        HStack(spacing: Theme.Space.s) {
+            Button {
+                activatePinnedRoute(route)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(route.title)
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.Color.textPrimary)
+                        .lineLimit(1)
+
+                    Text("последний раз \(TripFormat.shortDate(route.lastUsedAt, in: .current))")
+                        .font(Theme.Typo.footnote)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, minHeight: NewTripMetrics.pinnedRowHeight, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(SuggestionRowStyle())
+
+            Button {
+                pinnedRoutes.unpin(route)
+                Haptics.selection()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(Theme.Typo.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.Color.textTertiary)
+                    .frame(width: NewTripMetrics.unpinTarget, height: NewTripMetrics.unpinTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Открепить"))
+        }
+        .padding(.leading, Theme.Space.card)
+        .padding(.trailing, Theme.Space.s)
+        .frame(height: NewTripMetrics.pinnedRowHeight)
+    }
+
+    /// Закрепление найденного маршрута: тихая кнопка рядом с заголовком графика.
+    @ViewBuilder
+    private var pinToggle: some View {
+        if let template = matchedTemplate {
+            Button {
+                togglePin(template)
+            } label: {
+                Text(pinActionTitle(template))
+            }
+            .buttonStyle(QuietButton())
+        }
+    }
+
+    /// Подпись закрепления: «Закрепить маршрут» или «Открепить».
+    private func pinActionTitle(_ template: ScheduleTemplate) -> LocalizedStringKey {
+        isPinned(template) ? "Открепить" : "Закрепить маршрут"
+    }
+
+    private func isPinned(_ template: ScheduleTemplate) -> Bool {
+        pinnedRoutes.isPinned(template: template)
+    }
+
+    /// Тап по закреплённому: подставляем поезд, «Откуда» и «Куда» как подсказки.
+    private func activatePinnedRoute(_ route: SavedRoute) {
+        guard let template = ScheduleCatalog.template(for: route.trainNumber ?? "") else {
+            Haptics.warning()
+            return
+        }
+
+        trainNumber = template.trainNumber
+        pickedTrain = template
+
+        let from = route.from.trimmingCharacters(in: .whitespacesAndNewlines)
+        let to = route.to.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fromName = from.isEmpty ? (template.stops.first?.name ?? "") : from
+        let toName = to.isEmpty ? (template.stops.last?.name ?? "") : to
+
+        if !fromName.isEmpty {
+            fromQuery = fromName
+            fromStation = ntStationEntry(named: fromName)
+        }
+
+        if !toName.isEmpty {
+            toQuery = toName
+            toStation = ntStationEntry(named: toName)
+        }
+
+        // День оставляем выбранным; время отправления берём из графика.
+        syncScheduledDate()
+        focus = nil
+        pinnedRoutes.touch(route, now: now)
+        Haptics.selection()
+    }
+
+    private func togglePin(_ template: ScheduleTemplate) {
+        if let route = pinnedRoute(for: template) {
+            pinnedRoutes.unpin(route)
+        } else {
+            pinnedRoutes.pin(template: template, now: now)
+        }
+        Haptics.selection()
+    }
+
+    private func pinnedRoute(for template: ScheduleTemplate) -> SavedRoute? {
+        pinnedRoutes.routes.first { SavedRoutesMatcher.matches(template, route: $0) }
     }
 
     // MARK: Train
 
     private var trainSection: some View {
         section("Поезд") {
-            VStack(alignment: .leading, spacing: 0) {
-                trainField
+            ntCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    trainField
 
-                if isScopeActive {
-                    HStack(spacing: 0) {
-                        trainScopeChip
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.top, Theme.Space.s)
-                }
+                    if hasTrainFooter {
+                        ntSeparator()
+                            .padding(.top, Theme.Space.s)
 
-                if showsTrainScopeEmpty {
-                    trainScopeEmptyNotice
-                }
+                        VStack(alignment: .leading, spacing: Theme.Space.s) {
+                            if isScopeActive {
+                                HStack(spacing: 0) {
+                                    trainScopeChip
+                                    Spacer(minLength: 0)
+                                }
+                            }
 
-                if let selectedTrain {
-                    HStack(spacing: 0) {
-                        Chip(text: selectedTrain.routeName, tone: .neutral)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.top, Theme.Space.s)
-                }
+                            if showsTrainScopeEmpty {
+                                trainScopeEmptyNotice
+                            }
 
-                if showsTrainFootnote {
-                    Text("График не найден — времена вводятся вручную")
-                        .font(Theme.Typo.footnote)
-                        .foregroundStyle(Theme.Color.textTertiary)
+                            if let selectedTrain {
+                                HStack(spacing: 0) {
+                                    Chip(text: selectedTrain.routeName, tone: .neutral)
+                                    Spacer(minLength: 0)
+                                }
+                            }
+
+                            if showsTrainFootnote {
+                                Text("График не найден — времена вводятся вручную")
+                                    .font(Theme.Typo.footnote)
+                                    .foregroundStyle(Theme.Color.textTertiary)
+                            }
+                        }
                         .padding(.top, Theme.Space.s)
+                    }
                 }
             }
+            .overlay(alignment: .bottom) {
+                trainDropdown
+            }
+            .animation(
+                .easeOut(duration: NewTripMetrics.searchAnimation),
+                value: isTrainDropdownVisible
+            )
         }
     }
 
+    private var hasTrainFooter: Bool {
+        isScopeActive || showsTrainScopeEmpty || selectedTrain != nil || showsTrainFootnote
+    }
+
     private var trainField: some View {
-        fieldChrome(focused: focus == .train) {
-            TextField("016А", text: $trainNumber)
-                .focused($focus, equals: .train)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit { focus = nil }
-        }
-        .overlay(alignment: .top) {
-            if isTrainDropdownVisible {
-                ntSuggestionCard {
-                    ntSuggestionList(count: trainResults.count) {
-                        trainSuggestionRows
-                    }
+        TextField("016А", text: $trainNumber)
+            .font(Theme.Typo.body)
+            .foregroundStyle(Theme.Color.textPrimary)
+            .tint(Theme.Color.accent)
+            .focused($focus, equals: .train)
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled()
+            .submitLabel(.done)
+            .onSubmit { focus = nil }
+            .frame(maxWidth: .infinity, minHeight: NewTripMetrics.rowHeight, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var trainDropdown: some View {
+        if isTrainDropdownVisible {
+            ntSuggestionCard {
+                ntSuggestionList(count: trainResults.count) {
+                    trainSuggestionRows
                 }
-                .padding(.top, NewTripMetrics.fieldHeight + NewTripMetrics.dropdownGap)
-                .transition(.opacity.combined(with: .move(edge: .top)))
             }
+            .offset(
+                y: NewTripMetrics.suggestionListHeight(count: trainResults.count)
+                    + NewTripMetrics.dropdownGap
+            )
+            .transition(.opacity)
         }
-        .animation(
-            .easeOut(duration: NewTripMetrics.searchAnimation),
-            value: isTrainDropdownVisible
-        )
     }
 
     @ViewBuilder
@@ -440,7 +612,7 @@ struct NewTripScreen: View {
         .contentShape(Rectangle())
     }
 
-    /// Мини-счётчик остановок: «N ост.», 11 pt, ниже обычного чипа.
+    /// Мини-счётчик остановок: «N ост.», тихая плашка ниже обычного чипа.
     private func ntCountChip(_ count: Int) -> some View {
         Text("\(count) ост.")
             .font(Theme.Typo.footnote.weight(.medium).monospacedDigit())
@@ -449,8 +621,8 @@ struct NewTripScreen: View {
             .padding(.horizontal, NewTripMetrics.countChipHPadding)
             .frame(height: NewTripMetrics.countChipHeight)
             .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
-                    .fill(Theme.Color.surface3)
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                    .fill(Theme.Color.inset)
             )
     }
 
@@ -498,50 +670,68 @@ struct NewTripScreen: View {
         }
         .font(Theme.Typo.footnote)
         .foregroundStyle(Theme.Color.textSecondary)
-        .padding(.top, Theme.Space.s)
-        .padding(.leading, Theme.Space.xs)
     }
 
     // MARK: Date
 
     private var dateSection: some View {
         section("Дата") {
-            VStack(alignment: .leading, spacing: 0) {
-                fieldChrome {
-                    if scheduleTimeText != nil {
-                        DatePicker(
-                            "",
-                            selection: $departureDay,
-                            displayedComponents: [.date]
-                        )
-                        .labelsHidden()
-                        .datePickerStyle(.compact)
-                        .environment(\.locale, Locale(identifier: "ru_RU"))
-                    } else {
-                        DatePicker(
-                            "",
-                            selection: $date,
-                            displayedComponents: [.date, .hourAndMinute]
-                        )
-                        .labelsHidden()
-                        .datePickerStyle(.compact)
-                        .environment(\.locale, Locale(identifier: "ru_RU"))
-                    }
-                }
+            ntCard {
+                VStack(spacing: 0) {
+                    HStack(spacing: Theme.Space.s) {
+                        Text("Дата отправления")
+                            .font(Theme.Typo.body)
+                            .foregroundStyle(Theme.Color.textSecondary)
+                            .lineLimit(1)
 
-                if scheduleTimeText != nil {
-                    scheduledTimeLine
+                        Spacer(minLength: Theme.Space.s)
+
+                        datePicker
+                    }
+                    .frame(maxWidth: .infinity, minHeight: NewTripMetrics.rowHeight)
+
+                    if scheduleTimeText != nil {
+                        ntSeparator()
+                            .padding(.top, Theme.Space.s)
+
+                        scheduledTimeLine
+                            .padding(.top, Theme.Space.s)
+                    }
                 }
             }
         }
     }
 
-    /// Время отправления из графика — строка без плашки, только капс и данные.
+    @ViewBuilder
+    private var datePicker: some View {
+        if scheduleTimeText != nil {
+            DatePicker(
+                "",
+                selection: $departureDay,
+                displayedComponents: [.date]
+            )
+            .labelsHidden()
+            .datePickerStyle(.compact)
+            .environment(\.locale, Locale(identifier: "ru_RU"))
+            .tint(Theme.Color.accent)
+        } else {
+            DatePicker(
+                "",
+                selection: $date,
+                displayedComponents: [.date, .hourAndMinute]
+            )
+            .labelsHidden()
+            .datePickerStyle(.compact)
+            .environment(\.locale, Locale(identifier: "ru_RU"))
+            .tint(Theme.Color.accent)
+        }
+    }
+
+    /// Время отправления из графика — тихая строка: подпись, данные, источник.
     private var scheduledTimeLine: some View {
         HStack(spacing: Theme.Space.s) {
-            Text("ОТПРАВЛЕНИЕ ПО ГРАФИКУ")
-                .font(Theme.Typo.caption)
-                .tracking(Theme.Metric.captionTracking)
+            Text("Отправление по графику")
+                .font(Theme.Typo.footnote)
                 .foregroundStyle(Theme.Color.textTertiary)
                 .lineLimit(1)
 
@@ -557,7 +747,6 @@ struct NewTripScreen: View {
                 .foregroundStyle(Theme.Color.textTertiary)
                 .lineLimit(1)
         }
-        .padding(.top, Theme.Space.s)
     }
 
     // MARK: Route
@@ -582,40 +771,56 @@ struct NewTripScreen: View {
         let query = stationQuery(for: target)
         let isVisible = focus == target && !results.isEmpty
 
-        return fieldChrome(focused: focus == target) {
+        return ntCard {
             TextField("Название станции", text: text)
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.Color.textPrimary)
+                .tint(Theme.Color.accent)
                 .focused($focus, equals: target)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.words)
                 .submitLabel(.next)
+                .frame(maxWidth: .infinity, minHeight: NewTripMetrics.rowHeight, alignment: .leading)
         }
-        .overlay(alignment: .top) {
+        .overlay(alignment: .bottom) {
             if isVisible {
                 ntSuggestionCard {
                     ntSuggestionList(count: results.count) {
-                        ForEach(results, id: \.name) { candidate in
-                            Button {
-                                pickStation(candidate.entry, target: target)
-                            } label: {
-                                ntStationSuggestionRow(candidate.entry, query: query)
-                            }
-                            .buttonStyle(SuggestionRowStyle())
-                            .overlay(alignment: .bottom) {
-                                if candidate.name != results.last?.name {
-                                    ntSuggestionSeparator()
-                                }
-                            }
-                        }
+                        stationSuggestionRows(results, query: query, target: target)
                     }
                 }
-                .padding(.top, NewTripMetrics.fieldHeight + NewTripMetrics.dropdownGap)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .offset(
+                    y: NewTripMetrics.suggestionListHeight(count: results.count)
+                        + NewTripMetrics.dropdownGap
+                )
+                .transition(.opacity)
             }
         }
         .animation(
             .easeOut(duration: NewTripMetrics.searchAnimation),
             value: isVisible
         )
+    }
+
+    @ViewBuilder
+    private func stationSuggestionRows(
+        _ results: [NTStationCandidate],
+        query: String,
+        target: NewTripField
+    ) -> some View {
+        ForEach(results, id: \.name) { candidate in
+            Button {
+                pickStation(candidate.entry, target: target)
+            } label: {
+                ntStationSuggestionRow(candidate.entry, query: query)
+            }
+            .buttonStyle(SuggestionRowStyle())
+            .overlay(alignment: .bottom) {
+                if candidate.name != results.last?.name {
+                    ntSuggestionSeparator()
+                }
+            }
+        }
     }
 
     // MARK: Schedule
@@ -629,48 +834,38 @@ struct NewTripScreen: View {
         }
     }
 
-    /// График — таблица: строка итогов, волосяные линии, строки 40, справа «Изменить».
+    /// График — таблица в одной тихой карточке: строки 44, разделители от колонки названия.
     private var scheduleTable: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
-                scheduleHeaderLine
-                    .font(Theme.Typo.caption)
-                    .tracking(Theme.Metric.captionTracking)
-                    .foregroundStyle(Theme.Color.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .truncationMode(.tail)
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            HStack(alignment: .center, spacing: Theme.Space.s) {
+                SectionLabel("График")
 
-                Spacer(minLength: 0)
+                pinToggle
 
                 if !isEditingTimes {
-                    Button("Изменить") {
+                    Button("Изменить время") {
                         beginTimeEditing()
                     }
-                    .font(Theme.Typo.footnote)
-                    .foregroundStyle(Theme.Color.accent)
-                    .buttonStyle(.plain)
+                    .buttonStyle(QuietButton())
                     .accessibilityLabel(Text("Изменить время"))
                 }
             }
-            .padding(.top, Theme.Space.xl)
-            .padding(.bottom, Theme.Space.inline)
 
-            Rule(color: Theme.Color.line, height: Theme.Metric.hairline)
-
-            if isEditingTimes {
-                editableRows
-            } else {
-                lockedRows
+            ntCard(padding: 0) {
+                VStack(spacing: 0) {
+                    if isEditingTimes {
+                        editableRows
+                    } else {
+                        lockedRows
+                    }
+                }
             }
-        }
-    }
 
-    /// «ГРАФИК · N станций · X ч Y мин · Z км» — итоги той же строкой.
-    private var scheduleHeaderLine: Text {
-        Text("ГРАФИК")
-            + Text(" · ")
-            + scheduleFootlineText
+            scheduleFootlineText
+                .font(Theme.Typo.caption)
+                .foregroundStyle(Theme.Color.textTertiary)
+                .padding(.horizontal, Theme.Space.xl)
+        }
     }
 
     @ViewBuilder
@@ -694,25 +889,21 @@ struct NewTripScreen: View {
                 Spacer(minLength: 0)
 
                 if station.isTechnical {
-                    Text("тех.")
-                        .font(Theme.Typo.caption)
-                        .textCase(.uppercase)
-                        .tracking(Theme.Metric.captionTracking)
-                        .foregroundStyle(Theme.Color.textTertiary)
-                        .lineLimit(1)
+                    Chip(text: "тех.", tone: .neutral)
                 }
 
                 if let glyph = lockedPlatformGlyph(station.platform) {
                     Image(systemName: glyph)
-                        .font(Theme.Typo.caption2)
+                        .font(Theme.Typo.caption)
                         .foregroundStyle(Theme.Color.textTertiary)
                         .accessibilityLabel(lockedPlatformLabel(station.platform))
                 }
             }
+            .padding(.horizontal, Theme.Space.xl)
             .frame(height: NewTripMetrics.rowHeight)
 
             if index < stations.count - 1 {
-                hairline
+                ntSeparator(inset: NewTripMetrics.separatorInset)
             }
         }
     }
@@ -746,73 +937,72 @@ struct NewTripScreen: View {
                 isFirst: index == 0,
                 isLast: index == editedStops.count - 1
             )
+            .padding(.horizontal, Theme.Space.xl)
             .frame(height: NewTripMetrics.rowHeight)
 
             if index < editedStops.count - 1 {
-                hairline
+                ntSeparator(inset: Theme.Space.xl)
             }
         }
+
+        ntSeparator()
 
         Button("Вернуть данные графика") {
             restoreSchedule()
         }
-        .font(Theme.Typo.footnote)
-        .foregroundStyle(Theme.Color.accent)
-        .buttonStyle(.plain)
-        .frame(minHeight: Theme.Metric.rowHeight, alignment: .leading)
-        .padding(.top, Theme.Space.s)
+        .buttonStyle(QuietButton())
+        .padding(.horizontal, Theme.Space.xl)
+        .padding(.vertical, Theme.Space.xs)
     }
 
     // MARK: Manual fallback
 
-    /// Ручной маршрут — та же таблица: строки 44, волосяные линии, время компактными пикерами.
+    /// Ручной маршрут — та же тихая карточка: строки 44, волосяные линии.
     private var manualTable: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("ГРАФИК")
-                .padding(.top, Theme.Space.xl)
-                .padding(.bottom, Theme.Space.inline)
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            HStack(alignment: .center, spacing: Theme.Space.s) {
+                SectionLabel("График")
 
-            Rule(color: Theme.Color.line, height: Theme.Metric.hairline)
+                Button {
+                    addManualStop()
+                } label: {
+                    HStack(spacing: Theme.Space.inline) {
+                        Image(systemName: "plus")
+                            .font(Theme.Typo.caption.weight(.semibold))
+                        Text("Добавить станцию")
+                    }
+                }
+                .buttonStyle(QuietButton())
+            }
 
             Text("Маршрут не найден в офлайн-графике")
                 .font(Theme.Typo.footnote)
                 .foregroundStyle(Theme.Color.textSecondary)
-                .padding(.top, Theme.Space.s)
 
-            ForEach(manualStops.indices, id: \.self) { index in
-                ManualStopRow(
-                    stop: $manualStops[index],
-                    isFirst: index == 0,
-                    isLast: index == manualStops.count - 1,
-                    canDelete: manualStops.count > 2,
-                    isDragging: draggingManualID == manualStops[index].id,
-                    dragOffset: manualDragOffset,
-                    focus: $focus,
-                    onDelete: { deleteManualStop(at: index) },
-                    onDragChanged: { beginManualDrag(index: index, translation: $0) },
-                    onDragEnded: { endManualDrag(index: index, translation: $0) }
-                )
-                .zIndex(manualRowZIndex(at: index))
+            ntCard(padding: 0) {
+                VStack(spacing: 0) {
+                    ForEach(manualStops.indices, id: \.self) { index in
+                        ManualStopRow(
+                            stop: $manualStops[index],
+                            isFirst: index == 0,
+                            isLast: index == manualStops.count - 1,
+                            canDelete: manualStops.count > 2,
+                            isDragging: draggingManualID == manualStops[index].id,
+                            dragOffset: manualDragOffset,
+                            focus: $focus,
+                            onDelete: { deleteManualStop(at: index) },
+                            onDragChanged: { beginManualDrag(index: index, translation: $0) },
+                            onDragEnded: { endManualDrag(index: index, translation: $0) }
+                        )
+                        .padding(.horizontal, Theme.Space.xl)
+                        .zIndex(manualRowZIndex(at: index))
 
-                if index < manualStops.count - 1 {
-                    hairline
+                        if index < manualStops.count - 1 {
+                            ntSeparator(inset: Theme.Space.xl)
+                        }
+                    }
                 }
             }
-
-            Button {
-                addManualStop()
-            } label: {
-                HStack(spacing: Theme.Space.inline) {
-                    Image(systemName: "plus")
-                        .font(Theme.Typo.caption2.weight(.semibold))
-                    Text("Добавить станцию")
-                        .font(Theme.Typo.button)
-                }
-                .foregroundStyle(Theme.Color.accent)
-                .frame(maxWidth: .infinity, minHeight: Theme.Metric.rowHeight, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
     }
 
@@ -833,72 +1023,45 @@ struct NewTripScreen: View {
         }
         .buttonStyle(PrimaryButton())
         .disabled(!canStart)
-        .padding(.horizontal, Theme.Space.screen)
-        .padding(.top, Theme.Space.m)
+        .padding(.horizontal, Theme.Space.xl)
+        .padding(.top, Theme.Space.l)
         .padding(.bottom, Theme.Space.s)
         .frame(maxWidth: .infinity)
-        .background(alignment: .bottom) {
-            LinearGradient(
-                colors: [Theme.Color.bg.opacity(0), Theme.Color.bg],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: NewTripMetrics.footerFade)
-            .allowsHitTesting(false)
-        }
+        .background(Theme.Color.bg)
     }
 
     // MARK: Chrome
 
-    /// Секция документа: капс-заголовок, линия до края, поле под ним.
+    /// Секция документа: заголовок предложением и тихая карточка под ним.
     private func section<Content: View>(
         _ title: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
             SectionLabel(title)
-                .padding(.top, Theme.Space.xl)
-                .padding(.bottom, Theme.Space.inline)
-
-            Rule(color: Theme.Color.line, height: Theme.Metric.hairline)
 
             content()
-                .padding(.top, Theme.Space.s)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Поле формы: 40 pt, радиус 8, утопленная заливка, линия 1 pt (по фокусу — accent).
-    private func fieldChrome<Content: View>(
-        focused: Bool = false,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
-        return content()
-            .font(Theme.Typo.body)
-            .foregroundStyle(Theme.Color.textPrimary)
-            .tint(Theme.Color.accent)
-            .padding(.horizontal, Theme.Space.m)
-            .frame(maxWidth: .infinity, minHeight: NewTripMetrics.fieldHeight, alignment: .leading)
-            .background(shape.fill(Theme.Color.inset))
-            .overlay(
-                shape.strokeBorder(
-                    focused ? Theme.Color.accent : Theme.Color.line,
-                    lineWidth: 1
-                )
-            )
-            .contentShape(shape)
-    }
-
-    /// Волосяная линия между строками таблицы.
-    private var hairline: some View {
-        Rule(color: Theme.Color.divider, height: Theme.Metric.hairline)
+    /// Волосяная линия внутри карточки: от левого поля до правого, с отступом.
+    private func ntSeparator(inset: CGFloat = 0) -> some View {
+        Rule(color: Theme.Color.borderSubtle, height: Theme.Metric.hairline)
+            .padding(.leading, inset)
     }
 
     // MARK: Derived
 
     private var trimmedTrain: String {
         trainNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Рейс ещё не начат: ни одна строка не набрана — можно показать закреплённые.
+    private var isDraftEmpty: Bool {
+        trimmedTrain.isEmpty
+            && fromQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && toQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var routeKey: String {
@@ -1110,10 +1273,13 @@ struct NewTripScreen: View {
         switch field {
         case .train:
             debouncedTrain = query
-            trainResults = ntFilterTrains(
-                pool: trainSearchPool,
-                query: query,
-                limit: NewTripMetrics.trainSuggestionLimit
+            trainResults = orderedByPins(
+                ntFilterTrains(
+                    pool: trainSearchPool,
+                    query: query,
+                    limit: NewTripMetrics.trainSuggestionLimit
+                ),
+                query: query
             )
         case .from:
             debouncedFrom = query
@@ -1132,6 +1298,26 @@ struct NewTripScreen: View {
         case .manual:
             break
         }
+    }
+
+    /// Пока номер поезда не набран (в запросе нет цифр), закреплённые поезда
+    /// идут первыми: маршрут называли словом, знакомые расписания — сверху.
+    /// Набранный номер сам задаёт порядок совпадений, его не трогаем.
+    private func orderedByPins(
+        _ candidates: [NTTrainCandidate],
+        query: String
+    ) -> [NTTrainCandidate] {
+        guard candidates.count > 1, !pinnedRoutes.routes.isEmpty else { return candidates }
+        guard !query.contains(where: { $0.isNumber }) else { return candidates }
+
+        let byNumber = Dictionary(
+            candidates.map { ($0.trainNumber, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        return SavedRoutesMatcher
+            .order(candidates.map(\.template), pinned: pinnedRoutes.routes)
+            .compactMap { byNumber[$0.trainNumber] }
     }
 
     private func currentQuery(for field: NewTripField) -> String {
@@ -1610,7 +1796,7 @@ private struct ManualStopRow: View {
             }
         }
         .frame(height: NewTripMetrics.rowHeight)
-        .background(Theme.Color.inset.opacity(isDragging ? 1 : 0))
+        .background(isDragging ? Theme.Color.accentSoft : Color.clear)
         .offset(y: isDragging ? dragOffset : 0)
         .overlay(alignment: .top) {
             if isDropdownVisible {
@@ -1635,7 +1821,7 @@ private struct ManualStopRow: View {
                     }
                 }
                 .padding(.top, NewTripMetrics.rowHeight + NewTripMetrics.dropdownGap)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: NewTripMetrics.searchAnimation), value: isDropdownVisible)
@@ -1724,15 +1910,44 @@ private struct HourMinuteField: View {
 
 // MARK: - Shared pieces
 
-/// Выпадающий список подсказок: плоская panel-поверхность, радиус 8, линия 1 pt, без тени.
+/// Тихая карточка: заливка surface, hairline borderSubtle, радиус card.
+/// Содержимое не обрезается — подсказка под полем выходит за пределы карточки.
+private struct NTCard<Content: View>: View {
+    private let padding: CGFloat
+    private let content: Content
+
+    init(padding: CGFloat = Theme.Space.xl, @ViewBuilder content: () -> Content) {
+        self.padding = padding
+        self.content = content()
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        return content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(shape.fill(Theme.Color.surface))
+            .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: 1))
+    }
+}
+
+private func ntCard<Content: View>(
+    padding: CGFloat = Theme.Space.xl,
+    @ViewBuilder content: () -> Content
+) -> some View {
+    NTCard(padding: padding) { content }
+}
+
+/// Выпадающий список подсказок: тихая карточка без тени, строки 52 pt.
 private func ntSuggestionCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
     return VStack(spacing: 0) {
         content()
     }
-    .background(shape.fill(Theme.Color.surface2))
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(shape.fill(Theme.Color.surface))
     .clipShape(shape)
-    .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: 1))
+    .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: 1))
 }
 
 /// Список подсказок: до восьми строк высота «по содержимому», дальше — прокрутка.
@@ -1756,7 +1971,7 @@ private func ntSuggestionList<Content: View>(
 }
 
 private func ntSuggestionSeparator() -> some View {
-    Rule(color: Theme.Color.divider, height: Theme.Metric.hairline)
+    Rule(color: Theme.Color.borderSubtle, height: Theme.Metric.hairline)
         .padding(.leading, Theme.Space.xl)
 }
 
@@ -1764,7 +1979,7 @@ private struct SuggestionRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(
-                Theme.Color.surface3.opacity(configuration.isPressed ? 1 : 0)
+                Theme.Color.inset.opacity(configuration.isPressed ? 1 : 0)
             )
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }

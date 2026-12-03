@@ -4,14 +4,14 @@ import SwiftUI
 
 private enum DelaySheetMetrics {
     static let sheetHeight: CGFloat = 340
-    static let buttonSize: CGFloat = Theme.Metric.buttonHeight
-    static let buttonRadius: CGFloat = Theme.Radius.lg
-    static let buttonSymbol = Font.system(size: 16, weight: .semibold)
+    /// Круглые −/+: 52 pt, символ h2.
+    static let buttonSize: CGFloat = 52
+    static let buttonSymbol = Theme.Typo.title1
     static let border: CGFloat = 1
-    /// Центральное число: 48 / w700, табличные цифры.
-    static let numberFont = Font.system(size: 48, weight: .bold).monospacedDigit()
+    /// Центральное число: 52 / w600, табличные цифры.
+    static let numberFont = Font.system(size: 52, weight: .semibold).monospacedDigit()
     static let unitFont = Theme.Typo.subhead
-    static let segmentHeight: CGFloat = 32
+    static let segmentHeight: CGFloat = 36
     static let segmentInset: CGFloat = 2
     static let firstHoldDelay: UInt64 = 400_000_000
     static let fastHoldDelay: UInt64 = 120_000_000
@@ -43,32 +43,29 @@ struct DelaySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Отставание поезда")
-                .font(Theme.Typo.headline)
+                .font(Theme.Typo.title1)
                 .foregroundStyle(Theme.Color.textPrimary)
-                .padding(.bottom, Theme.Space.m)
+                .padding(.bottom, Theme.Space.l)
 
-            Rule(height: Theme.Metric.hairline)
+            Rule(color: Theme.Color.borderSubtle, height: Theme.Metric.hairline)
 
             modeSelector
-                .padding(.top, Theme.Space.m)
+                .padding(.top, Theme.Space.l)
 
             stepperRow
                 .padding(.top, Theme.Space.xl)
 
             quickChips
-                .padding(.top, Theme.Space.m)
+                .padding(.top, Theme.Space.l)
 
             Spacer(minLength: 0)
-
-            Rule(height: Theme.Metric.hairline)
-                .padding(.bottom, Theme.Space.m)
 
             Button("Применить") {
                 apply()
             }
             .buttonStyle(PrimaryButton())
         }
-        .padding(Theme.Space.screen)
+        .padding(Theme.Space.xl)
         .padding(.bottom, Theme.Space.s)
         .background(Theme.Color.sheet.ignoresSafeArea())
         .presentationDetents([.height(DelaySheetMetrics.sheetHeight)])
@@ -81,7 +78,7 @@ struct DelaySheet: View {
 
     // MARK: Mode
 
-    /// Два режима одной плоской полосой: выбранный — surface с линией, GPS заблокирован.
+    /// Два режима одним треком: выбранный — surface с линией, GPS заблокирован.
     private var modeSelector: some View {
         HStack(spacing: DelaySheetMetrics.segmentInset) {
             Text("Вручную")
@@ -110,25 +107,29 @@ struct DelaySheet: View {
         .padding(DelaySheetMetrics.segmentInset)
         .frame(height: DelaySheetMetrics.segmentHeight)
         .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
-                .fill(Theme.Color.inset)
+            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                .fill(Theme.Color.raised)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                .strokeBorder(Theme.Color.borderSubtle, lineWidth: DelaySheetMetrics.border)
         )
     }
 
     private var selectedThumb: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
         return shape
-            .fill(Theme.Color.raised)
-            .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: 1))
+            .fill(Theme.Color.surface)
+            .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: DelaySheetMetrics.border))
     }
 
     // MARK: Stepper
 
     private var stepperRow: some View {
-        HStack(spacing: Theme.Space.l) {
+        HStack(spacing: Theme.Space.xl) {
             holdButton(symbol: "minus") { step(-1) }
 
-            VStack(spacing: 0) {
+            VStack(spacing: Theme.Space.xs) {
                 Text(displayMinutes)
                     .font(DelaySheetMetrics.numberFont)
                     .foregroundStyle(tint)
@@ -146,15 +147,15 @@ struct DelaySheet: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Квадрат 44 × 44, радиус 10: круги из прошлой версии — перебор скругления.
+    /// Круг 52 pt: raised-заливка и hairline, палец точно попадает.
     private func holdButton(symbol: String, step: @escaping () -> Void) -> some View {
-        let shape = RoundedRectangle(cornerRadius: DelaySheetMetrics.buttonRadius, style: .continuous)
+        let shape = Circle()
         return Image(systemName: symbol)
             .font(DelaySheetMetrics.buttonSymbol)
             .foregroundStyle(Theme.Color.textPrimary)
             .frame(width: DelaySheetMetrics.buttonSize, height: DelaySheetMetrics.buttonSize)
-            .background(shape.fill(Theme.Color.inset))
-            .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: 1))
+            .background(shape.fill(Theme.Color.raised))
+            .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: DelaySheetMetrics.border))
             .contentShape(shape)
             .gesture(
                 DragGesture(minimumDistance: 0)

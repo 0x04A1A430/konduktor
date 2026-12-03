@@ -5,20 +5,20 @@ import SwiftUI
 private enum ButtonMetrics {
     static let height: CGFloat = Theme.Metric.buttonHeight
     /// Тихая кнопка ниже основной, но не тоньше пальца.
-    static let quietHeight: CGFloat = 40
+    static let quietHeight: CGFloat = 44
     /// Горизонтальное поле подписи.
-    static let hPadding: CGFloat = 14
+    static let hPadding: CGFloat = 20
     static let border: CGFloat = 1
-    static let pressedScale: CGFloat = 0.99
-    static let pressedOpacity: Double = 0.85
-    static let disabledOpacity: Double = 0.4
+    static let pressedScale: CGFloat = 0.985
+    static let pressedOpacity: Double = 0.9
+    static let disabledOpacity: Double = 0.45
     static let minTextScale: CGFloat = 0.9
-    static let pressDuration: Double = 0.2
+    static let pressDuration: Double = 0.18
 }
 
 // MARK: - Press feedback
 
-/// Нажатие: сжатие до 0.99 и лёгкое затухание за 200 мс.
+/// Нажатие: мягкое сжатие до 0.985 и лёгкое затухание за 180 мс.
 private struct PressEffect: ViewModifier {
     let isPressed: Bool
     let isEnabled: Bool
@@ -38,7 +38,7 @@ private extension View {
         modifier(PressEffect(isPressed: isPressed, isEnabled: isEnabled))
     }
 
-    /// Общая геометрия подписи: одна строка, 44pt, по центру.
+    /// Общая геометрия подписи: одна строка, 48pt, по центру.
     func buttonLabel() -> some View {
         self
             .font(Theme.Typo.button)
@@ -60,16 +60,19 @@ private extension RoundedRectangle {
 
 // MARK: - Primary
 
-/// Основная кнопка: accent-заливка, onAccent-подпись, 44 / r10.
+/// Основная кнопка: лавандовая заливка, тёмная подпись, 48 / r15.
 struct PrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle.buttonShape
+        let fill: Color = !isEnabled
+            ? Theme.Color.accentDisabled
+            : (configuration.isPressed ? Theme.Color.accentPressed : Theme.Color.accent)
         return configuration.label
             .buttonLabel()
             .foregroundStyle(Theme.Color.onAccent)
-            .background(shape.fill(Theme.Color.accent))
+            .background(shape.fill(fill))
             .clipShape(shape)
             .contentShape(shape)
             .pressEffect(isPressed: configuration.isPressed, isEnabled: isEnabled)
@@ -78,7 +81,7 @@ struct PrimaryButton: ButtonStyle {
 
 // MARK: - Secondary
 
-/// Вторичная кнопка: прозрачная, 1pt line, textPrimary.
+/// Вторичная кнопка: заливка elevated, 1pt border, textPrimary.
 struct SecondaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -86,17 +89,19 @@ struct SecondaryButton: ButtonStyle {
         let shape = RoundedRectangle.buttonShape
         return configuration.label
             .buttonLabel()
-            .foregroundStyle(Theme.Color.textPrimary)
-            .background(shape.fill(Color.clear))
+            .foregroundStyle(isEnabled ? Theme.Color.textPrimary : Theme.Color.textTertiary)
+            .background(
+                shape.fill(configuration.isPressed && isEnabled ? Theme.Color.selected : Theme.Color.elevated)
+            )
             .contentShape(shape)
-            .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: ButtonMetrics.border))
+            .overlay(shape.strokeBorder(Theme.Color.border, lineWidth: ButtonMetrics.border))
             .pressEffect(isPressed: configuration.isPressed, isEnabled: isEnabled)
     }
 }
 
 // MARK: - Ghost
 
-/// Призрачная кнопка: прозрачная, сплошной 1pt line, textSecondary.
+/// Призрачная кнопка: прозрачная, 1pt border, textSecondary.
 struct GhostButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -104,23 +109,26 @@ struct GhostButton: ButtonStyle {
         let shape = RoundedRectangle.buttonShape
         return configuration.label
             .buttonLabel()
-            .foregroundStyle(Theme.Color.textSecondary)
+            .foregroundStyle(isEnabled ? Theme.Color.textSecondary : Theme.Color.textTertiary)
+            .background(
+                shape.fill(configuration.isPressed && isEnabled ? Theme.Color.surfaceSubtle : Color.clear)
+            )
             .contentShape(shape)
-            .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: ButtonMetrics.border))
+            .overlay(shape.strokeBorder(Theme.Color.border, lineWidth: ButtonMetrics.border))
             .pressEffect(isPressed: configuration.isPressed, isEnabled: isEnabled)
     }
 }
 
 // MARK: - Quiet text action
 
-/// Тихая текстовая кнопка: без фона и рамки, accent, min 40pt.
+/// Тихая текстовая кнопка: без фона и рамки, accentText, min 44pt.
 struct QuietButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.Typo.button)
-            .foregroundStyle(Theme.Color.accent)
+            .foregroundStyle(isEnabled ? Theme.Color.accentText : Theme.Color.textTertiary)
             .lineLimit(1)
             .frame(minHeight: ButtonMetrics.quietHeight, alignment: .leading)
             .contentShape(Rectangle())

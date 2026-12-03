@@ -7,23 +7,29 @@ enum ChipTone {
     case accent
     case ok
     case late
+    case warning
+    case info
 
     var foreground: Color {
         switch self {
         case .neutral: return Theme.Color.textSecondary
-        case .accent: return Theme.Color.accent
+        case .accent: return Theme.Color.accentText
         case .ok: return Theme.Color.ok
-        case .late: return Theme.Color.late
+        case .late: return Theme.Color.error
+        case .warning: return Theme.Color.warning
+        case .info: return Theme.Color.info
         }
     }
 
-    /// Заливка — тон 12 %: ровная, без градиента.
+    /// Заливка — сплошной тихий тон, без градиента.
     var background: Color {
         switch self {
-        case .neutral: return Theme.Color.textSecondary.opacity(0.12)
-        case .accent: return Theme.Color.accentSoft
+        case .neutral: return Theme.Color.surfaceSubtle
+        case .accent: return Theme.Color.accentSubtle
         case .ok: return Theme.Color.okSoft
-        case .late: return Theme.Color.lateSoft
+        case .late: return Theme.Color.errorSoft
+        case .warning: return Theme.Color.warningSoft
+        case .info: return Theme.Color.infoSoft
         }
     }
 }
@@ -32,15 +38,15 @@ enum ChipTone {
 
 private enum ChipMetrics {
     static let height: CGFloat = Theme.Metric.chipHeight
-    static let hPadding: CGFloat = 8
-    static let radius: CGFloat = Theme.Radius.chip
-    static let symbolSize: CGFloat = 9
+    static let hPadding: CGFloat = 10
+    static let symbolSize: CGFloat = 10
     static let spacing: CGFloat = Theme.Space.xs
+    static let font = Font.system(size: 12, weight: .semibold)
 }
 
 // MARK: - Chip
 
-/// Статусная метка: 22pt, r6, заливка тона 12 %, текст 11 / 600.
+/// Статусная метка-капсула: 26pt, поле 10, заливка тихого тона, текст 12 / 600.
 struct Chip: View {
     let text: String
     var symbol: String?
@@ -81,17 +87,13 @@ struct Chip: View {
                     .font(.system(size: ChipMetrics.symbolSize, weight: .semibold))
             }
             Text(LocalizedStringKey(text))
-                .font(Theme.Typo.footnote.weight(.semibold))
+                .font(ChipMetrics.font)
                 .lineLimit(1)
         }
         .foregroundStyle(tone.foreground)
         .padding(.horizontal, ChipMetrics.hPadding)
         .frame(minHeight: ChipMetrics.height)
-        .background(chipShape.fill(tone.background))
-        .contentShape(chipShape)
-    }
-
-    private var chipShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: ChipMetrics.radius, style: .continuous)
+        .background(Capsule().fill(tone.background))
+        .contentShape(Capsule())
     }
 }

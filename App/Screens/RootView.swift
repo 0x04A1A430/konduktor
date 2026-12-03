@@ -37,6 +37,18 @@ struct RootView: View {
         }
         .tint(Theme.Color.accent)
         .task { ScheduleCatalog.preload() }
+        .onReceive(NotificationCenter.default.publisher(for: .konduktorOpenTrip)) { _ in
+            // Тап по баннеру рейса: только когда рейс есть.
+            guard store.trip != nil else { return }
+            tab = .trip
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .konduktorDelayDelta)) { _ in
+            guard store.trip != nil else { return }
+            let delta = UserDefaults.standard.integer(forKey: StorageKey.pendingDelayDelta)
+            guard delta != 0 else { return }
+            store.setDelay(store.delayMinutes + delta)
+            UserDefaults.standard.removeObject(forKey: StorageKey.pendingDelayDelta)
+        }
         .fullScreenCover(isPresented: $store.isShowingNewTrip, onDismiss: {
             store.isShowingNewTrip = false
         }) {

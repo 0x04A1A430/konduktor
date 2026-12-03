@@ -2,18 +2,200 @@ import SwiftUI
 import WidgetKit
 import Core
 
+#if canImport(ActivityKit) && !os(watchOS)
+import ActivityKit
+#endif
+
+// MARK: - Quiet Cards roles
+//
+// Роли «Quiet Cards / Graphite & Lavender» → существующие имена токенов темы.
+// Новые имена (`elevated`, `border`, `borderSubtle`, `accentSubtle`, `error`)
+// приезжают отдельным коммитом в Shared/Theme/Theme.swift; правится только
+// правая часть, остальной код виджетов не меняется. Литералов цвета здесь нет.
+enum QuietCards {
+    /// Подложка карточки (было: raised).
+    static let elevated = Theme.Color.surface2
+    /// Контур карточки, 1pt.
+    static let border = Theme.Color.line
+    /// Трек прогресса и разделители.
+    static let borderSubtle = Theme.Color.separator
+    /// «Утопленная» плашка внутри карточки.
+    static let inset = Theme.Color.surface3
+
+    static let accent = Theme.Color.accent
+    static let accentSubtle = Theme.Color.accentSoft
+    static let ok = Theme.Color.ok
+    static let okSubtle = Theme.Color.okSoft
+    static let error = Theme.Color.late
+    static let errorSubtle = Theme.Color.lateSoft
+
+    static let textPrimary = Theme.Color.textPrimary
+    static let textSecondary = Theme.Color.textSecondary
+    static let textTertiary = Theme.Color.textTertiary
+}
+
 // MARK: - Background
 
 extension View {
     /// iOS 17+ — containerBackground, ниже — обычный фон. Плоский тон, без градиента.
     @ViewBuilder
     func widgetBackground() -> some View {
-        let background = Theme.Color.bg
+        let background = QuietCards.elevated
         if #available(iOS 17.0, *) {
             containerBackground(for: .widget) { background }
         } else {
             self.background(background)
         }
+    }
+
+    /// 1pt контур по фактической форме контейнера (совпадает с радиусом виджета).
+    /// `.stroke` + `.padding(0.5)` вместо `strokeBorder`: линия ложится внутрь
+    /// формы и не режется маской виджета.
+    func widgetCardBorder() -> some View {
+        overlay(
+            ContainerRelativeShape()
+                .stroke(QuietCards.border, lineWidth: 1)
+                .padding(0.5)
+        )
+    }
+}
+
+// MARK: - Digits
+
+/// Единственный источник цифр в острове, баннере Live Activity и виджетах.
+///
+/// Файл-скоуп `private` здесь не подходит: те же цифры нужны регионам
+/// Dynamic Island в `KonduktorWidget.swift`, поэтому тип internal — но он
+/// объявлен в этом файле и живёт только в Widget-таргете.
+///
+/// Ширина зафиксирована под самую длинную строку таймера — «1:02:33»
+/// (7 знаков), поэтому блок цифр не переезжает и не меняет кегль, когда
+/// значение становится короче («9:59») или длиннее. Цифры табличные, строка
+/// не переносится и не сжимается родителем (`.fixedSize`), а
+/// `.minimumScaleFactor(0.8)` остаётся страховкой от обрезки в чужих раскладках.
+struct DigitText: View {
+    enum Slot {
+        /// Dynamic Island, компактное состояние.
+        case islandCompact
+        /// Dynamic Island, раскрытое состояние.
+        case islandExpanded
+        /// Аксессуар экрана блокировки (rectangular).
+        case lockAccessory
+        /// Круговой аксессуар: места мало, поэтому кегль ниже.
+        case accessoryCircular
+        /// Баннер Live Activity на экране блокировки.
+        case banner
+        /// Домашний виджет (small / medium, левая колонка).
+        case home
+
+        /// Ширина под «1:02:33» при выбранном кегле (с запасом ≥3pt).
+        /// 7 знаков = 4.2em (6 цифр по 0.6em + 2 двоеточия по 0.3em).
+        var width: CGFloat {
+            switch self {
+            case .islandCompact: return 46
+            case .islandExpanded: return 118
+            case .lockAccessory: return 96
+            case .accessoryCircular: return 44
+            case .banner: return 148
+            case .home: return 118
+            }
+        }
+
+        /// Кегль проверен по «1:02:33»: 46/10, 118/27, 96/22, 44/10, 148/34, 118/27.
+        /// На 11/28/34 строка занимает 46.2/117.6/142.8 — вплотную к рамке,
+        /// поэтому компакт и остров опущены на шаг ниже, а баннеру дана
+        /// собственная ширина 148 (главное число остаётся 34).
+        var size: CGFloat {
+            switch self {
+            case .islandCompact: return 10
+            case .islandExpanded: return 27
+            case .lockAccessory: return 22
+            case .accessoryCircular: return 10
+            case .banner: return 34
+            case .home: return 27
+            }
+        }
+
+        var alignment: Alignment {
+            switch self {
+            case .islandCompact: return .trailing
+            case .accessoryCircular: return .center
+            default: return .leading
+            }
+        }
+
+        /// Круговой аксессуар отдаём раскладке системы: там узко, и лучше
+        /// пропорционально уменьшить кегль, чем зафиксировать блок.
+        var isRigid: Bool {
+            self != .accessoryCircular
+        }
+    }
+
+    let date: Date?
+    let slot: Slot
+    var color: Color = QuietCards.textPrimary
+
+    var body: some View {
+        Group {
+            if let date {
+                Text(date, style: .timer)
+                    .foregroundStyle(color)
+            } else {
+                Text("—")
+                    .foregroundStyle(QuietCards.textTertiary)
+            }
+        }
+        .font(.system(size: slot.size, weight: .semibold).monospacedDigit())
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(width: slot.width, alignment: slot.alignment)
+        .fixedSize(horizontal: slot.isRigid, vertical: false)
+        .layoutPriority(1)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+}
+
+/// Цифры аксессуаров экрана блокировки: в full color — акцент, иначе системный тон.
+struct LockDigitText: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    let date: Date?
+    let slot: DigitText.Slot
+
+    var body: some View {
+        DigitText(
+            date: date,
+            slot: slot,
+            color: renderingMode == .fullColor ? QuietCards.accent : Color.primary
+        )
+        .widgetAccentable()
+    }
+}
+
+// MARK: - Progress
+
+/// Плоский трек 3pt: borderSubtle + accent-заливка. Без градиентов.
+struct QuietProgressBar: View {
+    let value: Double
+    var height: CGFloat = 3
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(QuietCards.borderSubtle)
+                Capsule()
+                    .fill(QuietCards.accent)
+                    .frame(width: proxy.size.width * clamped)
+                    .widgetAccentable()
+            }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+
+    private var clamped: CGFloat {
+        CGFloat(min(max(value, 0), 1))
     }
 }
 
@@ -32,6 +214,7 @@ struct KonduktorWidgetView: View {
             }
         }
         .widgetBackground()
+        .widgetCardBorder()
     }
 }
 
@@ -54,32 +237,40 @@ struct SmallTripColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Capsule()
+                .fill(QuietCards.accent)
+                .frame(width: 24, height: 3)
+                .widgetAccentable()
+                .padding(.bottom, 6)
+
             Text("ДО ПРИБЫТИЯ")
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.8)
-                .foregroundStyle(Theme.Color.accent)
-                .widgetAccentable()
+                .foregroundStyle(QuietCards.textTertiary)
+                .lineLimit(1)
 
             Text(stationName)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.Color.textPrimary)
+                .foregroundStyle(QuietCards.textPrimary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
                 .padding(.top, 2)
 
             Spacer(minLength: 4)
 
-            timerText
+            DigitText(date: nextEvent?.date, slot: .home, color: timerColor)
 
             if let planned {
                 Text(TripFormat.clock(planned, in: stationTimeZone))
                     .font(.system(size: 11, weight: .regular).monospacedDigit())
-                    .foregroundStyle(Theme.Color.textTertiary)
+                    .foregroundStyle(QuietCards.textTertiary)
+                    .lineLimit(1)
                     .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(14)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     // MARK: Content
@@ -115,33 +306,16 @@ struct SmallTripColumn: View {
         }
     }
 
-    @ViewBuilder
-    private var timerText: some View {
-        if let date = nextEvent?.date {
-            Text(date, style: .timer)
-                .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(timerColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            Text("—")
-                .font(.system(size: 34, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.Color.textTertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
     /// >10 мин — primary, ≤10 мин — accent, стоянка — ok, ≤1 мин до отправления — late.
     private var timerColor: Color {
-        guard let event = nextEvent else { return Theme.Color.textTertiary }
+        guard let event = nextEvent else { return QuietCards.textTertiary }
         let remaining = event.date.timeIntervalSince(runtime.now)
 
         if case .dwelling = runtime.phase {
-            return remaining <= 60 ? Theme.Color.late : Theme.Color.ok
+            return remaining <= 60 ? QuietCards.error : QuietCards.ok
         }
-        if remaining <= 10 * 60 { return Theme.Color.accent }
-        return Theme.Color.textPrimary
+        if remaining <= 10 * 60 { return QuietCards.accent }
+        return QuietCards.textPrimary
     }
 }
 
@@ -151,14 +325,15 @@ struct EmptyTripWidgetView: View {
             Spacer(minLength: 0)
             Image(systemName: "tram.fill")
                 .font(.system(size: 28, weight: .regular))
-                .foregroundStyle(Theme.Color.accent)
+                .foregroundStyle(QuietCards.accent)
             Text("Нет рейса")
                 .font(Theme.Typo.footnote)
-                .foregroundStyle(Theme.Color.textTertiary)
+                .foregroundStyle(QuietCards.textTertiary)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(14)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
@@ -175,7 +350,7 @@ struct MediumWidgetView: View {
                         .frame(width: proxy.size.width * 0.45)
 
                     Rectangle()
-                        .fill(Theme.Color.separator)
+                        .fill(QuietCards.borderSubtle)
                         .frame(width: 1)
                         .padding(.vertical, 14)
 
@@ -208,6 +383,7 @@ struct MediumRightColumn: View {
         .padding(.leading, 12)
         .padding(.trailing, 14)
         .padding(.vertical, 14)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     // MARK: Status
@@ -273,17 +449,17 @@ struct WidgetStationRowView: View {
     var body: some View {
         HStack(spacing: 6) {
             Capsule()
-                .fill(row.isFirst ? Theme.Color.accent : Theme.Color.separator)
-                .frame(width: 2)
-                .frame(maxHeight: .infinity)
+                .fill(row.isFirst ? QuietCards.accent : QuietCards.borderSubtle)
+                .frame(width: 2, height: 18)
 
             Text(row.time)
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Theme.Color.textPrimary)
+                .foregroundStyle(QuietCards.textPrimary)
+                .lineLimit(1)
 
             Text(row.name)
                 .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(Theme.Color.textSecondary)
+                .foregroundStyle(QuietCards.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -306,19 +482,19 @@ struct WidgetChip: View {
 
     private var foreground: Color {
         switch tone {
-        case .neutral: return Theme.Color.textSecondary
-        case .accent: return Theme.Color.accent
-        case .ok: return Theme.Color.ok
-        case .late: return Theme.Color.late
+        case .neutral: return QuietCards.textSecondary
+        case .accent: return QuietCards.accent
+        case .ok: return QuietCards.ok
+        case .late: return QuietCards.error
         }
     }
 
     private var background: Color {
         switch tone {
-        case .neutral: return Theme.Color.surface2
-        case .accent: return Theme.Color.accentSoft
-        case .ok: return Theme.Color.okSoft
-        case .late: return Theme.Color.lateSoft
+        case .neutral: return QuietCards.inset
+        case .accent: return QuietCards.accentSubtle
+        case .ok: return QuietCards.okSubtle
+        case .late: return QuietCards.errorSubtle
         }
     }
 
@@ -332,7 +508,7 @@ struct WidgetChip: View {
 
     private var chip: some View {
         Text(title)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold).monospacedDigit())
             .foregroundStyle(foreground)
             .lineLimit(1)
             .padding(.horizontal, 8)
@@ -341,7 +517,7 @@ struct WidgetChip: View {
     }
 }
 
-// MARK: - Lock screen
+// MARK: - Lock screen widgets
 
 struct KonduktorLockWidgetView: View {
     @Environment(\.widgetFamily) private var family
@@ -359,46 +535,28 @@ struct KonduktorLockWidgetView: View {
     }
 }
 
-struct LockTimerText: View {
-    @Environment(\.widgetRenderingMode) private var renderingMode
-    let date: Date?
-    var size: CGFloat = 22
-
-    var body: some View {
-        if let date {
-            Text(date, style: .timer)
-                .font(.system(size: size, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(renderingMode == .fullColor ? Theme.Color.accent : Color.primary)
-                .widgetAccentable()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        } else {
-            Text("—")
-                .font(.system(size: size, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-    }
-}
-
 struct LockRectangularView: View {
     let runtime: TripRuntime?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(stationName)
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                Capsule()
+                    .fill(QuietCards.accent)
+                    .frame(width: 14, height: 3)
+                    .widgetAccentable()
+                Text(stationName)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(QuietCards.textSecondary)
+                    .lineLimit(1)
+            }
 
-            LockTimerText(date: runtime?.nextEvent?.date, size: 22)
+            LockDigitText(date: runtime?.nextEvent?.date, slot: .lockAccessory)
 
-            ProgressView(value: progress)
-                .progressViewStyle(.linear)
-                .tint(Theme.Color.accent)
-                .widgetAccentable()
+            QuietProgressBar(value: progress, height: 3)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private var stationName: String {
@@ -417,11 +575,12 @@ struct LockCircularView: View {
     var body: some View {
         Gauge(value: minutesRemaining, in: 0...60) {
             Image(systemName: "tram.fill")
+                .font(.system(size: 11, weight: .semibold))
         } currentValueLabel: {
-            LockTimerText(date: runtime?.nextEvent?.date, size: 15)
+            LockDigitText(date: runtime?.nextEvent?.date, slot: .accessoryCircular)
         }
         .gaugeStyle(.accessoryCircularCapacity)
-        .tint(Theme.Color.accent)
+        .tint(QuietCards.accent)
     }
 
     private var minutesRemaining: Double {
@@ -445,3 +604,116 @@ struct LockInlineView: View {
         return "\(name) · \(minutes) мин"
     }
 }
+
+// MARK: - Live Activity (iOS 16.2+)
+
+#if canImport(ActivityKit) && !os(watchOS)
+
+/// Плоский статус-бейдж Quiet Cards: капсула 11 semibold, точка, 12% заливки.
+@available(iOS 16.2, *)
+struct TripStatusBadge: View {
+    enum Tone {
+        case accent
+        case ok
+        case error
+    }
+
+    let title: String
+    let tone: Tone
+
+    private var foreground: Color {
+        switch tone {
+        case .accent: return QuietCards.accent
+        case .ok: return QuietCards.ok
+        case .error: return QuietCards.error
+        }
+    }
+
+    private var background: Color {
+        switch tone {
+        case .accent: return QuietCards.accentSubtle
+        case .ok: return QuietCards.okSubtle
+        case .error: return QuietCards.errorSubtle
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(foreground)
+                .frame(width: 5, height: 5)
+            Text(title)
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(foreground)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(background))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Баннер Live Activity на экране блокировки — тихая карточка, 4 строки.
+@available(iOS 16.2, *)
+struct TripLiveActivityLockView: View {
+    let state: TripActivityAttributes.ContentState
+    let attributes: TripActivityAttributes
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(attributes.trainNumber)
+                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(QuietCards.textPrimary)
+                    .lineLimit(1)
+
+                TripStatusBadge(title: statusTitle, tone: statusTone)
+
+                Spacer(minLength: 0)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("Следующая ·")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(QuietCards.textSecondary)
+                    .lineLimit(1)
+                Text(state.stationName)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(QuietCards.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                DigitText(date: state.eventDate, slot: .banner, color: QuietCards.accent)
+                Spacer(minLength: 8)
+                Text("прибытие \(TripFormat.clock(state.eventDate, in: .current))")
+                    .font(.system(size: 13, weight: .regular).monospacedDigit())
+                    .foregroundStyle(QuietCards.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            QuietProgressBar(value: state.progress, height: 3)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private var statusTitle: String {
+        state.delayMinutes == 0
+            ? state.phaseLabel
+            : TripFormat.signedMinutes(state.delayMinutes)
+    }
+
+    private var statusTone: TripStatusBadge.Tone {
+        if state.delayMinutes > 0 { return .error }
+        if state.delayMinutes < 0 { return .ok }
+        return .accent
+    }
+}
+
+#endif

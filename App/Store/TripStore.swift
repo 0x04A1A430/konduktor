@@ -183,6 +183,7 @@ final class TripStore: ObservableObject {
         self.isShowingNewTrip = false
         recompute()
         disk?.saveCurrentTrip(trip)
+        notifications?.postTripStarted(trip: trip, next: nextStation, now: now)
         requestAuthorizationAndReschedule()
     }
 
@@ -190,11 +191,19 @@ final class TripStore: ObservableObject {
     func endTrip() -> TripRecord? {
         guard let trip else { return nil }
 
+        let finishedAt = clock.now
         let record = TripRecord(
             id: UUID(),
             trip: trip,
             delayMinutes: delayMinutes,
-            endedAt: clock.now
+            endedAt: finishedAt
+        )
+
+        // Баннер «Рейс завершён» — до очистки состояния: сервису нужен сам рейс.
+        notifications?.postTripFinished(
+            trip: trip,
+            stationCount: trip.stations.count,
+            now: finishedAt
         )
 
         self.trip = nil
@@ -231,6 +240,7 @@ final class TripStore: ObservableObject {
 
     func setDelay(_ minutes: Int) {
         now = clock.now
+        let previousMinutes = delayMinutes
         delay = Delay(minutes: minutes, recordedAt: now)
         delayMinutes = minutes
         isShowingDelaySheet = false
@@ -238,6 +248,15 @@ final class TripStore: ObservableObject {
         disk?.saveDelay(delay)
         WidgetCenter.shared.reloadAllTimelines()
         rescheduleInBackground()
+
+        if let trip, let currentDelay = delay, previousMinutes != minutes {
+            notifications?.postDelayChanged(
+                trip: trip,
+                previousMinutes: previousMinutes,
+                delay: currentDelay,
+                now: now
+            )
+        }
     }
 
     // MARK: Stations
@@ -256,6 +275,8 @@ final class TripStore: ObservableObject {
         self.trip = updated
         recompute()
         persistAndReloadWidgets()
+        // Заметка/платформа меняют тело напоминания — перепланируем с теми же упреждениями.
+        rescheduleInBackground()
     }
 
     func addStation(_ station: Station) {

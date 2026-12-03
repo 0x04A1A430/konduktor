@@ -1,8 +1,7 @@
 import SwiftUI
 import Core
 
-/// Маршрут v4: таблица без панели — капс-заголовок с линией, строки 44pt
-/// на волосяных разделителях и непрерывная линия рельса между узлами.
+/// Маршрут: тихая панель с таймлайном. Заголовок секции рисует экран.
 struct RouteCard: View {
     let runtime: TripRuntime
     let onSelect: (Station) -> Void
@@ -56,66 +55,37 @@ struct RouteCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            table
-        }
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        HStack(spacing: Theme.Space.s) {
-            Text("МАРШРУТ")
-                .font(Theme.Typo.caption)
-                .tracking(Theme.Metric.sectionTracking)
-                .foregroundStyle(Theme.Color.textTertiary)
-                .lineLimit(1)
-                .fixedSize()
-            Rectangle()
-                .fill(Theme.Color.separator)
-                .frame(height: Metrics.hairline)
-        }
-        .padding(.horizontal, Theme.Space.screen)
-        .padding(.top, Metrics.headerTop)
-        .padding(.bottom, Metrics.headerBottom)
-    }
-
-    // MARK: - Table
-
-    private var table: some View {
-        ZStack(alignment: .topLeading) {
-            railLine
+        Panel {
             VStack(spacing: 0) {
                 ForEach(Array(displayIndices.enumerated()), id: \.element) { position, index in
-                    rowView(rows[index], index: index, position: position)
+                    rowView(
+                        rows[index],
+                        index: index,
+                        position: position,
+                        isFirst: position == 0,
+                        isLast: position == displayIndices.count - 1
+                    )
                 }
             }
         }
     }
 
-    /// Сплошная линия рельса 2pt: от центра первой строки до центра последней.
-    private var railLine: some View {
-        GeometryReader { geo in
-            Rectangle()
-                .fill(Theme.Color.separator)
-                .frame(
-                    width: Metrics.lineWidth,
-                    height: max(geo.size.height - Metrics.rowHeight, 0)
-                )
-                .offset(x: Metrics.lineX, y: Metrics.rowHeight / 2)
-        }
-        .allowsHitTesting(false)
-    }
-
     // MARK: - Rows
 
     @ViewBuilder
-    private func rowView(_ row: StationRuntime, index: Int, position: Int) -> some View {
+    private func rowView(
+        _ row: StationRuntime,
+        index: Int,
+        position: Int,
+        isFirst: Bool,
+        isLast: Bool
+    ) -> some View {
         RouteRow(
             station: row,
             isCurrent: index == runtime.currentIndex,
             isNext: index == runtime.nextIndex,
+            isFirst: isFirst,
+            isLast: isLast,
             distanceKilometres: distances[row.station.id],
             countdown: isHighlighted(index: index) ? runtime.countdown : nil
         )
@@ -174,19 +144,6 @@ struct RouteCard: View {
 // MARK: - Metrics
 
 private enum Metrics {
-    static let lineWidth: CGFloat = 2
-    static let rowHeight: CGFloat = RouteRow.Metrics.rowHeight
-    /// 12 (поле) + 44 (время) + 8 (зазор) + 8 (середина рельса 16) − 1.
-    static let lineX: CGFloat = RouteRow.Metrics.hPadding
-        + RouteRow.Metrics.timeWidth
-        + RouteRow.Metrics.columnSpacing
-        + RouteRow.Metrics.railWidth / 2
-        - lineWidth / 2
-
-    static let headerTop: CGFloat = Theme.Space.xl
-    static let headerBottom: CGFloat = Theme.Space.inline
-    static let hairline: CGFloat = 1
-
     static let stagger: Double = 0.02
     static let revealOffset: CGFloat = 4
     static let revealDuration: Double = 0.2

@@ -1,12 +1,14 @@
 import SwiftUI
 import Core
 
-/// Одна строка маршрута v4: время · узел рельса · название · данные справа.
-/// Непрерывную линию рельса рисует RouteCard за строками.
+/// Строка таймлайна: один тонкий рельс, узел станции, название и времена справа.
+/// Рельс тянется от центра узла к соседям и рвётся на первой/последней строке.
 struct RouteRow: View {
     let station: StationRuntime
     let isCurrent: Bool
     let isNext: Bool
+    let isFirst: Bool
+    let isLast: Bool
     /// Километры от начала рейса до этой станции; `nil` — координат нет.
     let distanceKilometres: Double?
     /// Обратный отсчёт только у текущей/следующей станции.
@@ -19,118 +21,107 @@ struct RouteRow: View {
         station: StationRuntime,
         isCurrent: Bool,
         isNext: Bool,
+        isFirst: Bool = false,
+        isLast: Bool = false,
         distanceKilometres: Double? = nil,
         countdown: TimeInterval? = nil
     ) {
         self.station = station
         self.isCurrent = isCurrent
         self.isNext = isNext
+        self.isFirst = isFirst
+        self.isLast = isLast
         self.distanceKilometres = distanceKilometres
         self.countdown = countdown
     }
 
     var body: some View {
         HStack(alignment: .center, spacing: Metrics.columnSpacing) {
+            railColumn
+                .frame(width: Metrics.railColumnWidth)
+
+            nameColumn
+
             timeColumn
                 .frame(width: Metrics.timeWidth, alignment: .trailing)
-            railColumn
-                .frame(width: Metrics.railWidth)
-            nameColumn
-            Spacer(minLength: Theme.Space.inline)
-            metaColumn
         }
-        .padding(.horizontal, Metrics.hPadding)
+        .padding(.vertical, Metrics.verticalPadding)
         .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight, alignment: .leading)
-        .background(rowBackground)
+        .background(railBackground)
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.Color.separator)
-                .frame(height: Metrics.hairline)
+            if !isLast {
+                Rectangle()
+                    .fill(Theme.Color.separator.opacity(Metrics.separatorOpacity))
+                    .frame(height: Theme.Metric.hairline)
+            }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: - Time
+    // MARK: - Rail
 
-    private var timeColumn: some View {
-        VStack(alignment: .trailing, spacing: Metrics.timeSpacing) {
-            Text(mainTime)
-                .font(Theme.Typo.time)
-                .foregroundStyle(isPassed ? Theme.Color.textTertiary : Theme.Color.textPrimary)
-            if let secondaryTime = secondaryTime {
-                Text(secondaryTime)
-                    .font(Metrics.departureFont)
-                    .foregroundStyle(Theme.Color.textTertiary)
+    /// Один вертикальный отрезок 1pt: от центра узла вверх и вниз.
+    private var railBackground: some View {
+        GeometryReader { geo in
+            Path { path in
+                let x = Metrics.railColumnWidth / 2
+                let center = geo.size.height / 2
+                if !isFirst {
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x, y: center))
+                }
+                if !isLast {
+                    path.move(to: CGPoint(x: x, y: center))
+                    path.addLine(to: CGPoint(x: x, y: geo.size.height))
+                }
             }
+            .stroke(Theme.Color.line, lineWidth: Metrics.railLineWidth)
         }
-        .lineLimit(1)
+        .allowsHitTesting(false)
     }
 
-    private var mainTime: String {
-        let date = station.arrival ?? station.departure
-        guard let date else { return "" }
-        return TripFormat.clock(date, in: station.station.timeZone)
-    }
-
-    private var secondaryTime: String? {
-        guard station.arrival != nil, let departure = station.departure else { return nil }
-        return TripFormat.clock(departure, in: station.station.timeZone)
-    }
-
-    // MARK: - Rail node
-
+    /// Узел: текущий — accent 8pt с кольцом 1.5pt, пройденный — заливка,
+    /// будущий — полый контур.
     private var railColumn: some View {
         ZStack {
-            if isCurrent && !reduceMotion {
+            if isCurrent {
                 Circle()
-                    .strokeBorder(Theme.Color.accent.opacity(Metrics.pulseOpacity), lineWidth: 2)
-                    .frame(width: Metrics.currentRing, height: Metrics.currentRing)
+                    .strokeBorder(Theme.Color.accent.opacity(Metrics.ringOpacity), lineWidth: Metrics.ringWidth)
+                    .frame(width: Metrics.ring, height: Metrics.ring)
                     .scaleEffect(pulse ? Metrics.pulseScale : 1)
-                    .opacity(pulse ? 0 : 1)
+                    .opacity(pulse ? Metrics.pulseOpacity : 1)
             }
+
             nodeShape
         }
-        .frame(width: Metrics.railWidth, height: Metrics.nodeHeight)
+        .frame(width: Metrics.railColumnWidth, height: Metrics.nodeArea)
         .onAppear(perform: startPulse)
     }
 
     @ViewBuilder
     private var nodeShape: some View {
-        if station.station.isTechnical {
-            RoundedRectangle(cornerRadius: Metrics.diamondCorner, style: .continuous)
-                .fill(nodeColor)
-                .frame(width: Metrics.diamond, height: Metrics.diamond)
-                .rotationEffect(.degrees(Metrics.diamondRotation))
-        } else if isCurrent {
-            ZStack {
-                Circle()
-                    .strokeBorder(Theme.Color.accent, lineWidth: Metrics.currentRingStroke)
-                    .frame(width: Metrics.currentRing, height: Metrics.currentRing)
-                Circle()
-                    .fill(Theme.Color.accent)
-                    .frame(width: Metrics.currentDot, height: Metrics.currentDot)
-            }
+        if isCurrent {
+            Circle()
+                .fill(Theme.Color.accent)
+                .frame(width: Metrics.dot, height: Metrics.dot)
         } else if isPassed {
             Circle()
                 .fill(Theme.Color.textTertiary)
                 .frame(width: Metrics.dot, height: Metrics.dot)
         } else {
             Circle()
-                .strokeBorder(Theme.Color.textTertiary, lineWidth: Metrics.dotStroke)
+                .strokeBorder(Theme.Color.textTertiary, lineWidth: Metrics.hollowWidth)
                 .frame(width: Metrics.dot, height: Metrics.dot)
         }
     }
 
-    private var nodeColor: Color {
-        if isCurrent { return Theme.Color.accent }
-        return isPassed ? Theme.Color.textTertiary : Theme.Color.textSecondary
-    }
-
-    /// Один пульс только у текущей станции; при Reduce Motion не показывается.
+    /// Едва заметный пульс кольца; при Reduce Motion не запускается вовсе.
     private func startPulse() {
         guard isCurrent, !reduceMotion else { return }
-        withAnimation(.easeOut(duration: Metrics.pulseDuration)) {
+        withAnimation(
+            .easeInOut(duration: Metrics.pulseDuration).repeatForever(autoreverses: true)
+        ) {
             pulse = true
         }
     }
@@ -138,25 +129,52 @@ struct RouteRow: View {
     // MARK: - Name
 
     private var nameColumn: some View {
-        HStack(spacing: Theme.Space.xs) {
-            Text(station.station.name)
-                .font(isCurrent ? Theme.Typo.body.weight(.semibold) : Theme.Typo.body)
-                .foregroundStyle(isPassed ? Theme.Color.textTertiary : Theme.Color.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if station.station.isTechnical {
-                Text("тех.")
-                    .font(Theme.Typo.caption)
-                    .foregroundStyle(Theme.Color.textTertiary)
+        VStack(alignment: .leading, spacing: Metrics.nameSpacing) {
+            HStack(spacing: Theme.Space.xs) {
+                Text(station.station.name)
+                    .font(isCurrent ? Theme.Typo.body.weight(.semibold) : Theme.Typo.body)
+                    .foregroundStyle(nameColor)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+
+                if station.station.isTechnical {
+                    Text("тех.")
+                        .font(Theme.Typo.caption)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                        .lineLimit(1)
+                }
+
+                if hasNote {
+                    Circle()
+                        .fill(Theme.Color.accent)
+                        .frame(width: Metrics.noteDot, height: Metrics.noteDot)
+                        .accessibilityHidden(true)
+                }
             }
-            if hasNote {
-                Circle()
-                    .fill(Theme.Color.accent)
-                    .frame(width: Metrics.noteDot, height: Metrics.noteDot)
+
+            if !metaParts.isEmpty || countdownText != nil {
+                HStack(spacing: Theme.Space.s) {
+                    if !metaParts.isEmpty {
+                        Text(metaParts.joined(separator: Metrics.metaSeparator))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    if let text = countdownText {
+                        Text(text)
+                            .foregroundStyle(Theme.Color.accent)
+                            .lineLimit(1)
+                    }
+                }
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textTertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .layoutPriority(1)
+    }
+
+    private var nameColor: Color {
+        isPassed ? Theme.Color.textTertiary : Theme.Color.textPrimary
     }
 
     private var hasNote: Bool {
@@ -164,32 +182,19 @@ struct RouteRow: View {
         return !note.isEmpty
     }
 
-    // MARK: - Trailing data
-
-    /// Километры и обратный отсчёт — мелким моно справа, стрелка платформы — рядом.
-    private var metaColumn: some View {
-        VStack(alignment: .trailing, spacing: Metrics.metaSpacing) {
-            HStack(spacing: Metrics.platformGap) {
-                if let distanceText = distanceText {
-                    Text(distanceText)
-                        .font(Theme.Typo.monoSmall)
-                        .foregroundStyle(Theme.Color.textTertiary)
-                }
-                if let platformGlyph = platformGlyph {
-                    Image(systemName: platformGlyph)
-                        .font(Metrics.platformFont)
-                        .foregroundStyle(Theme.Color.textSecondary)
-                        .accessibilityLabel(platformLabel)
-                }
-            }
-            if let countdownText = countdownText {
-                Text(countdownText)
-                    .font(Theme.Typo.monoSmall)
-                    .foregroundStyle(Theme.Color.accent)
-                    .lineLimit(1)
-            }
+    /// «214 км · стоянка 4 мин · Левая» — только известные части.
+    private var metaParts: [String] {
+        var parts: [String] = []
+        if let text = distanceText {
+            parts.append(text)
         }
-        .lineLimit(1)
+        if let dwell = station.station.dwellMinutes, dwell > 0 {
+            parts.append("стоянка \(dwell) мин")
+        }
+        if let text = platformText {
+            parts.append(text)
+        }
+        return parts
     }
 
     private var distanceText: String? {
@@ -199,82 +204,82 @@ struct RouteRow: View {
         return "\(Int(kilometres.rounded())) км"
     }
 
+    private var platformText: String? {
+        switch station.station.platform {
+        case .left: return "Левая"
+        case .right: return "Правая"
+        case .unknown: return nil
+        }
+    }
+
     private var countdownText: String? {
         guard let countdown = countdown, countdown > 0 else { return nil }
         return TripFormat.countdown(countdown)
     }
 
-    private var platformGlyph: String? {
-        switch station.station.platform {
-        case .left: return "arrow.left"
-        case .right: return "arrow.right"
-        case .unknown: return nil
+    // MARK: - Time
+
+    /// Прибытие и отправление в одной колонке 52pt, выровнены по правому краю.
+    private var timeColumn: some View {
+        VStack(alignment: .trailing, spacing: Metrics.timeSpacing) {
+            if !mainTime.isEmpty {
+                Text(mainTime)
+                    .font(Theme.Typo.time)
+                    .foregroundStyle(isPassed ? Theme.Color.textTertiary : Theme.Color.textPrimary)
+            }
+
+            if let text = secondaryTime {
+                Text(text)
+                    .font(Theme.Typo.footnote.monospacedDigit())
+                    .foregroundStyle(Theme.Color.textTertiary)
+            }
         }
+        .lineLimit(1)
     }
 
-    private var platformLabel: String {
-        switch station.station.platform {
-        case .left: return "Платформа слева"
-        case .right: return "Платформа справа"
-        case .unknown: return ""
-        }
+    private var mainTime: String {
+        guard let date = station.arrival ?? station.departure else { return "" }
+        return TripFormat.clock(date, in: station.station.timeZone)
+    }
+
+    private var secondaryTime: String? {
+        guard station.arrival != nil, let departure = station.departure else { return nil }
+        return TripFormat.clock(departure, in: station.station.timeZone)
     }
 
     // MARK: - State
 
     private var isPassed: Bool { station.status == .passed && !isCurrent }
-
-    /// Текущая строка: accent wash на всю ширину + полоса 2pt слева, без скругления.
-    @ViewBuilder
-    private var rowBackground: some View {
-        if isCurrent {
-            Theme.Color.wash
-                .overlay(alignment: .leading) {
-                    Rectangle()
-                        .fill(Theme.Color.bar)
-                        .frame(width: Metrics.currentBar)
-                }
-        } else {
-            Color.clear
-        }
-    }
 }
 
 // MARK: - Metrics
 
 extension RouteRow {
-    /// Анатомия строки: 44 = контент в две строки, поля по 12 с краёв.
-    /// Колонки: 12 (поле) + 44 (время) + 8 (зазор) + 16 (рельс) + текст + данные.
+    /// Колонка времени 52pt, рельс 16pt, строка не ниже 52pt.
     enum Metrics {
-        static let hPadding: CGFloat = Theme.Space.screen
-        static let rowHeight: CGFloat = Theme.Metric.routeRowHeight
-        static let columnSpacing: CGFloat = Theme.Space.s
-        static let timeWidth: CGFloat = Theme.Metric.timeColumn
-        static let timeSpacing: CGFloat = 1
-        static let hairline: CGFloat = 1
+        static let rowHeight: CGFloat = 52
+        static let columnSpacing: CGFloat = 12
+        static let verticalPadding: CGFloat = 6
+        static let timeWidth: CGFloat = 52
+        static let timeSpacing: CGFloat = 2
 
-        static let railWidth: CGFloat = Theme.Metric.railWidth
-        static let nodeHeight: CGFloat = 16
-        static let dot: CGFloat = 6
-        static let dotStroke: CGFloat = 1
-        static let currentRing: CGFloat = 10
-        static let currentRingStroke: CGFloat = 2
-        static let currentDot: CGFloat = 4
-        static let diamond: CGFloat = 5
-        static let diamondCorner: CGFloat = 1
-        static let diamondRotation: Double = 45
+        static let railColumnWidth: CGFloat = 16
+        static let railLineWidth: CGFloat = 1
+        static let nodeArea: CGFloat = 16
+        static let dot: CGFloat = 8
+        static let hollowWidth: CGFloat = 1.5
+        static let ring: CGFloat = 14
+        static let ringWidth: CGFloat = 1.5
+        static let ringOpacity: Double = 0.35
 
-        static let pulseScale: CGFloat = 1.9
+        static let pulseScale: CGFloat = 1.08
         static let pulseOpacity: Double = 0.55
-        static let pulseDuration: Double = 0.7
+        static let pulseDuration: Double = 1.4
 
-        static let departureFont = Font.system(size: 10, weight: .medium).monospacedDigit()
-        static let platformFont = Font.system(size: 9, weight: .semibold)
-        static let platformGap: CGFloat = 3
-        static let metaSpacing: CGFloat = 1
+        static let nameSpacing: CGFloat = 3
         static let noteDot: CGFloat = 4
+        static let metaSeparator = " · "
+        static let separatorOpacity: Double = 0.4
         static let minimumShownKilometres: Double = 0.5
-
-        static let currentBar: CGFloat = 2
     }
 }

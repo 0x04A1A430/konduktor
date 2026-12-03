@@ -2,9 +2,9 @@ import SwiftUI
 
 // MARK: - Rule
 
-/// Горизонтальная линия 1pt на всю ширину панели, без отступов.
+/// Волосяная горизонтальная линия на всю ширину панели, без отступов.
 struct Rule: View {
-    var color: Color = Theme.Color.line
+    var color: Color = Theme.Color.borderSubtle
     var height: CGFloat = 1
 
     var body: some View {
@@ -17,7 +17,7 @@ struct Rule: View {
 
 // MARK: - Panel
 
-/// Плоская панель: surface + 1pt line + r10 + поле 12. Без тени и градиента.
+/// Карточка: bgSecondary + 1pt borderSubtle + r20 + поле 16. Без тени и градиента.
 struct Panel<Content: View>: View {
     var padding: CGFloat = Theme.Space.card
     private let content: Content
@@ -32,15 +32,15 @@ struct Panel<Content: View>: View {
         return content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(Theme.Color.surface))
+            .background(shape.fill(Theme.Color.bgSecondary))
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: 1))
+            .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: 1))
     }
 }
 
 // MARK: - SectionLabel
 
-/// Капс-заголовок секции: label 10 / 600, tracking 1.2, с необязательным значением справа.
+/// Мелкая капс-подпись блока: 11 / 500, tracking 0.6, с необязательным значением справа.
 struct SectionLabel: View {
     let title: String
     var value: String?
@@ -72,7 +72,7 @@ struct SectionLabel: View {
 
 // MARK: - DataPair
 
-/// Пара «подпись / значение»: капс-подпись и табличное число, по левому краю.
+/// Пара «подпись / значение»: мелкая капс-подпись и табличное число, по левому краю.
 struct DataPair: View {
     let label: String
     let value: String
@@ -102,7 +102,8 @@ struct DataPair: View {
 
 // MARK: - BarChip
 
-/// Контейнер текущей строки: полоса 2pt accent слева + accent wash, без скругления.
+/// Контейнер текущей строки: полоса 3pt accent слева + тихая accentSubtle заливка,
+/// мягкое скругление inner. Без тени.
 struct BarChip<Content: View>: View {
     private let content: Content
 
@@ -111,7 +112,8 @@ struct BarChip<Content: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+        return HStack(spacing: 0) {
             Rectangle()
                 .fill(Theme.Color.bar)
                 .frame(width: BarChipMetrics.barWidth)
@@ -122,13 +124,14 @@ struct BarChip<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Theme.Color.wash)
+        .clipShape(shape)
     }
 }
 
 // MARK: - BarChip metrics
 
 private enum BarChipMetrics {
-    static let barWidth: CGFloat = 2
-    static let leadingInset: CGFloat = Theme.Space.s
-    static let verticalInset: CGFloat = Theme.Space.xs
+    static let barWidth: CGFloat = 3
+    static let leadingInset: CGFloat = Theme.Space.l
+    static let verticalInset: CGFloat = Theme.Space.s
 }

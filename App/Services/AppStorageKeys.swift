@@ -13,6 +13,21 @@ enum StorageKey {
     static let notifSound = "notif.sound"
     static let notifHaptics = "notif.haptics"
 
+    /// Персональные тумблеры видов уведомлений (по умолчанию включены).
+    static let notifArrivalEnabled = "notif.arrivalEnabled"
+    static let notifDepartureEnabled = "notif.departureEnabled"
+    static let notifDelayEnabled = "notif.delayEnabled"
+    static let notifStartEnabled = "notif.startEnabled"
+    static let notifFinishEnabled = "notif.finishEnabled"
+
+    /// Флаг «Напомнить на этой станции» со StationSheet: `reminder.<stationUUID>`.
+    static func stationReminderFlag(_ stationID: UUID) -> String {
+        "reminder.\(stationID.uuidString)"
+    }
+
+    /// Задержка, запрошенная кнопкой «Задержка +5» на шторке (минуты).
+    static let pendingDelayDelta = "pendingDelayDelta"
+
     // MARK: Display
 
     static let showSeconds = "display.showSeconds"

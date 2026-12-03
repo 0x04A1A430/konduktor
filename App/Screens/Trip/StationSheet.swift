@@ -4,22 +4,19 @@ import Core
 // MARK: - Metrics
 
 private enum StationSheetMetrics {
-    /// Название станции — h2: 20 / w600.
-    static let titleFont = Theme.Typo.title1
-    /// Фактическое время — 26 / w700, табличные цифры.
-    static let timeFont = Theme.Typo.largeTitle.monospacedDigit()
+    /// Фактическое время — 26 / w600, табличные цифры (крупнее h2, но не h1).
+    static let timeFont = Font.system(size: 26, weight: .semibold).monospacedDigit()
     /// Плановое время, когда оно перечёркнуто задержкой.
     static let plannedFont = Theme.Typo.data
-    /// Трек сегментов: 36 pt, выбранный сегмент 32 pt.
+    /// Трек сегментов: 36 pt, выбранный сегмент внутри.
     static let segmentHeight: CGFloat = 36
     static let segmentInset: CGFloat = 2
     static let border: CGFloat = 1
-    static let dividerWidth: CGFloat = 1
     static let noteLimit = 280
-    static let noteMinHeight: CGFloat = 100
-    static let notePadding: CGFloat = 10
-    static let editorInset: CGFloat = 5
-    static let editorTopInset: CGFloat = 6
+    static let noteMinHeight: CGFloat = 120
+    static let notePadding: CGFloat = 12
+    static let editorInset: CGFloat = 4
+    static let editorTopInset: CGFloat = 4
     static let animation: Double = 0.2
     static let focusAnimation: Double = 0.15
 }
@@ -31,6 +28,8 @@ struct StationSheet: View {
     let runtime: TripRuntime
     let stationIndex: Int
     let onSave: (String?, PlatformSide) -> Void
+    /// Флаг напоминания живёт в defaults, вне стора: после записи просим перепланировать.
+    let onReminderChange: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -43,11 +42,13 @@ struct StationSheet: View {
     init(
         runtime: TripRuntime,
         stationIndex: Int,
-        onSave: @escaping (String?, PlatformSide) -> Void
+        onSave: @escaping (String?, PlatformSide) -> Void,
+        onReminderChange: (() -> Void)? = nil
     ) {
         self.runtime = runtime
         self.stationIndex = stationIndex
         self.onSave = onSave
+        self.onReminderChange = onReminderChange
 
         let station: Station? = runtime.trip.stations.indices.contains(stationIndex)
             ? runtime.trip.stations[stationIndex]
@@ -60,9 +61,17 @@ struct StationSheet: View {
     init(store: TripStore, stationID: UUID) {
         let runtime = store.runtime ?? StationSheet.makeRuntime(store: store)
         let index = runtime.trip.stations.firstIndex { $0.id == stationID } ?? 0
-        self.init(runtime: runtime, stationIndex: index) { newNote, newPlatform in
-            store.updateStation(id: stationID, note: newNote, platform: newPlatform)
-        }
+        self.init(
+            runtime: runtime,
+            stationIndex: index,
+            onSave: { newNote, newPlatform in
+                store.updateStation(id: stationID, note: newNote, platform: newPlatform)
+            },
+            onReminderChange: {
+                // `updateStation` без изменений перепланирует напоминания рейса.
+                store.updateStation(id: stationID)
+            }
+        )
     }
 
     private static func makeRuntime(store: TripStore) -> TripRuntime {
@@ -74,23 +83,14 @@ struct StationSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.Space.l) {
                 header
-
-                Rule(height: Theme.Metric.hairline)
-                    .padding(.top, Theme.Space.l)
 
                 timesGroup
 
-                sectionRule
-
                 platformSection
 
-                sectionRule
-
                 noteSection
-
-                sectionRule
 
                 reminderRow
 
@@ -98,9 +98,9 @@ struct StationSheet: View {
                     save()
                 }
                 .buttonStyle(PrimaryButton())
-                .padding(.top, Theme.Space.l)
+                .padding(.top, Theme.Space.s)
             }
-            .padding(.horizontal, Theme.Space.screen)
+            .padding(.horizontal, Theme.Space.xl)
             .padding(.top, Theme.Space.l)
             .padding(.bottom, Theme.Space.xxl)
         }
@@ -115,46 +115,42 @@ struct StationSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             Text(station?.name ?? "Станция")
-                .font(StationSheetMetrics.titleFont)
+                .font(Theme.Typo.title1)
                 .foregroundStyle(Theme.Color.textPrimary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
 
             Text("Время местное, \(zoneLabel) · \(cityLabel)")
-                .font(Theme.Typo.footnote)
+                .font(Theme.Typo.caption)
                 .foregroundStyle(Theme.Color.textTertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Разделитель между смысловыми группами листа: 1 pt line, полная ширина.
-    private var sectionRule: some View {
-        Rule(height: Theme.Metric.hairline)
-            .padding(.vertical, Theme.Space.m)
-    }
-
     // MARK: Times
 
-    /// Времена — две равные колонки, между ними линия 1 pt: без плашек и карточек.
+    /// Времена — две равные колонки в одной тихой карточке.
     private var timesGroup: some View {
-        HStack(alignment: .top, spacing: 0) {
-            timeColumn(
-                title: "Прибытие",
-                planned: station?.arrival,
-                actual: stationRuntime?.arrival
-            )
+        Panel {
+            HStack(alignment: .top, spacing: 0) {
+                timeColumn(
+                    title: "Прибытие",
+                    planned: station?.arrival,
+                    actual: stationRuntime?.arrival
+                )
 
-            Rectangle()
-                .fill(Theme.Color.divider)
-                .frame(width: StationSheetMetrics.dividerWidth)
-                .padding(.vertical, Theme.Space.xs)
-                .accessibilityHidden(true)
+                Rectangle()
+                    .fill(Theme.Color.borderSubtle)
+                    .frame(width: StationSheetMetrics.border)
+                    .padding(.vertical, Theme.Space.xs)
+                    .accessibilityHidden(true)
 
-            timeColumn(
-                title: "Отправление",
-                planned: station?.departure,
-                actual: stationRuntime?.departure
-            )
+                timeColumn(
+                    title: "Отправление",
+                    planned: station?.departure,
+                    actual: stationRuntime?.departure
+                )
+            }
         }
     }
 
@@ -164,8 +160,6 @@ struct StationSheet: View {
         return VStack(alignment: .leading, spacing: Theme.Space.xs) {
             Text(LocalizedStringKey(title))
                 .font(Theme.Typo.caption)
-                .textCase(.uppercase)
-                .tracking(Theme.Metric.captionTracking)
                 .foregroundStyle(Theme.Color.textTertiary)
                 .lineLimit(1)
 
@@ -197,7 +191,6 @@ struct StationSheet: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Theme.Space.m)
     }
 
     // MARK: Platform
@@ -210,7 +203,7 @@ struct StationSheet: View {
         }
     }
 
-    /// Трек inset r8 h36, выбранный сегмент — raised с линией 1 pt.
+    /// Трек r14 h36 на raised, выбранный сегмент — surface с линией 1 pt.
     private var platformControl: some View {
         HStack(spacing: StationSheetMetrics.segmentInset) {
             ForEach(platformOptions, id: \.self) { side in
@@ -248,23 +241,30 @@ struct StationSheet: View {
         .padding(StationSheetMetrics.segmentInset)
         .frame(height: StationSheetMetrics.segmentHeight)
         .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
-                .fill(Theme.Color.inset)
+            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                .fill(Theme.Color.raised)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                .strokeBorder(Theme.Color.borderSubtle, lineWidth: StationSheetMetrics.border)
         )
     }
 
     private var platformThumb: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
         return shape
-            .fill(Theme.Color.raised)
-            .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: 1))
+            .fill(Theme.Color.surface)
+            .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: StationSheetMetrics.border))
     }
 
     // MARK: Note
 
     private var noteSection: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            SectionLabel("Заметка", value: "\(note.count)/\(StationSheetMetrics.noteLimit)")
+            SectionLabel(
+                "Заметка",
+                value: "\(note.count)/\(StationSheetMetrics.noteLimit)"
+            )
 
             StationNoteField(text: $note)
                 .onChangeCompat(of: note) { newValue in
@@ -284,7 +284,23 @@ struct StationSheet: View {
                 .foregroundStyle(Theme.Color.textPrimary)
         }
         .tint(Theme.Color.accent)
+        .padding(.horizontal, Theme.Space.xs)
         .frame(minHeight: Theme.Metric.routeRowHeight)
+        .onAppear {
+            guard let key = reminderKey else { return }
+            remind = UserDefaults.standard.bool(forKey: key)
+        }
+        .onChangeCompat(of: remind) { isOn in
+            guard let key = reminderKey else { return }
+            guard UserDefaults.standard.bool(forKey: key) != isOn else { return }
+            UserDefaults.standard.set(isOn, forKey: key)
+            onReminderChange?()
+        }
+    }
+
+    /// `reminder.<stationUUID>`: ключ станции, а не рейса.
+    private var reminderKey: String? {
+        station.map { StorageKey.stationReminderFlag($0.id) }
     }
 
     // MARK: Helpers
@@ -360,13 +376,13 @@ struct StationSheet: View {
 
 // MARK: - Note field
 
-/// Заметка: плоский утопленный блок, радиус 8, минимум 100, плейсхолдер капшеном.
+/// Заметка: утопленное поле r14, минимум 120, плейсхолдер подписью.
 private struct StationNoteField: View {
     @Binding var text: String
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
         return ZStack(alignment: .topLeading) {
             TextEditor(text: $text)
                 .focused($isFocused)
@@ -396,7 +412,7 @@ private struct StationNoteField: View {
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
-                isFocused ? Theme.Color.accent : Theme.Color.line,
+                isFocused ? Theme.Color.accent : Theme.Color.borderSubtle,
                 lineWidth: StationSheetMetrics.border
             )
         )
