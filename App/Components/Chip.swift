@@ -17,9 +17,10 @@ enum ChipTone {
         }
     }
 
+    /// Заливка — тон 12 %: ровная, без градиента.
     var background: Color {
         switch self {
-        case .neutral: return Theme.Color.surface3
+        case .neutral: return Theme.Color.textSecondary.opacity(0.12)
         case .accent: return Theme.Color.accentSoft
         case .ok: return Theme.Color.okSoft
         case .late: return Theme.Color.lateSoft
@@ -31,13 +32,15 @@ enum ChipTone {
 
 private enum ChipMetrics {
     static let height: CGFloat = Theme.Metric.chipHeight
-    static let hPadding: CGFloat = 10
+    static let hPadding: CGFloat = 8
     static let radius: CGFloat = Theme.Radius.chip
+    static let symbolSize: CGFloat = 9
+    static let spacing: CGFloat = Theme.Space.xs
 }
 
 // MARK: - Chip
 
-/// Тональная метка: радиус 8, высота 28, заливка тона 14 %, текст тем же тоном.
+/// Статусная метка: 22pt, r6, заливка тона 12 %, текст 11 / 600.
 struct Chip: View {
     let text: String
     var symbol: String?
@@ -72,14 +75,13 @@ struct Chip: View {
     }
 
     private var chipLabel: some View {
-        HStack(spacing: Theme.Space.xs) {
+        HStack(spacing: ChipMetrics.spacing) {
             if let symbol {
                 Image(systemName: symbol)
-                    .font(Theme.Typo.caption2.weight(.semibold))
+                    .font(.system(size: ChipMetrics.symbolSize, weight: .semibold))
             }
             Text(LocalizedStringKey(text))
                 .font(Theme.Typo.footnote.weight(.semibold))
-                .tracking(0.2)
                 .lineLimit(1)
         }
         .foregroundStyle(tone.foreground)

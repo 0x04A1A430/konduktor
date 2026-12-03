@@ -1,7 +1,8 @@
 import SwiftUI
 import Core
 
-/// Карточка маршрута: шапка МАРШРУТ, непрерывная линия рельса и строки станций.
+/// Маршрут v4: таблица без панели — капс-заголовок с линией, строки 44pt
+/// на волосяных разделителях и непрерывная линия рельса между узлами.
 struct RouteCard: View {
     let runtime: TripRuntime
     let onSelect: (Station) -> Void
@@ -10,8 +11,14 @@ struct RouteCard: View {
 
     @State private var appeared: Set<UUID> = []
     @State private var visible: Set<UUID> = []
-    @State private var rowTops: [Int: CGFloat] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Технические станции можно скрыть настройкой «Технические станции».
+    @AppStorage(StorageKey.showTechnical) private var showTechnical = true
+
+    /// Километры от начала рейса до каждой станции; считается один раз на init.
+    /// Станция без координат обрывает цепочку — дальше расстояние неизвестно.
+    private let distances: [UUID: Double]
 
     init(
         runtime: TripRuntime,
@@ -23,73 +30,80 @@ struct RouteCard: View {
         self.onSelect = onSelect
         self.onNote = onNote
         self.onPlatform = onPlatform
+        self.distances = Self.cumulativeDistances(runtime.trip.stations)
+    }
+
+    private static func cumulativeDistances(_ stations: [Station]) -> [UUID: Double] {
+        var result: [UUID: Double] = [:]
+        var total = 0.0
+        var lastPoint: GeoPoint?
+        for station in stations {
+            guard let point = RouteGeometry.point(forStation: station.name) else { break }
+            if let lastPoint = lastPoint {
+                total += RouteGeometry.distanceKilometres(lastPoint, point)
+            }
+            lastPoint = point
+            result[station.id] = total
+        }
+        return result
     }
 
     private var rows: [StationRuntime] { runtime.stations }
 
+    /// Индексы строк, которые видит пользователь: технические прячутся настройкой.
+    private var displayIndices: [Int] {
+        rows.indices.filter { showTechnical || !rows[$0].station.isTechnical }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Маршрут")
-                .sectionHeader()
-
-            innerRail
-                .padding(Metrics.pageInset)
-                .background(pageShape.fill(Theme.Color.surface))
-                .clipShape(pageShape)
-                .overlay(pageShape.strokeBorder(Theme.Color.stroke, lineWidth: Metrics.hairline))
+            header
+            table
         }
     }
 
-    /// Внутренний контейнер со сплошной заливкой: строки и рельс живут в нём.
-    private var innerRail: some View {
-        VStack(spacing: 0) {
-            ForEach(rows.indices, id: \.self) { index in
-                rowView(rows[index], index: index)
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(spacing: Theme.Space.s) {
+            Text("МАРШРУТ")
+                .font(Theme.Typo.caption)
+                .tracking(Theme.Metric.sectionTracking)
+                .foregroundStyle(Theme.Color.textTertiary)
+                .lineLimit(1)
+                .fixedSize()
+            Rectangle()
+                .fill(Theme.Color.separator)
+                .frame(height: Metrics.hairline)
+        }
+        .padding(.horizontal, Theme.Space.screen)
+        .padding(.top, Metrics.headerTop)
+        .padding(.bottom, Metrics.headerBottom)
+    }
+
+    // MARK: - Table
+
+    private var table: some View {
+        ZStack(alignment: .topLeading) {
+            railLine
+            VStack(spacing: 0) {
+                ForEach(Array(displayIndices.enumerated()), id: \.element) { position, index in
+                    rowView(rows[index], index: index, position: position)
+                }
             }
         }
-        .padding(.vertical, Metrics.innerVPad)
-        .background(railLine)
-        .coordinateSpace(name: Metrics.space)
-        .onPreferenceChange(RowTopKey.self) { tops in
-            rowTops = tops
-        }
-        .background(innerShape.fill(Theme.Color.surface2))
-        .clipShape(innerShape)
     }
 
-    private var pageShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-    }
-
-    private var innerShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Metrics.innerRadius, style: .continuous)
-    }
-
-    // MARK: - Rail
-
-    /// Индекс первой не пройденной станции — на её верхушке заканчивается accent-сегмент.
-    private var splitIndex: Int {
-        rows.firstIndex { $0.status != .passed } ?? rows.count
-    }
-
+    /// Сплошная линия рельса 2pt: от центра первой строки до центра последней.
     private var railLine: some View {
         GeometryReader { geo in
-            let height = geo.size.height
-            let split: CGFloat = {
-                if splitIndex >= rows.count { return height }
-                let top = rowTops[splitIndex] ?? 0
-                return min(max(top, 0), height)
-            }()
-
             Rectangle()
-                .fill(Theme.Color.stroke)
-                .frame(width: Metrics.lineWidth, height: height)
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(Theme.Color.accent.opacity(Metrics.passedLineOpacity))
-                        .frame(width: Metrics.lineWidth, height: split)
-                }
-                .offset(x: Metrics.lineX)
+                .fill(Theme.Color.separator)
+                .frame(
+                    width: Metrics.lineWidth,
+                    height: max(geo.size.height - Metrics.rowHeight, 0)
+                )
+                .offset(x: Metrics.lineX, y: Metrics.rowHeight / 2)
         }
         .allowsHitTesting(false)
     }
@@ -97,21 +111,13 @@ struct RouteCard: View {
     // MARK: - Rows
 
     @ViewBuilder
-    private func rowView(_ row: StationRuntime, index: Int) -> some View {
+    private func rowView(_ row: StationRuntime, index: Int, position: Int) -> some View {
         RouteRow(
             station: row,
-            isFirst: index == 0,
-            isLast: index == rows.count - 1,
             isCurrent: index == runtime.currentIndex,
-            isNext: index == runtime.nextIndex
-        )
-        .background(
-            GeometryReader { geo in
-                Color.clear.preference(
-                    key: RowTopKey.self,
-                    value: [index: geo.frame(in: .named(Metrics.space)).minY]
-                )
-            }
+            isNext: index == runtime.nextIndex,
+            distanceKilometres: distances[row.station.id],
+            countdown: isHighlighted(index: index) ? runtime.countdown : nil
         )
         .id(row.id)
         .opacity(visible.contains(row.id) ? 1 : 0)
@@ -134,8 +140,13 @@ struct RouteCard: View {
             }
         }
         .onAppear {
-            reveal(row.id, index: index)
+            reveal(row.id, index: position)
         }
+    }
+
+    /// Текущая или следующая станция — единственные, где нужен обратный отсчёт.
+    private func isHighlighted(index: Int) -> Bool {
+        index == runtime.currentIndex || index == runtime.nextIndex
     }
 
     private func reveal(_ id: UUID, index: Int) {
@@ -148,38 +159,35 @@ struct RouteCard: View {
         let delay = Double(index) * Metrics.stagger
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            withAnimation(.easeOut(duration: Metrics.revealDuration)) {
+            withAnimation(.easeOut(duration: revealDuration)) {
                 _ = visible.insert(id)
             }
         }
     }
-}
 
-// MARK: - Preference
-
-private struct RowTopKey: PreferenceKey {
-    static let defaultValue: [Int: CGFloat] = [:]
-
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue(), uniquingKeysWith: { $1 })
+    /// Reduce Motion: длительность вдвое короче и без сдвига.
+    private var revealDuration: Double {
+        reduceMotion ? Metrics.revealDuration / 2 : Metrics.revealDuration
     }
 }
 
 // MARK: - Metrics
 
 private enum Metrics {
-    static let space = "routeRail"
     static let lineWidth: CGFloat = 2
-    /// 8 (padding строки) + 56 (время) + 12 + 12 (середина колонки рельса 24).
-    static let lineX: CGFloat = 8 + 56 + 12 + 12 - 1
-    static let passedLineOpacity: Double = 0.35
+    static let rowHeight: CGFloat = RouteRow.Metrics.rowHeight
+    /// 12 (поле) + 44 (время) + 8 (зазор) + 8 (середина рельса 16) − 1.
+    static let lineX: CGFloat = RouteRow.Metrics.hPadding
+        + RouteRow.Metrics.timeWidth
+        + RouteRow.Metrics.columnSpacing
+        + RouteRow.Metrics.railWidth / 2
+        - lineWidth / 2
 
-    static let pageInset: CGFloat = 8
-    static let innerRadius: CGFloat = 20
-    static let innerVPad: CGFloat = 4
+    static let headerTop: CGFloat = Theme.Space.xl
+    static let headerBottom: CGFloat = Theme.Space.inline
     static let hairline: CGFloat = 1
 
-    static let stagger: Double = 0.04
-    static let revealOffset: CGFloat = 12
-    static let revealDuration: Double = 0.3
+    static let stagger: Double = 0.02
+    static let revealOffset: CGFloat = 4
+    static let revealDuration: Double = 0.2
 }

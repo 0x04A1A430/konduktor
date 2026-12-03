@@ -87,11 +87,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
             center.removePendingNotificationRequests(withIdentifiers: Array(stale))
         }
 
+        let soundEnabled = UserDefaults.standard.object(forKey: StorageKey.notifSound) as? Bool ?? true
+
         for item in planned where !pendingIDs.contains(item.id) {
             let content = UNMutableNotificationContent()
             content.title = item.stationName
             content.body = item.body
-            content.sound = .default
+            content.sound = soundEnabled ? .default : nil
 
             let interval = max(item.fireDate.timeIntervalSince(now), Self.minimumLead)
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
@@ -128,7 +130,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .sound])
+        let soundEnabled = UserDefaults.standard.object(forKey: StorageKey.notifSound) as? Bool ?? true
+        completionHandler(soundEnabled ? [.banner, .sound] : [.banner])
     }
 
     // MARK: Planning

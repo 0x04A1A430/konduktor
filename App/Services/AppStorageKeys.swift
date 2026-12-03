@@ -2,17 +2,45 @@ import Foundation
 
 /// Every `@AppStorage` / `UserDefaults` key used by the app.
 enum StorageKey {
+    // MARK: Notifications
+
     static let leadArrival = "notif.arrival"
     static let leadDeparture = "notif.departure"
+
+    /// Master switch for the notification block on the settings screen.
+    static let notificationsEnabled = "notif.enabled"
+    /// Notification sound / tactile feedback.
+    static let notifSound = "notif.sound"
+    static let notifHaptics = "notif.haptics"
+
+    // MARK: Display
 
     static let showSeconds = "display.showSeconds"
     static let showDepartureTime = "display.showDepartureTime"
 
+    /// Крупный таймер в герое (false → компактный).
+    static let bigTimer = "display.bigTimer"
+    /// Дополнительный тумблер Reduce Motion поверх системного.
+    static let reduceAnimations = "display.reduceAnimations"
+    /// 24-часовой формат времени.
+    static let use24h = "display.use24h"
+
     /// Оформление: system / light / dark (`Theme.Appearance.rawValue`).
     static let appearance = "display.appearance"
 
+    // MARK: Trip
+
+    /// Показывать технические остановки в маршруте.
+    static let showTechnical = "trip.showTechnical"
+    /// Автопрокрутка к текущей станции.
+    static let autoScroll = "trip.autoScroll"
+    /// Подтверждение завершения рейса.
+    static let confirmEnd = "trip.confirmEnd"
+
     /// Contract: HintCard flag is `@AppStorage("hint.trip.widget")`.
     static let hintWidget = "hint.trip.widget"
+
+    // MARK: Storage
 
     static let currentTrip = "storage.currentTrip"
     static let history = "storage.history"

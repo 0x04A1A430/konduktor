@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Пустое состояние экрана рейса.
+/// Пустое состояние экрана рейса v4: слева, без иллюстраций и кругов.
 struct EmptyTripView: View {
     let onStart: () -> Void
     let onDemo: () -> Void
@@ -9,20 +9,23 @@ struct EmptyTripView: View {
     @State private var appeared = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            emblem
+        VStack(alignment: .leading, spacing: 0) {
+            Text("НЕТ РЕЙСА")
+                .font(Theme.Typo.caption)
+                .tracking(Theme.Metric.captionTracking)
+                .foregroundStyle(Theme.Color.textTertiary)
 
             Text("Нет активного рейса")
-                .font(Theme.Typo.title)
+                .font(Theme.Typo.largeTitle)
                 .foregroundStyle(Theme.Color.textPrimary)
-                .multilineTextAlignment(.center)
-                .padding(.top, Theme.Space.xxl)
+                .lineLimit(2)
+                .padding(.top, Metrics.titleTop)
 
             Text("Добавь рейс, и я посчитаю время до каждой станции")
-                .font(Theme.Typo.subhead)
+                .font(Theme.Typo.body)
                 .foregroundStyle(Theme.Color.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: Metrics.subheadWidth)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Theme.Space.s)
 
             Button {
@@ -32,19 +35,20 @@ struct EmptyTripView: View {
                 Text("Начать рейс")
             }
             .buttonStyle(PrimaryButton())
-            .padding(.top, Theme.Space.xxl)
+            .padding(.top, Metrics.buttonTop)
 
             Button {
                 Haptics.selection()
                 onDemo()
             } label: {
                 Text("Открыть демо-рейс")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(QuietButton())
-            .padding(.top, Theme.Space.m)
+            .padding(.top, Metrics.demoTop)
         }
         .padding(.horizontal, Theme.Space.screen)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : Metrics.rise)
         .onAppear {
@@ -57,40 +61,14 @@ struct EmptyTripView: View {
             }
         }
     }
-
-    private var emblem: some View {
-        ZStack {
-            Circle()
-                .fill(Theme.Color.accentSoft)
-            Circle()
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Theme.Color.accent.opacity(Metrics.ringTopOpacity),
-                            Theme.Color.accent.opacity(Metrics.ringBottomOpacity),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: Metrics.circleStroke
-                )
-            Image(systemName: "tram.fill")
-                .font(Metrics.symbolFont)
-                .foregroundStyle(Theme.Color.accent)
-        }
-        .frame(width: Metrics.circle, height: Metrics.circle)
-    }
 }
 
 // MARK: - Metrics
 
 private enum Metrics {
-    static let circle: CGFloat = 120
-    static let circleStroke: CGFloat = 1
-    static let ringTopOpacity: Double = 0.45
-    static let ringBottomOpacity: Double = 0.10
-    static let symbolFont = Font.system(size: 52, weight: .regular)
-    static let subheadWidth: CGFloat = 280
-    static let rise: CGFloat = 10
-    static let appearDuration: Double = 0.45
+    static let titleTop: CGFloat = Theme.Space.s
+    static let buttonTop: CGFloat = Theme.Space.xxl
+    static let demoTop: CGFloat = Theme.Space.s
+    static let rise: CGFloat = 4
+    static let appearDuration: Double = 0.2
 }

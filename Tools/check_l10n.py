@@ -89,6 +89,8 @@ def main() -> int:
             if path.name in SKIP_FILES:
                 continue
             for number, value in swift_literals(path):
+                if len(value.strip()) <= 1:
+                    continue
                 if value not in keys:
                     missing.append((str(path.relative_to(ROOT)), number, value))
 

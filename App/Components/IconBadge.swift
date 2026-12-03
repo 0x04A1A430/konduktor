@@ -2,8 +2,8 @@ import SwiftUI
 
 // MARK: - IconBadge
 
-/// Ведущая иконка-плитка: 40x40, радиус 12, accentSoft, символ 18pt.
-/// Размер 24 используется в `HintCard` как компактная плитка.
+/// Ведущая иконка: 30x30, r6, плоский surface2, глиф 15 textSecondary.
+/// API сохранён: `size`, `tint` и `background` можно переопределить.
 struct IconBadge: View {
     let symbol: String
     var tint: Color
@@ -11,14 +11,17 @@ struct IconBadge: View {
     private let size: CGFloat
 
     private enum Metrics {
-        static let maxRadius: CGFloat = 12
+        static let radius: CGFloat = Theme.Radius.sm
+        static let glyphRatio: CGFloat = 0.5
+        static let minGlyph: CGFloat = 9
+        static let maxGlyph: CGFloat = 15
     }
 
     init(
         symbol: String,
         size: CGFloat = Theme.Metric.iconBadge,
-        tint: Color = Theme.Color.accent,
-        background: Color = Theme.Color.accentSoft
+        tint: Color = Theme.Color.textSecondary,
+        background: Color = Theme.Color.surface2
     ) {
         self.symbol = symbol
         self.size = size
@@ -28,22 +31,18 @@ struct IconBadge: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: glyphSize, weight: .semibold))
+            .font(.system(size: glyphSize, weight: .regular))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous)
                     .fill(background)
             )
             .accessibilityHidden(true)
     }
 
-    /// 40 → 18pt, 24 → 11pt.
+    /// 30 → 15pt, 20 → 10pt.
     private var glyphSize: CGFloat {
-        max(11, (size * 0.45).rounded())
-    }
-
-    private var radius: CGFloat {
-        min(Metrics.maxRadius, (size * 0.3).rounded())
+        min(Metrics.maxGlyph, max(Metrics.minGlyph, (size * Metrics.glyphRatio).rounded()))
     }
 }

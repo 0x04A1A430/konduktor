@@ -20,13 +20,18 @@ enum CountdownText {
 
 // MARK: - Hero
 
-/// Герой-карточка: до прибытия / стоянка / рейс завершён, таймер, прогресс, соседние станции.
+/// Герой v4: плоская панель на всю ширину, без скруглений, тени и свечения.
+/// Слева — таймер display, справа — колонка данных; снизу — линия прогресса и соседние станции.
 struct HeroCard: View {
     let runtime: TripRuntime
     let showSeconds: Bool
 
     @State private var displayedTime: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(StorageKey.reduceAnimations) private var reduceAnimations = false
+
+    /// Крупный или компактный таймер — настройка «Большой таймер» (по умолчанию компактный).
+    @AppStorage(StorageKey.bigTimer) private var bigTimer = false
 
     init(runtime: TripRuntime, showSeconds: Bool = true) {
         self.runtime = runtime
@@ -40,34 +45,35 @@ struct HeroCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(caption)
                 .font(Theme.Typo.caption)
-                .tracking(Metrics.tracking)
-                .textCase(.uppercase)
-                .foregroundStyle(Theme.Color.accent)
+                .tracking(Metrics.capsTracking)
+                .foregroundStyle(captionColor)
 
             Text(stationName)
-                .font(Metrics.stationFont)
+                .font(Theme.Typo.title1)
                 .foregroundStyle(Theme.Color.textPrimary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .padding(.top, Theme.Space.s)
+                .lineLimit(Metrics.stationLines)
+                .truncationMode(.tail)
+                .padding(.top, Metrics.stationTop)
 
-            Text(subline)
-                .font(Theme.Typo.footnote)
-                .foregroundStyle(Theme.Color.textSecondary)
-                .lineLimit(1)
-                .padding(.top, Theme.Space.xs)
+            HStack(alignment: .top, spacing: Metrics.columnsGap) {
+                Text(displayedTime)
+                    .font(timerFont)
+                    .tracking(Metrics.timerTracking)
+                    .foregroundStyle(timerColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(Metrics.timerScale)
+                    .modifier(CountdownTransition())
+                    .frame(width: Metrics.timerWidth, alignment: .leading)
+                    .padding(.top, Metrics.timerTop)
 
-            Text(displayedTime)
-                .font(Theme.Typo.hero)
-                .foregroundStyle(timerColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .modifier(CountdownTransition())
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, Theme.Space.m)
+                Spacer(minLength: 0)
+
+                dataColumn
+            }
+            .padding(.top, Metrics.timerBlockTop)
 
             progressBar
-                .padding(.top, Theme.Space.m)
+                .padding(.top, Metrics.progressTop)
 
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
                 Text(previousText)
@@ -78,76 +84,111 @@ struct HeroCard: View {
             }
             .font(Theme.Typo.footnote)
             .foregroundStyle(Theme.Color.textTertiary)
-            .padding(.top, Theme.Space.s)
+            .padding(.top, Metrics.neighboursTop)
 
             Text(statsLine)
-                .font(Theme.Typo.caption.monospacedDigit())
+                .font(Theme.Typo.footnote.monospacedDigit())
                 .foregroundStyle(Theme.Color.textTertiary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .padding(.top, Theme.Space.xs)
+                .padding(.top, Metrics.statsTop)
         }
-        .padding(Theme.Space.xl)
+        .padding(.horizontal, Theme.Space.screen)
+        .padding(.vertical, Theme.Space.screen)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(heroBackground)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: Metrics.border))
-        .shadow(color: Theme.Color.heroShadow, radius: Metrics.shadowRadius, x: 0, y: Metrics.shadowY)
+        .background(Theme.Color.surface)
         .onChangeCompat(of: timerValue) { newValue in
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: Metrics.timerAnimation)) {
+            withAnimation(reduceMotion || reduceAnimations ? nil : .easeInOut(duration: Metrics.timerAnimation)) {
                 displayedTime = newValue
             }
         }
     }
 
-    // MARK: - Layout pieces
+    // MARK: - Data column
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
+    /// Крупный таймер слева, справа — прибытие, стоянка и платформа.
+    private var dataColumn: some View {
+        VStack(alignment: .trailing, spacing: Metrics.dataGap) {
+            dataRow(label: arrivalLabel, value: arrivalText)
+            if let dwell = dwellMinutes {
+                dataRow(label: "СТОЯНКА", value: "\(dwell) мин")
+            }
+            dataRow(label: "ПЛАТФОРМА", value: platformTitle)
+        }
+        .frame(minWidth: Metrics.dataWidth, alignment: .trailing)
     }
 
-    private var heroBackground: some View {
-        ZStack {
-            shape.fill(Theme.Color.surface)
-            shape.fill(
-                RadialGradient(
-                    colors: [
-                        Theme.Color.accent.opacity(Metrics.glowOpacity),
-                        Theme.Color.accent.opacity(0),
-                    ],
-                    center: .topTrailing,
-                    startRadius: 0,
-                    endRadius: Metrics.glowRadius
-                )
-            )
+    private func dataRow(label: String, value: String) -> some View {
+        HStack(spacing: Metrics.dataLabelGap) {
+            Text(label)
+                .font(Metrics.dataLabelFont)
+                .tracking(Metrics.dataLabelTracking)
+                .foregroundStyle(Theme.Color.textTertiary)
+            Text(value)
+                .font(Theme.Typo.time)
+                .foregroundStyle(Theme.Color.textPrimary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(Metrics.dataScale)
+    }
+
+    private var arrivalLabel: String {
+        if case .beforeDeparture = runtime.phase { return "ОТПРАВЛЕНИЕ" }
+        return "ПРИБЫТИЕ"
+    }
+
+    private var arrivalText: String {
+        guard let station = stationRuntime else { return "—" }
+        if case .beforeDeparture = runtime.phase {
+            guard let departure = station.departure else { return "—" }
+            return clock(departure, in: station.station.timeZone)
+        }
+        if let arrival = station.arrival {
+            return clock(arrival, in: station.station.timeZone)
+        }
+        if let departure = station.departure {
+            return clock(departure, in: station.station.timeZone)
+        }
+        return "—"
+    }
+
+    private var dwellMinutes: Int? {
+        guard let dwell = stationRuntime?.station.dwellMinutes, dwell > 0 else { return nil }
+        return dwell
+    }
+
+    private var platformTitle: String {
+        switch stationRuntime?.station.platform ?? .unknown {
+        case .left: return "Левая"
+        case .right: return "Правая"
+        case .unknown: return "—"
         }
     }
+
+    // MARK: - Progress
 
     private var progressBar: some View {
         GeometryReader { geo in
             let width = geo.size.width
             let fraction = min(max(runtime.progress, 0), 1)
-            let fillWidth = max(Metrics.barHeight, width * CGFloat(fraction))
+            let fillWidth = width * CGFloat(fraction)
+            let dotX = min(max(fillWidth - Metrics.dot / 2, 0), max(width - Metrics.dot, 0))
 
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Theme.Color.stroke)
+                Rectangle()
+                    .fill(Theme.Color.surface3)
                     .frame(width: width, height: Metrics.barHeight)
-                Capsule()
+                Rectangle()
                     .fill(Theme.Color.accent)
                     .frame(width: fillWidth, height: Metrics.barHeight)
-                Circle()
+                RoundedRectangle(cornerRadius: Metrics.dotRadius, style: .continuous)
                     .fill(Theme.Color.accent)
                     .frame(width: Metrics.dot, height: Metrics.dot)
-                    .shadow(
-                        color: Theme.Color.accent.opacity(Metrics.dotGlowOpacity),
-                        radius: Metrics.dotGlowRadius
-                    )
-                    .offset(x: fillWidth - Metrics.dot / 2)
+                    .offset(x: dotX)
             }
             .frame(width: width, height: Metrics.dot, alignment: .leading)
             .animation(
-                reduceMotion ? nil : .easeInOut(duration: Metrics.barAnimation),
+                reduceMotion || reduceAnimations ? nil : .easeInOut(duration: Metrics.barAnimation),
                 value: fraction
             )
         }
@@ -157,6 +198,11 @@ struct HeroCard: View {
 
     // MARK: - Texts
 
+    /// Крупный или компактный таймер — настройка `display.bigTimer`.
+    private var timerFont: Font {
+        bigTimer ? Theme.Typo.hero : Theme.Typo.timerCompact
+    }
+
     private var timerValue: String {
         CountdownText.make(runtime.countdown, showSeconds: showSeconds)
     }
@@ -165,17 +211,22 @@ struct HeroCard: View {
         guard let countdown = runtime.countdown else { return Theme.Color.textPrimary }
         if countdown <= Metrics.lateThreshold { return Theme.Color.late }
         if case .dwelling(_) = runtime.phase { return Theme.Color.ok }
-        if countdown <= Metrics.accentThreshold { return Theme.Color.accent }
         return Theme.Color.textPrimary
     }
 
     private var caption: String {
         switch runtime.phase {
-        case .beforeDeparture: return "До отправления"
-        case .inTransit(_): return "До прибытия"
-        case .dwelling(_): return "Стоянка · до отправления"
-        case .finished: return "Рейс завершён"
+        case .beforeDeparture: return "ДО ОТПРАВЛЕНИЯ"
+        case .inTransit(_): return "ДО ПРИБЫТИЯ"
+        case .dwelling(_): return "СТОЯНКА · ДО ОТПРАВЛЕНИЯ"
+        case .finished: return "РЕЙС ЗАВЕРШЁН"
         }
+    }
+
+    /// Акцент у активных состояний, третичный — у завершённого рейса.
+    private var captionColor: Color {
+        if case .finished = runtime.phase { return Theme.Color.textTertiary }
+        return Theme.Color.accent
     }
 
     private var stationRuntime: StationRuntime? {
@@ -193,28 +244,6 @@ struct HeroCard: View {
 
     private var stationName: String {
         stationRuntime?.station.name ?? runtime.trip.routeTitle
-    }
-
-    private var subline: String {
-        guard let stationRuntime = stationRuntime else { return "" }
-        var parts: [String] = []
-
-        let isDwelling: Bool
-        if case .dwelling(_) = runtime.phase { isDwelling = true } else { isDwelling = false }
-
-        if isDwelling, let departure = stationRuntime.departure {
-            parts.append("отправление " + clock(departure, in: stationRuntime.station.timeZone))
-        } else if let arrival = stationRuntime.arrival {
-            parts.append("прибытие " + clock(arrival, in: stationRuntime.station.timeZone))
-        } else if let departure = stationRuntime.departure {
-            parts.append("отправление " + clock(departure, in: stationRuntime.station.timeZone))
-        }
-
-        if let dwell = stationRuntime.station.dwellMinutes, dwell > 0 {
-            parts.append("стоянка \(dwell) мин")
-        }
-
-        return parts.joined(separator: " · ")
     }
 
     private var previousText: String {
@@ -240,7 +269,8 @@ struct HeroCard: View {
 
     // MARK: - Stats line
 
-    /// «в пути 2 ч 12 мин · осталось 5 станций» — одна строка под соседями.
+    /// «в пути 2 ч 12 мин · осталось 5 станций · 214 км» — одна строка под соседями.
+    /// Сегменты без координат не показываются вовсе.
     private var statsLine: String {
         var parts: [String] = []
         if let elapsed = elapsedText {
@@ -248,7 +278,67 @@ struct HeroCard: View {
         }
         let left = stopsLeft
         parts.append("осталось \(left) \(Metrics.stationWord(left))")
+        if let kilometres = remainingKilometresText {
+            parts.append(kilometres)
+        }
         return parts.joined(separator: Metrics.statsSeparator)
+    }
+
+    private var remainingKilometresText: String? {
+        guard let kilometres = remainingKilometres,
+              kilometres.isFinite,
+              kilometres >= Metrics.minimumShownKilometres else { return nil }
+        return "\(Int(kilometres.rounded())) км"
+    }
+
+    /// Остаток пути по фактической геометрии: от позиции поезда до последней станции.
+    /// `nil`, если хоть одна нужная станция без координат.
+    private var remainingKilometres: Double? {
+        let stations = runtime.trip.stations
+        let points = stations.map { RouteGeometry.point(forStation: $0.name) }
+
+        switch runtime.phase {
+        case .finished:
+            return nil
+
+        case .beforeDeparture:
+            guard points.count > 1 else { return nil }
+            let resolved = points.compactMap { $0 }
+            guard resolved.count == points.count else { return nil }
+            return RouteGeometry.totalKilometres(resolved)
+
+        case .inTransit, .dwelling:
+            guard let start = runtime.currentIndex,
+                  stations.indices.contains(start) else { return nil }
+
+            var total = 0.0
+            var hasSegment = false
+            var cursor = start
+
+            if case .inTransit = runtime.phase,
+               let next = runtime.nextIndex,
+               stations.indices.contains(next),
+               let from = points[start],
+               let to = points[next] {
+                let position = RouteGeometry.interpolate(
+                    from,
+                    to,
+                    fraction: min(max(runtime.progress, 0), 1)
+                )
+                total += RouteGeometry.distanceKilometres(position, to)
+                cursor = next
+                hasSegment = true
+            }
+
+            while cursor + 1 < stations.count {
+                guard let from = points[cursor], let to = points[cursor + 1] else { return nil }
+                total += RouteGeometry.distanceKilometres(from, to)
+                hasSegment = true
+                cursor += 1
+            }
+
+            return hasSegment ? total : nil
+        }
     }
 
     /// Прошло с начала рейса от `runtime.now`; у завершённого — до последнего прибытия.
@@ -298,26 +388,39 @@ private struct CountdownTransition: ViewModifier {
 // MARK: - Metrics
 
 private enum Metrics {
-    static let tracking: CGFloat = 0.8
-    static let stationFont = Font.system(size: 28, weight: .semibold)
-    static let border: CGFloat = 1
-    static let glowOpacity: Double = 0.08
-    static let glowRadius: CGFloat = 240
+    static let capsTracking: CGFloat = 1.2
 
-    /// e1: лёгкая тень покоя под карточкой.
-    static let shadowRadius: CGFloat = 12
-    static let shadowY: CGFloat = 4
+    static let stationLines: Int = 2
+    static let stationTop: CGFloat = 4
 
-    static let barHeight: CGFloat = 6
-    static let dot: CGFloat = 14
-    static let dotGlowOpacity: Double = 0.4
-    static let dotGlowRadius: CGFloat = 8
+    static let timerTracking: CGFloat = -1
+    static let timerWidth: CGFloat = 168
+    static let timerScale: CGFloat = 0.55
+    static let timerTop: CGFloat = 2
+    static let timerBlockTop: CGFloat = 10
+
+    static let columnsGap: CGFloat = 12
+    static let dataGap: CGFloat = 5
+    static let dataWidth: CGFloat = 120
+    static let dataLabelGap: CGFloat = 6
+    static let dataLabelTracking: CGFloat = 0.6
+    static let dataLabelFont = Font.system(size: 11, weight: .semibold)
+    static let dataScale: CGFloat = 0.8
+
+    static let barHeight: CGFloat = 2
+    static let dot: CGFloat = 8
+    static let dotRadius: CGFloat = 2
     static let barAnimation: Double = 0.3
     static let timerAnimation: Double = 0.25
     static let lateThreshold: TimeInterval = 60
-    static let accentThreshold: TimeInterval = 600
 
+    static let progressTop: CGFloat = 14
+    static let neighboursTop: CGFloat = 8
+    static let statsTop: CGFloat = 4
     static let statsSeparator = " · "
+
+    /// Ближе полкилометра остаток не показываем — «0 км» только шумит.
+    static let minimumShownKilometres: Double = 0.5
 
     /// «41 мин» / «2 ч 12 мин».
     static func shortSpan(minutes: Int) -> String {

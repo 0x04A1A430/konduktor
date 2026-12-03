@@ -3,14 +3,15 @@ import SwiftUI
 // MARK: - Metrics
 
 private enum FieldMetrics {
-    static let minHeight: CGFloat = Theme.Metric.rowHeight
-    static let radius: CGFloat = Theme.Radius.inner
-    static let padding: CGFloat = 14
+    static let height: CGFloat = Theme.Metric.fieldHeight
+    static let radius: CGFloat = Theme.Radius.md
+    static let padding: CGFloat = 10
     static let border: CGFloat = 1
-    static let focusStroke: CGFloat = 1.5
-    static let editorMinHeight: CGFloat = 120
+    static let focusStroke: CGFloat = 1
+    static let labelSpacing: CGFloat = 6
+    static let editorMinHeight: CGFloat = 104
     static let editorHorizontalInset: CGFloat = 5
-    static let editorTopInset: CGFloat = 8
+    static let editorTopInset: CGFloat = 6
 }
 
 // MARK: - Field chrome
@@ -21,15 +22,15 @@ private struct StyledFieldModifier: ViewModifier {
         return content
             .padding(.horizontal, FieldMetrics.padding)
             .padding(.vertical, FieldMetrics.padding)
-            .frame(maxWidth: .infinity, minHeight: FieldMetrics.minHeight, alignment: .leading)
-            .background(shape.fill(Theme.Color.surface3))
+            .frame(maxWidth: .infinity, minHeight: FieldMetrics.height, alignment: .leading)
+            .background(shape.fill(Theme.Color.inset))
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: FieldMetrics.border))
+            .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: FieldMetrics.border))
     }
 }
 
 extension View {
-    /// Единая «коробка» поля: inset-поверхность, радиус 16, мин. высота 52.
+    /// Единая «коробка» поля: inset-заливка, r8, высота 40.
     func styledField() -> some View {
         modifier(StyledFieldModifier())
     }
@@ -37,7 +38,7 @@ extension View {
 
 // MARK: - LabeledField
 
-/// Поле с подписью сверху и рамкой, которая подсвечивается по фокусу.
+/// Поле с капсом-подписью сверху и рамкой, которая подсвечивается по фокусу.
 struct LabeledField<Content: View>: View {
     private let title: String
     private let content: Content
@@ -56,11 +57,12 @@ struct LabeledField<Content: View>: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: FieldMetrics.radius, style: .continuous)
         let focused = isFocused.wrappedValue
-        return VStack(alignment: .leading, spacing: Theme.Space.s) {
+        return VStack(alignment: .leading, spacing: FieldMetrics.labelSpacing) {
             Text(LocalizedStringKey(title))
                 .font(Theme.Typo.caption)
-                .tracking(Theme.Metric.sectionTracking)
-                .foregroundStyle(Theme.Color.textSecondary)
+                .textCase(.uppercase)
+                .tracking(Theme.Metric.captionTracking)
+                .foregroundStyle(Theme.Color.textTertiary)
 
             content
                 .font(Theme.Typo.body)
@@ -69,12 +71,12 @@ struct LabeledField<Content: View>: View {
                 .focused(isFocused)
                 .padding(.horizontal, FieldMetrics.padding)
                 .padding(.vertical, FieldMetrics.padding)
-                .frame(maxWidth: .infinity, minHeight: FieldMetrics.minHeight, alignment: .leading)
-                .background(shape.fill(Theme.Color.surface3))
+                .frame(maxWidth: .infinity, minHeight: FieldMetrics.height, alignment: .leading)
+                .background(shape.fill(Theme.Color.inset))
                 .clipShape(shape)
                 .overlay(
                     shape.strokeBorder(
-                        focused ? Theme.Color.accent : Theme.Color.stroke,
+                        focused ? Theme.Color.accent : Theme.Color.line,
                         lineWidth: focused ? FieldMetrics.focusStroke : FieldMetrics.border
                     )
                 )
@@ -114,11 +116,11 @@ struct StationNoteEditor: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: FieldMetrics.editorMinHeight, alignment: .topLeading)
-        .background(shape.fill(Theme.Color.surface3))
+        .background(shape.fill(Theme.Color.inset))
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
-                focused ? Theme.Color.accent : Theme.Color.stroke,
+                focused ? Theme.Color.accent : Theme.Color.line,
                 lineWidth: focused ? FieldMetrics.focusStroke : FieldMetrics.border
             )
         )

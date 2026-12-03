@@ -1,5 +1,6 @@
 import SwiftUI
 import Core
+import Dispatch
 
 // MARK: - Draft models
 
@@ -44,32 +45,141 @@ private enum NewTripField: Hashable {
 // MARK: - Metrics
 
 private enum NewTripMetrics {
-    static let inputHeight: CGFloat = 52
-    static let manualInputHeight: CGFloat = 44
-    static let dropdownGap: CGFloat = 4
+    /// Поле ввода: 40 pt по макету, не кнопка.
+    static let fieldHeight: CGFloat = Theme.Metric.fieldHeight
+    static let dropdownGap: CGFloat = Theme.Space.xs
     static let footerFade: CGFloat = 40
     static let animation: Double = 0.18
-    static let timeColumn: CGFloat = 54
+    static let timeColumn: CGFloat = Theme.Metric.timeColumn
     static let suggestionLimit: Int = 8
     static let trainSuggestionLimit: Int = 8
     /// Сколько поездов по выбранной станции/маршруту берём для фильтра подсказок.
     static let scopeTrainLimit: Int = 40
-    /// Глубина поиска по номеру внутри выбранного маршрута.
-    static let scopeMatchLimit: Int = 200
+    /// Задержка перед пересчётом подсказок: пока печатают, фильтр не крутится.
+    static let searchDebounce: Double = 0.12
+    /// Анимируются только появление и исчезновение списка, но не его содержимое.
+    static let searchAnimation: Double = 0.15
+    /// Сколько совпадений вообще смотрим на один запрос.
+    static let matchCap: Int = 40
+    /// Сколько станций показываем в ручном редакторе.
+    static let manualSuggestionLimit: Int = 6
     /// Сколько поездов из «Откуда» просматриваем для списка «Куда».
     static let reachableTrainLimit: Int = 200
-    static let suggestionRowHeight: CGFloat = Theme.Metric.rowHeight
+    /// Строка подсказки — 44 pt, как строка маршрута на экране рейса.
+    static let suggestionRowHeight: CGFloat = Theme.Metric.routeRowHeight
     /// Сколько строк показываем без прокрутки; дальше список фиксируется по высоте.
     static let suggestionVisibleRows: Int = 8
-    static let suggestionCardPadding: CGFloat = 4
-    static let suggestionSeparatorInset: CGFloat = 16
-    static let separatorHeight: CGFloat = 1
-    static let trainNumberColumn: CGFloat = 64
-    static let border: CGFloat = 1
+    static let trainNumberColumn: CGFloat = 56
+    /// Строка таблицы графика и ручного маршрута: 40 pt.
+    static let rowHeight: CGFloat = Theme.Metric.rowHeight
+    /// Шаг строки вместе с волосяной линией — по нему считается перенос при перетаскивании.
+    static let rowPitch: CGFloat = rowHeight + Theme.Metric.hairline
+    /// Ширина ручки перетаскивания в ручной строке.
+    static let gripWidth: CGFloat = 20
+    /// Мини-плашка счётчика в строке подсказки поезда.
+    static let countChipHeight: CGFloat = 18
+    static let countChipHPadding: CGFloat = Theme.Space.inline
+    /// Тап-цель крестика на плашке фильтра.
+    static let chipClearTarget: CGFloat = 22
 
     /// Внутренняя высота списка без полей карточки: строки, но не больше восьми.
     static func suggestionListHeight(count: Int) -> CGFloat {
         CGFloat(min(count, suggestionVisibleRows)) * suggestionRowHeight
+    }
+}
+
+// MARK: - Search models
+
+/// Поезд с заранее свёрнутыми ключами: фильтр подсказок не пересчитывает
+/// регистр и диакритику на каждое нажатие.
+private struct NTTrainCandidate: Identifiable {
+    let template: ScheduleTemplate
+    /// Трёхзначная часть номера: «047», «016».
+    let digits: String
+    /// Буква номера в латинском начертании — «16a» находит «016А».
+    let letterKey: String?
+    let foldedRoute: String
+    /// Слова маршрута (и остановок, если пул собран по маршруту).
+    let words: [String]
+    /// Свёрнутые остановки; у полного указателя пусто — там ищется номер и маршрут.
+    let foldedStops: String
+
+    init(template: ScheduleTemplate, includingStops: Bool) {
+        self.template = template
+        let parts = ntTrainNumberParts(template.trainNumber)
+        self.digits = parts.digits
+        self.letterKey = parts.letterKey
+        self.foldedRoute = ntFolded(template.routeName)
+
+        var words: [String] = []
+        for word in ntWords(template.routeName) where !words.contains(word) {
+            words.append(word)
+        }
+
+        var stopNames: [String] = []
+        if includingStops {
+            for stop in template.stops {
+                let foldedName = ntFolded(stop.name)
+                guard !foldedName.isEmpty else { continue }
+                stopNames.append(foldedName)
+                for word in ntWords(stop.name) where !words.contains(word) {
+                    words.append(word)
+                }
+            }
+        }
+        self.words = words
+        self.foldedStops = stopNames.joined(separator: " ")
+    }
+
+    var trainNumber: String { template.trainNumber }
+    var id: String { trainNumber }
+}
+
+/// Станция с заблаговременно свёрнутым названием и словами.
+private struct NTStationCandidate: Identifiable {
+    let entry: StationEntry
+    let foldedName: String
+    let words: [String]
+
+    init(entry: StationEntry) {
+        self.entry = entry
+        self.foldedName = ntFolded(entry.name)
+        self.words = ntWords(entry.name)
+    }
+
+    var name: String { entry.name }
+    var id: String { name }
+}
+
+/// Разобранный номер поезда: трёхзначная часть, компактные цифры и буква.
+private struct NTTrainNumberParts {
+    /// Дополнено нулями до трёх: «47» → «047».
+    let digits: String
+    /// Как набрано, без ведущих нулей: «047» → «47».
+    let compact: String
+    let letterKey: String?
+}
+
+/// Полный указатель станций: 353 свёртки один раз на старте экрана.
+private enum NTStationCatalog {
+    static let candidates: [NTStationCandidate] = StationCatalog.all.map {
+        NTStationCandidate(entry: $0)
+    }
+
+    static let byFoldedName: [String: StationEntry] = {
+        var lookup: [String: StationEntry] = [:]
+        lookup.reserveCapacity(candidates.count)
+        for candidate in candidates where lookup[candidate.foldedName] == nil {
+            lookup[candidate.foldedName] = candidate.entry
+        }
+        return lookup
+    }()
+}
+
+/// Полный указатель поездов: свёртки имён тяжёлые, поэтому строится в фоне.
+private enum NTTrainCatalog {
+    static let candidates: [NTTrainCandidate] = ScheduleCatalog.all.map {
+        NTTrainCandidate(template: $0, includingStops: false)
     }
 }
 
@@ -95,6 +205,27 @@ struct NewTripScreen: View {
     @State private var editedStops: [ScheduleStationDraft] = []
     @State private var manualStops: [ManualStationDraft]
 
+    /// Строка ручного маршрута, которую сейчас тянут за ручку, и накопленный сдвиг.
+    @State private var draggingManualID: UUID?
+    @State private var manualDragOffset: CGFloat = 0
+
+    /// Запрос, по которому реально построены подсказки (с задержкой 0,12 с).
+    @State private var debouncedFrom: String = ""
+    @State private var debouncedTo: String = ""
+    @State private var debouncedTrain: String = ""
+
+    @State private var fromResults: [NTStationCandidate] = []
+    @State private var toResults: [NTStationCandidate] = []
+    @State private var trainResults: [NTTrainCandidate] = []
+
+    /// Пул кандидатов пересобирается только на смену маршрута, не на печать.
+    @State private var stationPool: [NTStationCandidate] = []
+    @State private var toStationPool: [NTStationCandidate] = []
+    @State private var trainPool: [NTTrainCandidate] = []
+    @State private var isTrainPoolScoped: Bool = false
+
+    @State private var debounceItems: [NewTripField: DispatchWorkItem] = [:]
+
     @FocusState private var focus: NewTripField?
 
     init(now: Date, onStart: @escaping (Trip) -> Void) {
@@ -114,7 +245,7 @@ struct NewTripScreen: View {
             scrollContent
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-        .background(Theme.Color.bgBottom.ignoresSafeArea())
+        .background(Theme.Color.bg.ignoresSafeArea())
         .onChangeCompat(of: date) { _ in
             clearTimeEdits()
         }
@@ -130,27 +261,45 @@ struct NewTripScreen: View {
         .onChangeCompat(of: showsManualEditor) { visible in
             if visible { syncManualStops() }
         }
+        .onChangeCompat(of: trainNumber) { scheduleSearch(field: .train, query: $0) }
+        .onChangeCompat(of: fromQuery) { scheduleSearch(field: .from, query: $0) }
+        .onChangeCompat(of: toQuery) { scheduleSearch(field: .to, query: $0) }
+        .onChangeCompat(of: scopePoolKey) { _ in rebuildScopePools() }
+        .onChangeCompat(of: focus) { focusChanged(to: $0) }
+        .onAppear {
+            stationPool = NTStationCatalog.candidates
+            rebuildScopePools()
+            // Тяжёлый указатель поездов готовим вне главного потока.
+            DispatchQueue.global(qos: .userInitiated).async {
+                _ = NTTrainCatalog.candidates.count
+            }
+        }
     }
 
+    /// Шапка документа: «Отмена» слева, «Новый рейс» по центру, волосяная линия снизу.
     private var header: some View {
-        HStack(spacing: Theme.Space.s) {
-            Button("Отмена") {
-                dismiss()
-            }
-            .font(Theme.Typo.headline)
-            .foregroundStyle(Theme.Color.accent)
-            .buttonStyle(.plain)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.Space.s) {
+                Button("Отмена") {
+                    dismiss()
+                }
+                .font(Theme.Typo.button)
+                .foregroundStyle(Theme.Color.accent)
+                .buttonStyle(.plain)
 
-            Spacer(minLength: 0)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: Theme.Metric.buttonHeight)
+            .overlay {
+                Text("Новый рейс")
+                    .font(Theme.Typo.headline)
+                    .foregroundStyle(Theme.Color.textPrimary)
+            }
+            .padding(.horizontal, Theme.Space.screen)
+            .padding(.top, Theme.Space.s)
+
+            Rule(color: Theme.Color.line, height: Theme.Metric.hairline)
         }
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .overlay {
-            Text("Новый рейс")
-                .font(Theme.Typo.headline)
-                .foregroundStyle(Theme.Color.textPrimary)
-        }
-        .padding(.horizontal, Theme.Space.screen)
-        .padding(.vertical, Theme.Space.s)
     }
 
     private var scrollContent: some View {
@@ -158,11 +307,14 @@ struct NewTripScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Порядок чтения: Откуда → Куда → Поезд → Дата.
                 // Маршрут выбирается первым и сужает подсказки поездов.
-                routeSection
-                    .zIndex(hasStationSuggestions ? 4 : 0)
+                fromSection
+                    .zIndex(fromResults.isEmpty ? 0 : 4)
+
+                toSection
+                    .zIndex(toResults.isEmpty ? 0 : 4)
 
                 trainSection
-                    .zIndex(hasTrainSuggestions ? 3 : 0)
+                    .zIndex(isTrainDropdownVisible ? 3 : 0)
 
                 dateSection
 
@@ -170,7 +322,6 @@ struct NewTripScreen: View {
                     .zIndex(isManualFieldFocused ? 3 : 0)
             }
             .padding(.horizontal, Theme.Space.screen)
-            .padding(.top, Theme.Space.xs)
             .padding(.bottom, Theme.Space.xxxl)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -179,42 +330,42 @@ struct NewTripScreen: View {
     // MARK: Train
 
     private var trainSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("ПОЕЗД")
-            trainField
+        section("Поезд") {
+            VStack(alignment: .leading, spacing: 0) {
+                trainField
 
-            if isScopeActive {
-                HStack(spacing: 0) {
-                    trainScopeChip
-                    Spacer(minLength: 0)
-                }
-                .padding(.top, Theme.Space.s)
-            }
-
-            if showsTrainScopeEmpty {
-                trainScopeEmptyNotice
-            }
-
-            if let selectedTrain {
-                HStack(spacing: 0) {
-                    Chip(text: selectedTrain.routeName, tone: .neutral)
-                    Spacer(minLength: 0)
-                }
-                .padding(.top, Theme.Space.s)
-            }
-
-            if showsTrainFootnote {
-                Text("График не найден — времена вводятся вручную")
-                    .font(Theme.Typo.footnote)
-                    .foregroundStyle(Theme.Color.textTertiary)
+                if isScopeActive {
+                    HStack(spacing: 0) {
+                        trainScopeChip
+                        Spacer(minLength: 0)
+                    }
                     .padding(.top, Theme.Space.s)
-                    .padding(.leading, Theme.Space.xs)
+                }
+
+                if showsTrainScopeEmpty {
+                    trainScopeEmptyNotice
+                }
+
+                if let selectedTrain {
+                    HStack(spacing: 0) {
+                        Chip(text: selectedTrain.routeName, tone: .neutral)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, Theme.Space.s)
+                }
+
+                if showsTrainFootnote {
+                    Text("График не найден — времена вводятся вручную")
+                        .font(Theme.Typo.footnote)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                        .padding(.top, Theme.Space.s)
+                }
             }
         }
     }
 
     private var trainField: some View {
-        inputChrome {
+        fieldChrome(focused: focus == .train) {
             TextField("016А", text: $trainNumber)
                 .focused($focus, equals: .train)
                 .textInputAutocapitalization(.characters)
@@ -223,59 +374,84 @@ struct NewTripScreen: View {
                 .onSubmit { focus = nil }
         }
         .overlay(alignment: .top) {
-            if hasTrainSuggestions {
+            if isTrainDropdownVisible {
                 ntSuggestionCard {
-                    ntSuggestionList(count: trainSuggestions.count) {
+                    ntSuggestionList(count: trainResults.count) {
                         trainSuggestionRows
                     }
                 }
-                .padding(.top, NewTripMetrics.inputHeight + NewTripMetrics.dropdownGap)
+                .padding(.top, NewTripMetrics.fieldHeight + NewTripMetrics.dropdownGap)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .animation(.easeOut(duration: NewTripMetrics.animation), value: trainSuggestions.count)
+        .animation(
+            .easeOut(duration: NewTripMetrics.searchAnimation),
+            value: isTrainDropdownVisible
+        )
     }
 
     @ViewBuilder
     private var trainSuggestionRows: some View {
-        ForEach(trainSuggestions.indices, id: \.self) { index in
-            let template = trainSuggestions[index]
+        ForEach(trainResults, id: \.trainNumber) { candidate in
             Button {
-                pickTrain(template)
+                pickTrain(candidate.template)
             } label: {
-                trainSuggestionRow(template)
+                trainSuggestionRow(candidate)
             }
             .buttonStyle(SuggestionRowStyle())
             .overlay(alignment: .bottom) {
-                if index < trainSuggestions.count - 1 {
+                if candidate.trainNumber != trainResults.last?.trainNumber {
                     ntSuggestionSeparator()
                 }
             }
         }
     }
 
-    /// Подсказка: номер с буквой в моноширинном начертании, маршрут сноской, время отправления справа.
-    private func trainSuggestionRow(_ template: ScheduleTemplate) -> some View {
-        HStack(alignment: .center, spacing: Theme.Space.m) {
-            Text(template.trainNumber)
-                .font(Theme.Typo.headline.monospaced())
-                .foregroundStyle(Theme.Color.textPrimary)
-                .frame(width: NewTripMetrics.trainNumberColumn, alignment: .leading)
+    /// Подсказка: номер моно 13 в колонке 56, маршрут 11, отправление и счётчик остановок справа.
+    private func trainSuggestionRow(_ candidate: NTTrainCandidate) -> some View {
+        HStack(spacing: Theme.Space.s) {
+            ntHighlightedText(
+                candidate.template.trainNumber,
+                query: debouncedTrain,
+                font: Theme.Typo.data
+            )
+            .lineLimit(1)
+            .frame(width: NewTripMetrics.trainNumberColumn, alignment: .leading)
 
-            Text(template.routeName)
-                .font(Theme.Typo.footnote)
-                .foregroundStyle(Theme.Color.textSecondary)
-                .lineLimit(1)
+            ntHighlightedText(
+                candidate.template.routeName,
+                query: debouncedTrain,
+                font: Theme.Typo.footnote,
+                color: Theme.Color.textSecondary
+            )
+            .lineLimit(1)
+            .truncationMode(.tail)
 
             Spacer(minLength: 0)
 
-            Text(ntClockText(template.departureMinutes))
-                .font(Theme.Typo.footnote.monospacedDigit())
+            Text(ntClockText(candidate.template.departureMinutes))
+                .font(Theme.Typo.data)
                 .foregroundStyle(Theme.Color.textTertiary)
+
+            ntCountChip(candidate.template.stops.count)
         }
-        .padding(.horizontal, NewTripMetrics.suggestionSeparatorInset)
+        .padding(.horizontal, Theme.Space.xl)
         .frame(height: NewTripMetrics.suggestionRowHeight)
         .contentShape(Rectangle())
+    }
+
+    /// Мини-счётчик остановок: «N ост.», 11 pt, ниже обычного чипа.
+    private func ntCountChip(_ count: Int) -> some View {
+        Text("\(count) ост.")
+            .font(Theme.Typo.footnote.weight(.medium).monospacedDigit())
+            .foregroundStyle(Theme.Color.textTertiary)
+            .lineLimit(1)
+            .padding(.horizontal, NewTripMetrics.countChipHPadding)
+            .frame(height: NewTripMetrics.countChipHeight)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
+                    .fill(Theme.Color.surface3)
+            )
     }
 
     /// Плашка активного фильтра: «из Саратова-1», крестик сбрасывает «Откуда».
@@ -292,7 +468,10 @@ struct NewTripScreen: View {
                 Image(systemName: "xmark")
                     .font(Theme.Typo.caption2.weight(.semibold))
                     .foregroundStyle(Theme.Color.accent)
-                    .frame(width: 22, height: 22)
+                    .frame(
+                        width: NewTripMetrics.chipClearTarget,
+                        height: NewTripMetrics.chipClearTarget
+                    )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -326,201 +505,172 @@ struct NewTripScreen: View {
     // MARK: Date
 
     private var dateSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("ДАТА ОТПРАВЛЕНИЯ")
-
-            if scheduleTimeText != nil {
-                inputChrome {
-                    DatePicker(
-                        "",
-                        selection: $departureDay,
-                        displayedComponents: [.date]
-                    )
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .environment(\.locale, Locale(identifier: "ru_RU"))
+        section("Дата") {
+            VStack(alignment: .leading, spacing: 0) {
+                fieldChrome {
+                    if scheduleTimeText != nil {
+                        DatePicker(
+                            "",
+                            selection: $departureDay,
+                            displayedComponents: [.date]
+                        )
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                        .environment(\.locale, Locale(identifier: "ru_RU"))
+                    } else {
+                        DatePicker(
+                            "",
+                            selection: $date,
+                            displayedComponents: [.date, .hourAndMinute]
+                        )
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                        .environment(\.locale, Locale(identifier: "ru_RU"))
+                    }
                 }
 
-                scheduledTimeRow
-                    .padding(.top, Theme.Space.s)
-            } else {
-                inputChrome {
-                    DatePicker(
-                        "",
-                        selection: $date,
-                        displayedComponents: [.date, .hourAndMinute]
-                    )
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .environment(\.locale, Locale(identifier: "ru_RU"))
+                if scheduleTimeText != nil {
+                    scheduledTimeLine
                 }
             }
         }
     }
 
-    private var scheduledTimeRow: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+    /// Время отправления из графика — строка без плашки, только капс и данные.
+    private var scheduledTimeLine: some View {
+        HStack(spacing: Theme.Space.s) {
             Text("ОТПРАВЛЕНИЕ ПО ГРАФИКУ")
                 .font(Theme.Typo.caption)
-                .textCase(.uppercase)
-                .tracking(0.6)
+                .tracking(Theme.Metric.captionTracking)
                 .foregroundStyle(Theme.Color.textTertiary)
+                .lineLimit(1)
 
             Text(scheduleTimeText ?? "—")
-                .font(Theme.Typo.time)
+                .font(Theme.Typo.data)
                 .foregroundStyle(Theme.Color.textPrimary)
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
 
             Text("из графика РЖД")
                 .font(Theme.Typo.footnote)
                 .foregroundStyle(Theme.Color.textTertiary)
+                .lineLimit(1)
         }
-        .padding(.horizontal, Theme.Space.l)
-        .padding(.vertical, Theme.Space.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-                .fill(Theme.Color.surface2)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-                .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
-        )
+        .padding(.top, Theme.Space.s)
     }
 
     // MARK: Route
 
-    private var routeSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("МАРШРУТ")
+    private var fromSection: some View {
+        section("Откуда") {
+            stationField(text: $fromQuery, target: .from)
+        }
+    }
 
-            stationField(
-                title: "Откуда",
-                text: $fromQuery,
-                target: .from,
-                suggestions: fromSuggestions
-            )
-            .zIndex(fromSuggestions.isEmpty ? 0 : 1)
-
-            stationField(
-                title: "Куда",
-                text: $toQuery,
-                target: .to,
-                suggestions: toSuggestions
-            )
-            .padding(.top, Theme.Space.s)
+    private var toSection: some View {
+        section("Куда") {
+            stationField(text: $toQuery, target: .to)
         }
     }
 
     private func stationField(
-        title: LocalizedStringKey,
         text: Binding<String>,
-        target: NewTripField,
-        suggestions: [StationEntry]
+        target: NewTripField
     ) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Text(title)
-                .font(Theme.Typo.caption)
-                .foregroundStyle(Theme.Color.textTertiary)
-                .padding(.leading, Theme.Space.xs)
+        let results = stationResults(for: target)
+        let query = stationQuery(for: target)
+        let isVisible = focus == target && !results.isEmpty
 
-            inputChrome {
-                TextField("Название станции", text: text)
-                    .focused($focus, equals: target)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.words)
-                    .submitLabel(.next)
-            }
-            .overlay(alignment: .top) {
-                if !suggestions.isEmpty {
-                    ntSuggestionCard {
-                        ntSuggestionList(count: suggestions.count) {
-                            ForEach(suggestions.indices, id: \.self) { index in
-                                let entry = suggestions[index]
-                                Button {
-                                    pickStation(entry, target: target)
-                                } label: {
-                                    ntStationSuggestionRow(entry)
-                                }
-                                .buttonStyle(SuggestionRowStyle())
-                                .overlay(alignment: .bottom) {
-                                    if index < suggestions.count - 1 {
-                                        ntSuggestionSeparator()
-                                    }
+        return fieldChrome(focused: focus == target) {
+            TextField("Название станции", text: text)
+                .focused($focus, equals: target)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.words)
+                .submitLabel(.next)
+        }
+        .overlay(alignment: .top) {
+            if isVisible {
+                ntSuggestionCard {
+                    ntSuggestionList(count: results.count) {
+                        ForEach(results, id: \.name) { candidate in
+                            Button {
+                                pickStation(candidate.entry, target: target)
+                            } label: {
+                                ntStationSuggestionRow(candidate.entry, query: query)
+                            }
+                            .buttonStyle(SuggestionRowStyle())
+                            .overlay(alignment: .bottom) {
+                                if candidate.name != results.last?.name {
+                                    ntSuggestionSeparator()
                                 }
                             }
                         }
                     }
-                    .padding(.top, NewTripMetrics.inputHeight + NewTripMetrics.dropdownGap)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
+                .padding(.top, NewTripMetrics.fieldHeight + NewTripMetrics.dropdownGap)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            .animation(.easeOut(duration: NewTripMetrics.animation), value: suggestions.count)
         }
+        .animation(
+            .easeOut(duration: NewTripMetrics.searchAnimation),
+            value: isVisible
+        )
     }
 
     // MARK: Schedule
 
     @ViewBuilder
     private var scheduleSection: some View {
-        if let template = matchedTemplate {
-            scheduleSummary(template)
+        if matchedTemplate != nil {
+            scheduleTable
         } else if showsManualEditor {
-            manualEditor
+            manualTable
         }
     }
 
-    private func scheduleSummary(_ template: ScheduleTemplate) -> some View {
+    /// График — таблица: строка итогов, волосяные линии, строки 40, справа «Изменить».
+    private var scheduleTable: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Theme.Space.s) {
-                Text("Данные графика")
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
+                scheduleHeaderLine
                     .font(Theme.Typo.caption)
-                    .textCase(.uppercase)
-                    .tracking(0.8)
+                    .tracking(Theme.Metric.captionTracking)
                     .foregroundStyle(Theme.Color.textTertiary)
-
-                Chip(text: "РЖД", tone: .accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .truncationMode(.tail)
 
                 Spacer(minLength: 0)
 
                 if !isEditingTimes {
-                    Button("Изменить время") {
+                    Button("Изменить") {
                         beginTimeEditing()
                     }
-                    .font(Theme.Typo.footnote.weight(.semibold))
+                    .font(Theme.Typo.footnote)
                     .foregroundStyle(Theme.Color.accent)
                     .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Изменить время"))
                 }
             }
             .padding(.top, Theme.Space.xl)
-            .padding(.bottom, Theme.Space.s)
-            .padding(.leading, Theme.Space.xs)
+            .padding(.bottom, Theme.Space.inline)
 
-            scheduleCard
+            Rule(color: Theme.Color.line, height: Theme.Metric.hairline)
 
-            Text("Данные графика РЖД · \(scheduleStationCount) \(ntStationWord(scheduleStationCount)) · \(scheduleDurationText)")
-                .font(Theme.Typo.footnote)
-                .foregroundStyle(Theme.Color.textTertiary)
-                .padding(.top, Theme.Space.s)
-                .padding(.leading, Theme.Space.xs)
-        }
-    }
-
-    private var scheduleCard: some View {
-        VStack(spacing: 0) {
             if isEditingTimes {
                 editableRows
             } else {
                 lockedRows
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(Theme.Color.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
-        )
+    }
+
+    /// «ГРАФИК · N станций · X ч Y мин · Z км» — итоги той же строкой.
+    private var scheduleHeaderLine: Text {
+        Text("ГРАФИК")
+            + Text(" · ")
+            + scheduleFootlineText
     }
 
     @ViewBuilder
@@ -528,47 +678,63 @@ struct NewTripScreen: View {
         let stations = scheduleTrip?.stations ?? []
         ForEach(stations.indices, id: \.self) { index in
             let station = stations[index]
-            HStack(alignment: .top, spacing: Theme.Space.m) {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(ntTimeText(station.arrival, timeZoneID: station.timeZoneID))
-                        .font(Theme.Typo.time)
-                        .foregroundStyle(Theme.Color.textSecondary)
-                    Text(ntTimeText(station.departure, timeZoneID: station.timeZoneID))
-                        .font(Theme.Typo.footnote)
-                        .foregroundStyle(Theme.Color.textTertiary)
-                }
-                .frame(width: NewTripMetrics.timeColumn, alignment: .trailing)
+            HStack(spacing: Theme.Space.s) {
+                Text(lockedTimeText(station))
+                    .font(Theme.Typo.data)
+                    .foregroundStyle(Theme.Color.textSecondary)
+                    .lineLimit(1)
+                    .frame(width: NewTripMetrics.timeColumn, alignment: .leading)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: Theme.Space.s) {
-                        Text(station.name)
-                            .font(Theme.Typo.body)
-                            .foregroundStyle(Theme.Color.textPrimary)
-                            .lineLimit(1)
-
-                        if station.isTechnical {
-                            Chip(text: "техническая", tone: .neutral)
-                        }
-
-                        Spacer(minLength: 0)
-                    }
-
-                    Text("\(ntCityName(station.timeZoneID)) \(ntZoneLabel(station.timeZoneID))")
-                        .font(Theme.Typo.footnote)
-                        .foregroundStyle(Theme.Color.textTertiary)
-                }
+                Text(station.name)
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.Color.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
 
                 Spacer(minLength: 0)
+
+                if station.isTechnical {
+                    Text("тех.")
+                        .font(Theme.Typo.caption)
+                        .textCase(.uppercase)
+                        .tracking(Theme.Metric.captionTracking)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                        .lineLimit(1)
+                }
+
+                if let glyph = lockedPlatformGlyph(station.platform) {
+                    Image(systemName: glyph)
+                        .font(Theme.Typo.caption2)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                        .accessibilityLabel(lockedPlatformLabel(station.platform))
+                }
             }
-            .padding(.horizontal, Theme.Space.l)
-            .padding(.vertical, Theme.Space.m)
+            .frame(height: NewTripMetrics.rowHeight)
 
             if index < stations.count - 1 {
-                Rectangle()
-                    .fill(Theme.Color.separator)
-                    .frame(height: NewTripMetrics.border)
-                    .padding(.leading, Theme.Space.l)
+                hairline
             }
+        }
+    }
+
+    /// В колонке 44 — время выхода со станции; у конечной показываем прибытие.
+    private func lockedTimeText(_ station: Station) -> String {
+        ntTimeText(station.departure ?? station.arrival, timeZoneID: station.timeZoneID)
+    }
+
+    private func lockedPlatformGlyph(_ side: PlatformSide) -> String? {
+        switch side {
+        case .left: return "arrow.left"
+        case .right: return "arrow.right"
+        case .unknown: return nil
+        }
+    }
+
+    private func lockedPlatformLabel(_ side: PlatformSide) -> LocalizedStringKey {
+        switch side {
+        case .left: return "Платформа слева"
+        case .right: return "Платформа справа"
+        case .unknown: return ""
         }
     }
 
@@ -580,58 +746,83 @@ struct NewTripScreen: View {
                 isFirst: index == 0,
                 isLast: index == editedStops.count - 1
             )
-            .padding(.horizontal, Theme.Space.l)
-            .padding(.vertical, Theme.Space.m)
+            .frame(height: NewTripMetrics.rowHeight)
 
             if index < editedStops.count - 1 {
-                Rectangle()
-                    .fill(Theme.Color.separator)
-                    .frame(height: NewTripMetrics.border)
-                    .padding(.leading, Theme.Space.l)
+                hairline
             }
         }
 
         Button("Вернуть данные графика") {
             restoreSchedule()
         }
-        .font(Theme.Typo.footnote.weight(.semibold))
+        .font(Theme.Typo.footnote)
         .foregroundStyle(Theme.Color.accent)
         .buttonStyle(.plain)
-        .padding(.horizontal, Theme.Space.l)
+        .frame(minHeight: Theme.Metric.rowHeight, alignment: .leading)
         .padding(.top, Theme.Space.s)
-        .padding(.bottom, Theme.Space.l)
     }
 
     // MARK: Manual fallback
 
-    private var manualEditor: some View {
+    /// Ручной маршрут — та же таблица: строки 44, волосяные линии, время компактными пикерами.
+    private var manualTable: some View {
         VStack(alignment: .leading, spacing: 0) {
+            SectionLabel("ГРАФИК")
+                .padding(.top, Theme.Space.xl)
+                .padding(.bottom, Theme.Space.inline)
+
+            Rule(color: Theme.Color.line, height: Theme.Metric.hairline)
+
             Text("Маршрут не найден в офлайн-графике")
                 .font(Theme.Typo.footnote)
                 .foregroundStyle(Theme.Color.textSecondary)
-                .padding(.top, Theme.Space.xl)
-                .padding(.bottom, Theme.Space.s)
-                .padding(.leading, Theme.Space.xs)
+                .padding(.top, Theme.Space.s)
 
-            VStack(spacing: Theme.Space.s) {
-                ForEach(manualStops.indices, id: \.self) { index in
-                    ManualStopRow(
-                        stop: $manualStops[index],
-                        isFirst: index == 0,
-                        isLast: index == manualStops.count - 1,
-                        focus: $focus
-                    )
+            ForEach(manualStops.indices, id: \.self) { index in
+                ManualStopRow(
+                    stop: $manualStops[index],
+                    isFirst: index == 0,
+                    isLast: index == manualStops.count - 1,
+                    canDelete: manualStops.count > 2,
+                    isDragging: draggingManualID == manualStops[index].id,
+                    dragOffset: manualDragOffset,
+                    focus: $focus,
+                    onDelete: { deleteManualStop(at: index) },
+                    onDragChanged: { beginManualDrag(index: index, translation: $0) },
+                    onDragEnded: { endManualDrag(index: index, translation: $0) }
+                )
+                .zIndex(manualRowZIndex(at: index))
+
+                if index < manualStops.count - 1 {
+                    hairline
                 }
             }
 
             Button {
                 addManualStop()
             } label: {
-                Label("Добавить станцию", systemImage: "plus")
+                HStack(spacing: Theme.Space.inline) {
+                    Image(systemName: "plus")
+                        .font(Theme.Typo.caption2.weight(.semibold))
+                    Text("Добавить станцию")
+                        .font(Theme.Typo.button)
+                }
+                .foregroundStyle(Theme.Color.accent)
+                .frame(maxWidth: .infinity, minHeight: Theme.Metric.rowHeight, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(GhostButton())
-            .padding(.top, Theme.Space.s)
+            .buttonStyle(.plain)
         }
+    }
+
+    /// Подсказка открытого поля рисуется поверх следующих строк таблицы.
+    private func manualRowZIndex(at index: Int) -> Double {
+        guard manualStops.indices.contains(index) else { return 0 }
+        let id = manualStops[index].id
+        if draggingManualID == id { return 10 }
+        if focus == .manual(id) { return 5 }
+        return 0
     }
 
     // MARK: Footer
@@ -645,9 +836,10 @@ struct NewTripScreen: View {
         .padding(.horizontal, Theme.Space.screen)
         .padding(.top, Theme.Space.m)
         .padding(.bottom, Theme.Space.s)
+        .frame(maxWidth: .infinity)
         .background(alignment: .bottom) {
             LinearGradient(
-                colors: [Theme.Color.bgBottom.opacity(0), Theme.Color.bgBottom],
+                colors: [Theme.Color.bg.opacity(0), Theme.Color.bg],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -658,33 +850,49 @@ struct NewTripScreen: View {
 
     // MARK: Chrome
 
-    private func sectionTitle(_ title: LocalizedStringKey) -> some View {
-        Text(title)
-            .font(Theme.Typo.caption)
-            .textCase(.uppercase)
-            .tracking(0.8)
-            .foregroundStyle(Theme.Color.textTertiary)
-            .padding(.top, Theme.Space.xl)
-            .padding(.bottom, Theme.Space.s)
-            .padding(.leading, Theme.Space.xs)
+    /// Секция документа: капс-заголовок, линия до края, поле под ним.
+    private func section<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel(title)
+                .padding(.top, Theme.Space.xl)
+                .padding(.bottom, Theme.Space.inline)
+
+            Rule(color: Theme.Color.line, height: Theme.Metric.hairline)
+
+            content()
+                .padding(.top, Theme.Space.s)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func inputChrome<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content()
+    /// Поле формы: 40 pt, радиус 8, утопленная заливка, линия 1 pt (по фокусу — accent).
+    private func fieldChrome<Content: View>(
+        focused: Bool = false,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+        return content()
             .font(Theme.Typo.body)
             .foregroundStyle(Theme.Color.textPrimary)
             .tint(Theme.Color.accent)
-            .padding(.horizontal, Theme.Space.l)
-            .frame(maxWidth: .infinity, minHeight: NewTripMetrics.inputHeight, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-                    .fill(Theme.Color.surface2)
-            )
+            .padding(.horizontal, Theme.Space.m)
+            .frame(maxWidth: .infinity, minHeight: NewTripMetrics.fieldHeight, alignment: .leading)
+            .background(shape.fill(Theme.Color.inset))
             .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-                    .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
+                shape.strokeBorder(
+                    focused ? Theme.Color.accent : Theme.Color.line,
+                    lineWidth: 1
+                )
             )
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
+            .contentShape(shape)
+    }
+
+    /// Волосяная линия между строками таблицы.
+    private var hairline: some View {
+        Rule(color: Theme.Color.divider, height: Theme.Metric.hairline)
     }
 
     // MARK: Derived
@@ -697,58 +905,26 @@ struct NewTripScreen: View {
         "\(trainNumber)|\(fromQuery)|\(toQuery)"
     }
 
-    /// Поезда, разрешённые выбранным маршрутом: только «Откуда», «Откуда→Куда»
-    /// или `nil`, когда фильтра нет и работает весь график.
-    private var scopedTemplates: [ScheduleTemplate]? {
-        if hasToScope {
-            return ScheduleCatalog.trains(
-                from: scopeFromName,
-                to: scopeToName,
-                limit: NewTripMetrics.scopeTrainLimit
-            )
-        }
-        if isScopeActive {
-            return ScheduleCatalog.trains(
-                from: scopeFromName,
-                limit: NewTripMetrics.scopeTrainLimit
-            )
-        }
-        return nil
+    /// Ключ пула: подсказки сужает только выбранная станция, а не недопечатанный текст.
+    private var scopePoolKey: String {
+        "\(resolvedFrom?.name ?? "")|\(resolvedTo?.name ?? "")"
     }
 
-    private var trainSuggestions: [ScheduleTemplate] {
-        guard focus == .train else { return [] }
-        let query = trimmedTrain
-
-        if let pool = scopedTemplates {
-            guard !query.isEmpty else {
-                return Array(pool.prefix(NewTripMetrics.trainSuggestionLimit))
-            }
-            let allowed = Set(pool.map { $0.trainNumber })
-            let matches = ScheduleCatalog.suggestTrains(
-                query,
-                limit: NewTripMetrics.scopeMatchLimit
-            )
-            return Array(
-                matches
-                    .filter { allowed.contains($0.trainNumber) }
-                    .prefix(NewTripMetrics.trainSuggestionLimit)
-            )
-        }
-
-        guard !query.isEmpty else { return [] }
-        return ScheduleCatalog.suggestTrains(query, limit: NewTripMetrics.trainSuggestionLimit)
+    private var isTrainDropdownVisible: Bool {
+        focus == .train && !trainResults.isEmpty
     }
 
-    private var hasTrainSuggestions: Bool {
-        !trainSuggestions.isEmpty
+    /// Какие поезда вообще разрешены маршрутом: собранный один раз пул,
+    /// либо полный указатель, когда маршрут не выбран.
+    private var trainSearchPool: [NTTrainCandidate] {
+        isTrainPoolScoped ? trainPool : NTTrainCatalog.candidates
     }
 
     private var showsTrainScopeEmpty: Bool {
         guard focus == .train, isScopeActive else { return false }
-        guard !hasTrainSuggestions else { return false }
-        if let pool = scopedTemplates, pool.isEmpty { return true }
-        return !trimmedTrain.isEmpty
+        guard trainResults.isEmpty else { return false }
+        if isTrainPoolScoped && trainPool.isEmpty { return true }
+        return !debouncedTrain.isEmpty
     }
 
     /// Поезд из графика: выбранный в подсказках или разрешённый по введённому номеру.
@@ -777,66 +953,21 @@ struct NewTripScreen: View {
 
     private var showsTrainFootnote: Bool {
         guard !trimmedTrain.isEmpty else { return false }
-        guard !hasTrainSuggestions else { return false }
+        guard !isTrainDropdownVisible else { return false }
         guard !showsTrainScopeEmpty else { return false }
         return ScheduleCatalog.template(for: trimmedTrain) == nil
     }
 
-    private var fromSuggestions: [StationEntry] {
-        stationSuggestions(for: fromQuery, target: .from)
-    }
-
-    private var toSuggestions: [StationEntry] {
-        stationSuggestions(for: toQuery, target: .to)
-    }
-
-    private func stationSuggestions(for query: String, target: NewTripField) -> [StationEntry] {
-        guard focus == target else { return [] }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 2 else { return [] }
-        if target == .to, isScopeActive {
-            return reachableStationSuggestions(from: scopeFromName, matching: trimmed)
+    private func stationResults(for target: NewTripField) -> [NTStationCandidate] {
+        switch target {
+        case .from: return fromResults
+        case .to: return toResults
+        default: return []
         }
-        return StationCatalog.suggest(trimmed, limit: NewTripMetrics.suggestionLimit)
     }
 
-    /// «Куда» при заданном «Откуда»: только остановки, идущие после пункта отправления.
-    private func reachableStationSuggestions(from station: String, matching query: String) -> [StationEntry] {
-        let originKey = ntFolded(station)
-        let needle = ntFolded(query)
-        guard !originKey.isEmpty, !needle.isEmpty else { return [] }
-
-        var seen = Set<String>()
-        var result: [StationEntry] = []
-
-        let templates = ScheduleCatalog.trains(
-            from: station,
-            limit: NewTripMetrics.reachableTrainLimit
-        )
-
-        for template in templates {
-            guard let originIndex = ntOriginIndex(in: template.stops, key: originKey) else { continue }
-            for stop in template.stops[(originIndex + 1)...] {
-                let key = ntFolded(stop.name)
-                guard !key.isEmpty, !seen.contains(key) else { continue }
-                let matches = key.hasPrefix(needle)
-                    || ntWords(stop.name).contains(where: { $0.hasPrefix(needle) })
-                guard matches else { continue }
-
-                seen.insert(key)
-                result.append(
-                    StationCatalog.exact(stop.name)
-                        ?? StationEntry(name: stop.name, timeZoneID: stop.timeZoneID)
-                )
-                if result.count >= NewTripMetrics.suggestionLimit { return result }
-            }
-        }
-
-        return result
-    }
-
-    private var hasStationSuggestions: Bool {
-        !fromSuggestions.isEmpty || !toSuggestions.isEmpty
+    private func stationQuery(for target: NewTripField) -> String {
+        target == .from ? debouncedFrom : debouncedTo
     }
 
     private var isManualFieldFocused: Bool {
@@ -849,14 +980,14 @@ struct NewTripScreen: View {
         let query = fromQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return nil }
         if let fromStation, fromStation.name == query { return fromStation }
-        return StationCatalog.exact(query)
+        return ntStationEntry(named: query)
     }
 
     private var resolvedTo: StationEntry? {
         let query = toQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return nil }
         if let toStation, toStation.name == query { return toStation }
-        return StationCatalog.exact(query)
+        return ntStationEntry(named: query)
     }
 
     /// Пункт отправления, который сужает подсказки поездов и список «Куда».
@@ -917,8 +1048,196 @@ struct NewTripScreen: View {
         return "\(hours) ч \(remainder) мин"
     }
 
+    /// Итоговая строка под таблицей: «N станций · X ч Y мин · Z км».
+    /// Километры появляются, только если геометрия маршрута их знает.
+    private var scheduleFootlineText: Text {
+        var text = Text("\(scheduleStationCount) \(ntStationWord(scheduleStationCount))")
+            + Text(" · ")
+            + Text(scheduleDurationText)
+
+        if let kilometres = scheduleKilometresText {
+            text = text + Text(" · ") + Text(kilometres)
+        }
+        return text
+    }
+
+    private var scheduleKilometresText: String? {
+        guard let trip = scheduleTrip else { return nil }
+        let kilometres = RouteGeometry.totalKilometres(RouteGeometry.coordinates(for: trip))
+        guard kilometres > 0 else { return nil }
+        return "\(Int(kilometres.rounded())) км"
+    }
+
     private var canStart: Bool {
         buildTrip() != nil
+    }
+
+    // MARK: Search
+
+    /// Копит нажатия: подсказки пересчитываются через 0,12 с после последнего символа.
+    /// Очередной запрос отменяет предыдущий, набранный текст живёт в `@State`.
+    private func scheduleSearch(field: NewTripField, query: String) {
+        debounceItems[field]?.cancel()
+        debounceItems[field] = nil
+
+        guard focus == field else {
+            clearResults(for: field)
+            return
+        }
+
+        let trimmed = trimmedQuery(query)
+        guard !trimmed.isEmpty else {
+            // Пустой запрос гасит список сразу, без ожидания и остатков прошлого.
+            clearResults(for: field)
+            return
+        }
+
+        let screen = self
+        let item = DispatchWorkItem {
+            screen.applySearch(field: field, query: trimmed)
+        }
+        debounceItems[field] = item
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + NewTripMetrics.searchDebounce,
+            execute: item
+        )
+    }
+
+    /// Фильтр идёт по готовому пулу с дешёвой проверкой префикса; вьюха ничего не считает.
+    private func applySearch(field: NewTripField, query: String) {
+        guard currentQuery(for: field) == query else { return }
+
+        switch field {
+        case .train:
+            debouncedTrain = query
+            trainResults = ntFilterTrains(
+                pool: trainSearchPool,
+                query: query,
+                limit: NewTripMetrics.trainSuggestionLimit
+            )
+        case .from:
+            debouncedFrom = query
+            fromResults = ntFilterStations(
+                pool: stationPool,
+                query: query,
+                limit: NewTripMetrics.suggestionLimit
+            )
+        case .to:
+            debouncedTo = query
+            toResults = ntFilterStations(
+                pool: toStationPool,
+                query: query,
+                limit: NewTripMetrics.suggestionLimit
+            )
+        case .manual:
+            break
+        }
+    }
+
+    private func currentQuery(for field: NewTripField) -> String {
+        switch field {
+        case .train: return trimmedQuery(trainNumber)
+        case .from: return trimmedQuery(fromQuery)
+        case .to: return trimmedQuery(toQuery)
+        case .manual: return ""
+        }
+    }
+
+    private func clearResults(for field: NewTripField) {
+        debounceItems[field]?.cancel()
+        debounceItems[field] = nil
+
+        switch field {
+        case .train:
+            debouncedTrain = ""
+            trainResults = []
+        case .from:
+            debouncedFrom = ""
+            fromResults = []
+        case .to:
+            debouncedTo = ""
+            toResults = []
+        case .manual:
+            break
+        }
+    }
+
+    /// Смена поля: чужой список сбрасываем, своему сразу показываем готовый результат.
+    private func focusChanged(to newFocus: NewTripField?) {
+        if newFocus != .from { clearResults(for: .from) }
+        if newFocus != .to { clearResults(for: .to) }
+        if newFocus != .train { clearResults(for: .train) }
+
+        switch newFocus {
+        case .train: applySearch(field: .train, query: trimmedQuery(trainNumber))
+        case .from: applySearch(field: .from, query: trimmedQuery(fromQuery))
+        case .to: applySearch(field: .to, query: trimmedQuery(toQuery))
+        case .manual, .none: break
+        }
+    }
+
+    /// Пул пересобирается только когда меняется выбранная станция, не на каждый символ.
+    private func rebuildScopePools() {
+        let from = resolvedFrom?.name
+        let to = resolvedTo?.name
+
+        if let from, let to {
+            trainPool = ScheduleCatalog
+                .trains(from: from, to: to, limit: NewTripMetrics.scopeTrainLimit)
+                .map { NTTrainCandidate(template: $0, includingStops: true) }
+            toStationPool = reachableStations(from: from)
+            isTrainPoolScoped = true
+        } else if let from {
+            trainPool = ScheduleCatalog
+                .trains(from: from, limit: NewTripMetrics.scopeTrainLimit)
+                .map { NTTrainCandidate(template: $0, includingStops: true) }
+            toStationPool = reachableStations(from: from)
+            isTrainPoolScoped = true
+        } else {
+            trainPool = []
+            toStationPool = stationPool
+            isTrainPoolScoped = false
+        }
+
+        // Открытое поле сразу получает подсказки под новый маршрут.
+        switch focus {
+        case .train: applySearch(field: .train, query: trimmedQuery(trainNumber))
+        case .from: applySearch(field: .from, query: trimmedQuery(fromQuery))
+        case .to: applySearch(field: .to, query: trimmedQuery(toQuery))
+        case .manual, .none: break
+        }
+    }
+
+    /// «Куда» при заданном «Откуда»: остановки после пункта отправления, свёрнутые один раз.
+    private func reachableStations(from station: String) -> [NTStationCandidate] {
+        let originKey = ntFolded(station)
+        guard !originKey.isEmpty else { return stationPool }
+
+        var seen = Set<String>()
+        var result: [NTStationCandidate] = []
+
+        let templates = ScheduleCatalog.trains(
+            from: station,
+            limit: NewTripMetrics.reachableTrainLimit
+        )
+
+        for template in templates {
+            guard let originIndex = ntOriginIndex(in: template.stops, key: originKey) else { continue }
+            for stop in template.stops[(originIndex + 1)...] {
+                let foldedName = ntFolded(stop.name)
+                guard !foldedName.isEmpty, seen.insert(foldedName).inserted else { continue }
+
+                let entry = NTStationCatalog.byFoldedName[foldedName]
+                    ?? StationEntry(name: stop.name, timeZoneID: stop.timeZoneID)
+                result.append(NTStationCandidate(entry: entry))
+            }
+        }
+
+        return result.sorted { $0.foldedName < $1.foldedName }
+    }
+
+    private func trimmedQuery(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: Actions
@@ -929,12 +1248,12 @@ struct NewTripScreen: View {
 
         if let first = template.stops.first {
             fromQuery = first.name
-            fromStation = StationCatalog.exact(first.name)
+            fromStation = ntStationEntry(named: first.name)
         }
 
         if let last = template.stops.last {
             toQuery = last.name
-            toStation = StationCatalog.exact(last.name)
+            toStation = ntStationEntry(named: last.name)
         }
 
         // День остаётся тем, что выбрал пользователь; время берётся из графика.
@@ -998,6 +1317,38 @@ struct NewTripScreen: View {
     private func clearTimeEdits() {
         isEditingTimes = false
         editedStops = []
+    }
+
+    /// Тянем строку за ручку: подсвечиваем её и запоминаем, насколько ушли от места.
+    private func beginManualDrag(index: Int, translation: CGFloat) {
+        guard manualStops.indices.contains(index) else { return }
+        if draggingManualID == nil {
+            draggingManualID = manualStops[index].id
+            Haptics.selection()
+        }
+        manualDragOffset = translation
+    }
+
+    /// Отпустили ручку: переносим строку на число строк, равное сдвигу в шагах 41 pt.
+    private func endManualDrag(index: Int, translation: CGFloat) {
+        defer {
+            draggingManualID = nil
+            manualDragOffset = 0
+        }
+        guard manualStops.indices.contains(index) else { return }
+        let delta = Int((translation / NewTripMetrics.rowPitch).rounded())
+        let target = max(0, min(manualStops.count - 1, index + delta))
+        guard target != index else { return }
+
+        let moved = manualStops.remove(at: index)
+        manualStops.insert(moved, at: target)
+        Haptics.selection()
+    }
+
+    private func deleteManualStop(at index: Int) {
+        guard manualStops.indices.contains(index), manualStops.count > 2 else { return }
+        manualStops.remove(at: index)
+        Haptics.selection()
     }
 
     private func addManualStop() {
@@ -1161,37 +1512,35 @@ struct NewTripScreen: View {
 
 // MARK: - Editable schedule row
 
+/// Строка правки графика: название слева, компактные пикеры времени справа.
 private struct ScheduleStopEditRow: View {
     @Binding var stop: ScheduleStationDraft
     let isFirst: Bool
     let isLast: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            HStack(spacing: Theme.Space.s) {
-                Text(stop.name)
-                    .font(Theme.Typo.body)
-                    .foregroundStyle(Theme.Color.textPrimary)
-                    .lineLimit(1)
+        HStack(spacing: Theme.Space.s) {
+            Text(stop.name)
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.Color.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
 
-                if stop.isTechnical {
-                    Chip(text: "техническая", tone: .neutral)
-                }
-
-                Spacer(minLength: 0)
+            if stop.isTechnical {
+                Chip(text: "тех.", tone: .neutral)
             }
 
-            HStack(spacing: Theme.Space.l) {
-                if !isFirst {
-                    HourMinuteField(title: "Прибытие", value: stop.arrival) { newValue in
-                        stop.arrival = stop.arrival.mergingTime(from: newValue)
-                    }
-                }
+            Spacer(minLength: 0)
 
-                if !isLast {
-                    HourMinuteField(title: "Отправление", value: stop.departure) { newValue in
-                        stop.departure = stop.departure.mergingTime(from: newValue)
-                    }
+            if !isFirst {
+                HourMinuteField(value: stop.arrival, label: "Прибытие") { newValue in
+                    stop.arrival = stop.arrival.mergingTime(from: newValue)
+                }
+            }
+
+            if !isLast {
+                HourMinuteField(value: stop.departure, label: "Отправление") { newValue in
+                    stop.departure = stop.departure.mergingTime(from: newValue)
                 }
             }
         }
@@ -1200,65 +1549,31 @@ private struct ScheduleStopEditRow: View {
 
 // MARK: - Manual station row
 
+/// Строка ручного маршрута: ручка переноса, название, компактные пикеры времени и удаление.
 private struct ManualStopRow: View {
     @Binding var stop: ManualStationDraft
     let isFirst: Bool
     let isLast: Bool
+    let canDelete: Bool
+    let isDragging: Bool
+    let dragOffset: CGFloat
     var focus: FocusState<NewTripField?>.Binding
+    var onDelete: () -> Void
+    var onDragChanged: (CGFloat) -> Void
+    var onDragEnded: (CGFloat) -> Void
 
-    private var trimmedName: String {
-        stop.name.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    @State private var debouncedName: String = ""
+    @State private var rows: [NTStationCandidate] = []
+    @State private var searchWork: DispatchWorkItem?
 
-    private var suggestions: [StationEntry] {
-        guard focus.wrappedValue == .manual(stop.id) else { return [] }
-        guard trimmedName.count >= 2 else { return [] }
-        return StationCatalog.suggest(trimmedName, limit: 6)
-    }
-
-    private var resolved: StationEntry? {
-        StationCatalog.exact(trimmedName)
+    private var isDropdownVisible: Bool {
+        focus.wrappedValue == .manual(stop.id) && !rows.isEmpty
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            stationInput
+        HStack(spacing: Theme.Space.s) {
+            grip
 
-            if let resolved {
-                HStack(spacing: Theme.Space.s) {
-                    Chip(text: "\(ntCityName(resolved.timeZoneID)) \(ntZoneLabel(resolved.timeZoneID))")
-                    Spacer(minLength: 0)
-                }
-            }
-
-            HStack(spacing: Theme.Space.l) {
-                if !isFirst {
-                    HourMinuteField(title: "Прибытие", value: stop.arrival) { newValue in
-                        stop.arrival = stop.arrival.mergingTime(from: newValue)
-                    }
-                }
-
-                if !isLast {
-                    HourMinuteField(title: "Отправление", value: stop.departure) { newValue in
-                        stop.departure = stop.departure.mergingTime(from: newValue)
-                    }
-                }
-            }
-        }
-        .padding(Theme.Space.l)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(Theme.Color.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
-        )
-        .zIndex(suggestions.isEmpty ? 0 : 1)
-    }
-
-    private var stationInput: some View {
-        VStack(alignment: .leading, spacing: 0) {
             TextField("Название станции", text: $stop.name)
                 .font(Theme.Typo.body)
                 .foregroundStyle(Theme.Color.textPrimary)
@@ -1267,97 +1582,157 @@ private struct ManualStopRow: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.words)
                 .submitLabel(.done)
+
+            if !isFirst {
+                HourMinuteField(value: stop.arrival, label: "Прибытие") { newValue in
+                    stop.arrival = stop.arrival.mergingTime(from: newValue)
+                }
+            }
+
+            if !isLast {
+                HourMinuteField(value: stop.departure, label: "Отправление") { newValue in
+                    stop.departure = stop.departure.mergingTime(from: newValue)
+                }
+            }
+
+            if canDelete {
+                Button {
+                    onDelete()
+                } label: {
+                    Image(systemName: "minus")
+                        .font(Theme.Typo.caption2.weight(.semibold))
+                        .foregroundStyle(Theme.Color.textSecondary)
+                        .frame(width: NewTripMetrics.gripWidth + Theme.Space.s, height: NewTripMetrics.rowHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Удалить станцию"))
+            }
         }
-        .padding(.horizontal, Theme.Space.m)
-        .frame(
-            maxWidth: .infinity,
-            minHeight: NewTripMetrics.manualInputHeight,
-            alignment: .leading
-        )
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-                .fill(Theme.Color.surface2)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-                .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
-        )
+        .frame(height: NewTripMetrics.rowHeight)
+        .background(Theme.Color.inset.opacity(isDragging ? 1 : 0))
+        .offset(y: isDragging ? dragOffset : 0)
         .overlay(alignment: .top) {
-            if !suggestions.isEmpty {
+            if isDropdownVisible {
                 ntSuggestionCard {
-                    ntSuggestionList(count: suggestions.count) {
-                        ForEach(suggestions.indices, id: \.self) { index in
-                            let entry = suggestions[index]
+                    ntSuggestionList(count: rows.count) {
+                        ForEach(rows, id: \.name) { candidate in
                             Button {
-                                stop.name = entry.name
-                                stop.timeZoneID = entry.timeZoneID
+                                stop.name = candidate.name
+                                stop.timeZoneID = candidate.entry.timeZoneID
                                 focus.wrappedValue = nil
                                 Haptics.selection()
                             } label: {
-                                ntStationSuggestionRow(entry)
+                                ntStationSuggestionRow(candidate.entry, query: debouncedName)
                             }
                             .buttonStyle(SuggestionRowStyle())
                             .overlay(alignment: .bottom) {
-                                if index < suggestions.count - 1 {
+                                if candidate.name != rows.last?.name {
                                     ntSuggestionSeparator()
                                 }
                             }
                         }
                     }
                 }
-                .padding(.top, NewTripMetrics.manualInputHeight + NewTripMetrics.dropdownGap)
+                .padding(.top, NewTripMetrics.rowHeight + NewTripMetrics.dropdownGap)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .animation(.easeOut(duration: NewTripMetrics.animation), value: suggestions.count)
+        .animation(.easeOut(duration: NewTripMetrics.searchAnimation), value: isDropdownVisible)
+        .onChangeCompat(of: stop.name) { scheduleSearch($0) }
+        .onChangeCompat(of: focus.wrappedValue) { newValue in
+            if newValue == .manual(stop.id) { scheduleSearch(stop.name) }
+        }
+    }
+
+    /// Ручка переноса: тянем строку вверх/вниз, порядок меняется на отпускании.
+    private var grip: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(Theme.Typo.caption2)
+            .foregroundStyle(Theme.Color.textTertiary)
+            .frame(width: NewTripMetrics.gripWidth, height: NewTripMetrics.rowHeight)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        onDragChanged(value.translation.height)
+                    }
+                    .onEnded { value in
+                        onDragEnded(value.translation.height)
+                    }
+            )
+            .accessibilityLabel(Text("Переместить"))
+    }
+
+    private func scheduleSearch(_ value: String) {
+        searchWork?.cancel()
+        searchWork = nil
+
+        guard focus.wrappedValue == .manual(stop.id) else {
+            debouncedName = ""
+            rows = []
+            return
+        }
+
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else {
+            debouncedName = ""
+            rows = []
+            return
+        }
+
+        let screen = self
+        let item = DispatchWorkItem { screen.applySearch(trimmed) }
+        searchWork = item
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + NewTripMetrics.searchDebounce,
+            execute: item
+        )
+    }
+
+    private func applySearch(_ query: String) {
+        guard stop.name.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
+        debouncedName = query
+        rows = ntFilterStations(
+            pool: NTStationCatalog.candidates,
+            query: query,
+            limit: NewTripMetrics.manualSuggestionLimit
+        )
     }
 }
 
 // MARK: - Time field
 
+/// Компактный пикер «ЧЧ:ММ» без видимой подписи: подпись живёт в accessibility.
 private struct HourMinuteField: View {
-    let title: LocalizedStringKey
     let value: Date
+    let label: LocalizedStringKey
     let onChange: (Date) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(Theme.Typo.caption)
-                .textCase(.uppercase)
-                .tracking(0.6)
-                .foregroundStyle(Theme.Color.textTertiary)
-
-            DatePicker(
-                "",
-                selection: Binding(get: { value }, set: onChange),
-                displayedComponents: .hourAndMinute
-            )
-            .labelsHidden()
-            .datePickerStyle(.compact)
-            .environment(\.locale, Locale(identifier: "ru_RU"))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        DatePicker(
+            "",
+            selection: Binding(get: { value }, set: onChange),
+            displayedComponents: .hourAndMinute
+        )
+        .labelsHidden()
+        .datePickerStyle(.compact)
+        .environment(\.locale, Locale(identifier: "ru_RU"))
+        .accessibilityLabel(label)
     }
 }
 
 // MARK: - Shared pieces
 
+/// Выпадающий список подсказок: плоская panel-поверхность, радиус 8, линия 1 pt, без тени.
 private func ntSuggestionCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-    VStack(spacing: 0) {
+    let shape = RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+    return VStack(spacing: 0) {
         content()
     }
-    .padding(.vertical, NewTripMetrics.suggestionCardPadding)
-    .background(
-        RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
-            .fill(Theme.Color.surface2)
-    )
-    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
-    .overlay(
-        RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
-            .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
-    )
-    .shadow(color: Theme.Color.heroShadow, radius: 16, x: 0, y: 8)
+    .background(shape.fill(Theme.Color.surface2))
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: 1))
 }
 
 /// Список подсказок: до восьми строк высота «по содержимому», дальше — прокрутка.
@@ -1381,10 +1756,8 @@ private func ntSuggestionList<Content: View>(
 }
 
 private func ntSuggestionSeparator() -> some View {
-    Rectangle()
-        .fill(Theme.Color.separator)
-        .frame(height: NewTripMetrics.separatorHeight)
-        .padding(.leading, NewTripMetrics.suggestionSeparatorInset)
+    Rule(color: Theme.Color.divider, height: Theme.Metric.hairline)
+        .padding(.leading, Theme.Space.xl)
 }
 
 private struct SuggestionRowStyle: ButtonStyle {
@@ -1397,23 +1770,198 @@ private struct SuggestionRowStyle: ButtonStyle {
     }
 }
 
-private func ntStationSuggestionRow(_ entry: StationEntry) -> some View {
-    HStack(spacing: Theme.Space.m) {
-        Text(entry.name)
-            .font(Theme.Typo.subhead.weight(.medium))
-            .foregroundStyle(Theme.Color.textPrimary)
-            .lineLimit(1)
+private func ntStationSuggestionRow(_ entry: StationEntry, query: String) -> some View {
+    HStack(spacing: Theme.Space.s) {
+        ntHighlightedText(
+            entry.name,
+            query: query,
+            font: Theme.Typo.body.weight(.semibold)
+        )
+        .lineLimit(1)
 
         Spacer(minLength: 0)
 
         Text("\(ntCityName(entry.timeZoneID)) \(ntZoneLabel(entry.timeZoneID))")
-            .font(Theme.Typo.caption2)
+            .font(Theme.Typo.caption.monospaced())
             .foregroundStyle(Theme.Color.textTertiary)
             .lineLimit(1)
+            .truncationMode(.head)
+            .multilineTextAlignment(.trailing)
     }
-    .padding(.horizontal, NewTripMetrics.suggestionSeparatorInset)
+    .padding(.horizontal, Theme.Space.xl)
     .frame(height: NewTripMetrics.suggestionRowHeight)
     .contentShape(Rectangle())
+}
+
+// MARK: - Search helpers
+
+/// Текст подсказки: совпавшая часть — акцентом, остальное обычным цветом.
+private func ntHighlightedText(
+    _ text: String,
+    query: String,
+    font: Font,
+    color: Color = Theme.Color.textPrimary
+) -> Text {
+    let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !needle.isEmpty,
+          let range = text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive])
+    else {
+        return Text(text)
+            .font(font)
+            .foregroundColor(color)
+    }
+
+    let head = String(text[..<range.lowerBound])
+    let hit = String(text[range])
+    let tail = String(text[range.upperBound...])
+
+    return Text(head)
+        .font(font)
+        .foregroundColor(color) +
+        Text(hit)
+            .font(font)
+            .foregroundColor(Theme.Color.accent) +
+        Text(tail)
+            .font(font)
+            .foregroundColor(color)
+}
+
+/// Отбор поездов идёт по готовому пулу: сначала номер и начало слов маршрута,
+/// затем вхождение. После сорока совпадений поиск останавливается.
+private func ntFilterTrains(
+    pool: [NTTrainCandidate],
+    query: String,
+    limit: Int
+) -> [NTTrainCandidate] {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, limit > 0 else { return [] }
+
+    let text = ntFolded(trimmed)
+    let parts = ntTrainNumberParts(trimmed)
+    let hasDigits = !parts.digits.isEmpty
+    guard hasDigits || !text.isEmpty else { return [] }
+
+    var matches: [(rank: Int, index: Int, candidate: NTTrainCandidate)] = []
+    matches.reserveCapacity(NewTripMetrics.matchCap)
+    var seen = Set<String>()
+
+    for (index, candidate) in pool.enumerated() {
+        if matches.count >= NewTripMetrics.matchCap { break }
+
+        let rank: Int
+        if hasDigits, candidate.digits == parts.digits {
+            rank = parts.letterKey == nil || candidate.letterKey == parts.letterKey ? 0 : 1
+        } else if hasDigits, candidate.digits.hasPrefix(parts.compact) {
+            rank = 2
+        } else if !text.isEmpty,
+                  candidate.foldedRoute.hasPrefix(text) ||
+                    candidate.words.contains(where: { $0.hasPrefix(text) }) {
+            rank = 3
+        } else if !text.isEmpty,
+                  candidate.foldedRoute.contains(text) ||
+                    candidate.foldedStops.contains(text) {
+            rank = 4
+        } else {
+            continue
+        }
+
+        guard seen.insert(candidate.trainNumber).inserted else { continue }
+        matches.append((rank: rank, index: index, candidate: candidate))
+    }
+
+    matches.sort { lhs, rhs in
+        if lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
+        return lhs.index < rhs.index
+    }
+
+    return matches.prefix(limit).map { $0.candidate }
+}
+
+/// Отбор станций: начало названия, затем начало слова; тот же предел в сорок совпадений.
+private func ntFilterStations(
+    pool: [NTStationCandidate],
+    query: String,
+    limit: Int
+) -> [NTStationCandidate] {
+    let needle = ntFolded(query)
+    guard needle.count >= 2, limit > 0 else { return [] }
+
+    var matches: [(rank: Int, index: Int, candidate: NTStationCandidate)] = []
+    matches.reserveCapacity(NewTripMetrics.matchCap)
+    var seen = Set<String>()
+
+    for (index, candidate) in pool.enumerated() {
+        if matches.count >= NewTripMetrics.matchCap { break }
+        guard !candidate.foldedName.isEmpty else { continue }
+
+        let rank: Int
+        if candidate.foldedName.hasPrefix(needle) {
+            rank = 0
+        } else if candidate.words.contains(where: { $0.hasPrefix(needle) }) {
+            rank = 1
+        } else {
+            continue
+        }
+
+        guard seen.insert(candidate.foldedName).inserted else { continue }
+        matches.append((rank: rank, index: index, candidate: candidate))
+    }
+
+    matches.sort { lhs, rhs in
+        if lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
+        if lhs.candidate.name.count != rhs.candidate.name.count {
+            return lhs.candidate.name.count < rhs.candidate.name.count
+        }
+        return lhs.index < rhs.index
+    }
+
+    return matches.prefix(limit).map { $0.candidate }
+}
+
+/// Станция по точному имени: один словарь вместо перебора всего каталога.
+private func ntStationEntry(named name: String) -> StationEntry? {
+    let key = ntFolded(name)
+    guard !key.isEmpty else { return nil }
+    return NTStationCatalog.byFoldedName[key]
+}
+
+/// Кириллические буквы, совпадающие с латинскими: «16a» находит «016А».
+private let ntLatinLookalikes: [Character: Character] = [
+    "А": "A", "В": "B", "С": "C", "Е": "E", "Н": "H", "І": "I",
+    "Ј": "J", "К": "K", "М": "M", "О": "O", "Р": "P", "Ѕ": "S",
+    "Т": "T", "У": "Y", "Х": "X",
+]
+
+private func ntTrainNumberParts(_ raw: String) -> NTTrainNumberParts {
+    var digits = ""
+    var suffix = ""
+    var sawDigit = false
+
+    for character in raw.uppercased() {
+        if character.isNumber {
+            digits.append(character)
+            sawDigit = true
+        } else if character.isLetter, sawDigit, suffix.count < 3 {
+            suffix.append(character)
+        }
+    }
+
+    guard !digits.isEmpty else {
+        return NTTrainNumberParts(digits: "", compact: "", letterKey: nil)
+    }
+
+    var compact = digits
+    while compact.count > 1, compact.first == "0" { compact.removeFirst() }
+
+    var padded = digits
+    while padded.count > 3, padded.first == "0" { padded.removeFirst() }
+    while padded.count < 3 { padded = "0" + padded }
+
+    return NTTrainNumberParts(
+        digits: padded,
+        compact: compact,
+        letterKey: suffix.isEmpty ? nil : String(suffix.map { ntLatinLookalikes[$0] ?? $0 })
+    )
 }
 
 // MARK: - Formatting

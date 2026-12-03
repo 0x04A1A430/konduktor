@@ -8,6 +8,22 @@ public enum PlatformSide: String, Codable, Hashable, Sendable {
     case unknown
 }
 
+// MARK: - Coordinate
+
+/// A WGS-84 coordinate pair carried by a station and by route paths.
+///
+/// `Station.coordinate` is optional: trips stored before coordinates existed
+/// decode to `nil`, and the resolver falls back to `station_coords.json`.
+public struct Coordinate: Codable, Hashable, Sendable {
+    public let latitude: Double
+    public let longitude: Double
+
+    public init(latitude: Double, longitude: Double) {
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+}
+
 // MARK: - Station
 
 public struct Station: Identifiable, Codable, Hashable, Sendable {
@@ -19,6 +35,9 @@ public struct Station: Identifiable, Codable, Hashable, Sendable {
     public var platform: PlatformSide
     public var note: String?
     public var isTechnical: Bool
+    /// Optional map position. Synthesized `Codable` decodes a missing key as
+    /// `nil`, so JSON written before this field existed still loads.
+    public var coordinate: Coordinate?
 
     public init(
         id: UUID = UUID(),
@@ -28,7 +47,8 @@ public struct Station: Identifiable, Codable, Hashable, Sendable {
         departure: Date? = nil,
         platform: PlatformSide = .unknown,
         note: String? = nil,
-        isTechnical: Bool = false
+        isTechnical: Bool = false,
+        coordinate: Coordinate? = nil
     ) {
         self.id = id
         self.name = name
@@ -38,6 +58,7 @@ public struct Station: Identifiable, Codable, Hashable, Sendable {
         self.platform = platform
         self.note = note
         self.isTechnical = isTechnical
+        self.coordinate = coordinate
     }
 
     public var timeZone: TimeZone {

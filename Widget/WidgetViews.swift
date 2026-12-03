@@ -5,14 +5,10 @@ import Core
 // MARK: - Background
 
 extension View {
-    /// iOS 17+ — containerBackground, ниже — обычный фон. Внутри только градиент.
+    /// iOS 17+ — containerBackground, ниже — обычный фон. Плоский тон, без градиента.
     @ViewBuilder
     func widgetBackground() -> some View {
-        let background = LinearGradient(
-            colors: [Theme.Color.bgTop, Theme.Color.bgBottom],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        let background = Theme.Color.bg
         if #available(iOS 17.0, *) {
             containerBackground(for: .widget) { background }
         } else {

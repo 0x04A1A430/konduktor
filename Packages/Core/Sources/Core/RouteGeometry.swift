@@ -265,4 +265,397 @@ public enum RouteGeometry {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
+
+    // MARK: - Coordinate paths
+
+    /// Sum of the segment lengths of a coordinate path, metres (haversine).
+    private static func pathLengthMeters(_ points: [Coordinate]) -> Double {
+        guard points.count > 1 else { return 0 }
+        var total = 0.0
+        for index in 1..<points.count {
+            total += distanceMeters(points[index - 1], points[index])
+        }
+        return total
+    }
+
+    /// Haversine distance between two coordinates, metres.
+    private static func distanceMeters(_ a: Coordinate, _ b: Coordinate) -> Double {
+        distanceKilometres(
+            GeoPoint(latitude: a.latitude, longitude: a.longitude),
+            GeoPoint(latitude: b.latitude, longitude: b.longitude)
+        ) * 1000
+    }
+
+    /// Linear interpolation between two polyline vertices.
+    ///
+    /// Polylines are drawn as straight lat/lon chords, so the same chord is
+    /// used for every fraction; `fraction` is clamped to 0...1.
+    private static func lerp(_ a: Coordinate, _ b: Coordinate, _ fraction: Double) -> Coordinate {
+        let t = min(1, max(0, fraction))
+        if t == 0 { return a }
+        if t == 1 { return b }
+        return Coordinate(
+            latitude: a.latitude + (b.latitude - a.latitude) * t,
+            longitude: a.longitude + (b.longitude - a.longitude) * t
+        )
+    }
+
+    /// Point at a fraction of the total path length.
+    private static func point(
+        atFraction fraction: Double,
+        on path: [Coordinate],
+        totalMeters: Double
+    ) -> Coordinate? {
+        guard let first = path.first, let last = path.last else { return nil }
+        let value = min(1, max(0, fraction))
+        if value <= 0 { return first }
+        if value >= 1 { return last }
+        guard totalMeters > 0 else { return first }
+
+        let target = totalMeters * value
+        var travelled = 0.0
+        for index in 0..<(path.count - 1) {
+            let segment = distanceMeters(path[index], path[index + 1])
+            if travelled + segment >= target {
+                let local = segment > 0 ? (target - travelled) / segment : 0
+                return lerp(path[index], path[index + 1], local)
+            }
+            travelled += segment
+        }
+        return last
+    }
+
+    /// Fraction of the total path length where a projection lands.
+    private static func absoluteFraction(
+        of projection: Projection,
+        on path: [Coordinate],
+        totalMeters: Double
+    ) -> Double {
+        guard totalMeters > 0, projection.segmentIndex >= 0,
+              projection.segmentIndex + 1 < path.count else { return 0 }
+        var travelled = 0.0
+        if projection.segmentIndex > 0 {
+            for index in 0..<projection.segmentIndex {
+                travelled += distanceMeters(path[index], path[index + 1])
+            }
+        }
+        let segment = distanceMeters(
+            path[projection.segmentIndex],
+            path[projection.segmentIndex + 1]
+        )
+        travelled += segment * min(1, max(0, projection.fraction))
+        return min(1, max(0, travelled / totalMeters))
+    }
+
+    /// Parameter (0...1) of the closest point of segment `a…b` to `point`,
+    /// computed on a local equirectangular plane centred at `point`.
+    private static func fractionAlong(
+        _ point: Coordinate,
+        _ a: Coordinate,
+        _ b: Coordinate
+    ) -> Double {
+        let latitudeScale = 111_320.0
+        let longitudeScale = max(1e-6, 111_320.0 * cos(point.latitude * .pi / 180))
+
+        let ax = (a.longitude - point.longitude) * longitudeScale
+        let ay = (a.latitude - point.latitude) * latitudeScale
+        let bx = (b.longitude - point.longitude) * longitudeScale
+        let by = (b.latitude - point.latitude) * latitudeScale
+
+        let dx = bx - ax
+        let dy = by - ay
+        let denominator = dx * dx + dy * dy
+        guard denominator > 1e-9 else { return 0 }
+        let t = -(ax * dx + ay * dy) / denominator
+        return min(1, max(0, t))
+    }
+
+    /// Perpendicular distance from a point to a segment, metres.
+    private static func perpendicularDistanceMeters(
+        _ point: Coordinate,
+        _ a: Coordinate,
+        _ b: Coordinate
+    ) -> Double {
+        let t = fractionAlong(point, a, b)
+        return distanceMeters(point, lerp(a, b, t))
+    }
+
+    // MARK: Simplification
+
+    /// Douglas–Peucker simplification.
+    ///
+    /// Keeps the first and the last vertex, never reorders vertices, and drops
+    /// every vertex that sits closer than `toleranceMeters` to the chord of the
+    /// kept neighbours. Runs in `O(n log n)` for realistic tracks, `O(n²)` in
+    /// the degenerate worst case. Paths of 0–2 points are returned unchanged.
+    public static func simplify(
+        _ points: [Coordinate],
+        toleranceMeters: Double = 20
+    ) -> [Coordinate] {
+        guard points.count > 2 else { return points }
+        let tolerance = max(0, toleranceMeters)
+
+        var keep = [Bool](repeating: false, count: points.count)
+        keep[0] = true
+        keep[points.count - 1] = true
+
+        var stack: [(Int, Int)] = [(0, points.count - 1)]
+        while let (start, end) = stack.popLast() {
+            guard end > start + 1 else { continue }
+
+            var furthest = start
+            var maximum = 0.0
+            for index in (start + 1)..<end {
+                let distance = perpendicularDistanceMeters(
+                    points[index],
+                    points[start],
+                    points[end]
+                )
+                if distance > maximum {
+                    maximum = distance
+                    furthest = index
+                }
+            }
+
+            if maximum > tolerance {
+                keep[furthest] = true
+                stack.append((start, furthest))
+                stack.append((furthest, end))
+            }
+        }
+
+        var result: [Coordinate] = []
+        result.reserveCapacity(points.count)
+        for index in points.indices where keep[index] {
+            result.append(points[index])
+        }
+        return result
+    }
+
+    // MARK: Projection
+
+    /// Nearest point of `path` to `point`.
+    ///
+    /// `segmentIndex` is the segment `path[index]…path[index + 1]` that owns the
+    /// projection and `fraction` is the position inside that segment. Returns
+    /// `nil` for a path shorter than two points.
+    public static func project(_ point: Coordinate, onto path: [Coordinate]) -> Projection? {
+        guard path.count >= 2 else { return nil }
+
+        var best: Projection?
+        for index in 0..<(path.count - 1) {
+            let a = path[index]
+            let b = path[index + 1]
+            let t = fractionAlong(point, a, b)
+            let onSegment = lerp(a, b, t)
+            let distance = distanceMeters(point, onSegment)
+            if best == nil || distance < best!.distanceMeters {
+                best = Projection(
+                    segmentIndex: index,
+                    fraction: t,
+                    distanceMeters: distance,
+                    coordinate: onSegment
+                )
+            }
+        }
+        return best
+    }
+
+    /// Fraction (0...1) of the total path length for every station.
+    ///
+    /// A station uses `station.coordinate` when present and otherwise resolves
+    /// its name through ``CoordinateResolver``. Stations without a coordinate
+    /// contribute `nil` and are skipped by ``position(on:stationFractions:tripProgress:)``.
+    public static func fractions(
+        of stations: [Station],
+        on path: [Coordinate]
+    ) -> [Double?] {
+        guard path.count >= 2 else {
+            return Array(repeating: nil, count: stations.count)
+        }
+        let total = pathLengthMeters(path)
+        guard total > 0 else {
+            return Array(repeating: nil, count: stations.count)
+        }
+
+        return stations.map { station in
+            guard let coordinate = CoordinateResolver.coordinate(for: station),
+                  let projection = project(coordinate, onto: path) else {
+                return nil
+            }
+            return absoluteFraction(of: projection, on: path, totalMeters: total)
+        }
+    }
+
+    /// Point on `path` for a trip-level progress value.
+    ///
+    /// `tripProgress` is 0 at the first resolved station fraction and 1 at the
+    /// last; in between it walks the stations evenly (`progress * (count - 1)`)
+    /// and interpolates inside the bracketing pair by cumulative distance.
+    /// `nil` station fractions are skipped. Returns `nil` only for a path with
+    /// fewer than two points.
+    public static func position(
+        on path: [Coordinate],
+        stationFractions: [Double?],
+        tripProgress: Double
+    ) -> Coordinate? {
+        guard path.count >= 2 else { return nil }
+        let total = pathLengthMeters(path)
+        guard let first = path.first else { return nil }
+        guard total > 0 else { return first }
+
+        let fractions = stationFractions
+            .compactMap { $0 }
+            .map { min(1, max(0, $0)) }
+        guard let anchor = fractions.first else { return first }
+
+        let progress = min(1, max(0, tripProgress))
+        let target: Double
+        if fractions.count == 1 {
+            target = anchor
+        } else {
+            let scaled = progress * Double(fractions.count - 1)
+            let index = min(fractions.count - 2, Int(scaled.rounded(.down)))
+            let local = scaled - Double(index)
+            let from = fractions[index]
+            let to = fractions[index + 1]
+            target = from + (to - from) * local
+        }
+        return point(atFraction: target, on: path, totalMeters: total)
+    }
+
+    // MARK: Splitting
+
+    /// Splits a path at a fraction of its TOTAL length.
+    ///
+    /// Both halves contain the split point (an interpolated vertex when the cut
+    /// falls inside a segment), so `passed.last == remaining.first`. `0` and `1`
+    /// return the first/last point on both sides of the cut.
+    public static func split(
+        _ path: [Coordinate],
+        at fraction: Double
+    ) -> (passed: [Coordinate], remaining: [Coordinate]) {
+        guard let first = path.first, let last = path.last else { return ([], []) }
+        guard path.count > 1 else { return (path, path) }
+
+        let value = min(1, max(0, fraction))
+        if value <= 0 { return ([first], path) }
+        if value >= 1 { return (path, [last]) }
+
+        let total = pathLengthMeters(path)
+        guard total > 0 else { return ([first], path) }
+
+        let target = total * value
+        var travelled = 0.0
+        for index in 0..<(path.count - 1) {
+            let segment = distanceMeters(path[index], path[index + 1])
+            if travelled + segment >= target {
+                let local = segment > 0 ? (target - travelled) / segment : 0
+                if local <= 0 {
+                    let passed = Array(path[0...index])
+                    var remaining: [Coordinate] = []
+                    remaining.append(contentsOf: path[index...])
+                    return (passed, remaining)
+                }
+                if local >= 1 {
+                    let passed = Array(path[0...index + 1])
+                    var remaining: [Coordinate] = []
+                    remaining.append(contentsOf: path[(index + 1)...])
+                    return (passed, remaining)
+                }
+                let cut = lerp(path[index], path[index + 1], local)
+                var passed = Array(path[0...index])
+                passed.append(cut)
+                var remaining: [Coordinate] = [cut]
+                remaining.append(contentsOf: path[(index + 1)...])
+                return (passed, remaining)
+            }
+            travelled += segment
+        }
+        return (path, [last])
+    }
+
+    // MARK: Bounding region
+
+    /// Axis-aligned region around a coordinate path, padding 1.35 by default.
+    ///
+    /// Same contract as ``boundingRegion(for:padding:)`` but for the
+    /// ``Coordinate`` paths used by ``RoutePath``.
+    public static func boundingRegion(
+        forPoints points: [Coordinate],
+        padding: Double = 1.35
+    ) -> (center: Coordinate, latSpan: Double, lonSpan: Double)? {
+        guard let first = points.first else { return nil }
+
+        var minLatitude = first.latitude
+        var maxLatitude = first.latitude
+        var minLongitude = first.longitude
+        var maxLongitude = first.longitude
+
+        for point in points.dropFirst() {
+            minLatitude = min(minLatitude, point.latitude)
+            maxLatitude = max(maxLatitude, point.latitude)
+            minLongitude = min(minLongitude, point.longitude)
+            maxLongitude = max(maxLongitude, point.longitude)
+        }
+
+        let multiplier = max(1, padding)
+        let center = Coordinate(
+            latitude: (minLatitude + maxLatitude) / 2,
+            longitude: (minLongitude + maxLongitude) / 2
+        )
+        return (
+            center: center,
+            latSpan: (maxLatitude - minLatitude) * multiplier,
+            lonSpan: (maxLongitude - minLongitude) * multiplier
+        )
+    }
+}
+
+// MARK: - Projection
+
+/// A point projected onto a polyline.
+public struct Projection: Hashable, Sendable {
+    /// Index of the segment `path[index]…path[index + 1]`.
+    public let segmentIndex: Int
+    /// Position inside that segment, 0...1.
+    public let fraction: Double
+    /// Distance from the projected point to the queried point, metres.
+    public let distanceMeters: Double
+    /// The projected point itself.
+    public let coordinate: Coordinate
+
+    public init(
+        segmentIndex: Int,
+        fraction: Double,
+        distanceMeters: Double,
+        coordinate: Coordinate
+    ) {
+        self.segmentIndex = segmentIndex
+        self.fraction = fraction
+        self.distanceMeters = distanceMeters
+        self.coordinate = coordinate
+    }
+}
+
+// MARK: - Coordinate resolver
+
+/// Station name → coordinate, backed by `Resources/station_coords.json`.
+///
+/// Uses the same folded and suffix-tolerant lookup as
+/// ``RouteGeometry/point(forStation:)`` so `Station.coordinate` may stay `nil`
+/// for older trips and still get a map position.
+public enum CoordinateResolver {
+
+    /// Coordinate for a station name, case/diacritic-insensitive.
+    public static func coordinate(forStationName name: String) -> Coordinate? {
+        guard let point = RouteGeometry.point(forStation: name) else { return nil }
+        return Coordinate(latitude: point.latitude, longitude: point.longitude)
+    }
+
+    /// Coordinate for a station: the explicit one first, then the catalog.
+    public static func coordinate(for station: Station) -> Coordinate? {
+        if let coordinate = station.coordinate { return coordinate }
+        return coordinate(forStationName: station.name)
+    }
 }

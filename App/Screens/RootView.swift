@@ -36,6 +36,7 @@ struct RootView: View {
             }
         }
         .tint(Theme.Color.accent)
+        .task { ScheduleCatalog.preload() }
         .fullScreenCover(isPresented: $store.isShowingNewTrip, onDismiss: {
             store.isShowingNewTrip = false
         }) {

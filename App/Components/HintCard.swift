@@ -1,12 +1,20 @@
 import SwiftUI
 
-/// Закрываемая подсказка. Факт закрытия хранится в `@AppStorage` по переданному ключу.
+/// Закрываемая подсказка: плоская панель surface2, r10, 1pt line, p10, без тени.
+/// Факт закрытия хранится в `@AppStorage` по переданному ключу.
 struct HintCard: View {
     let title: String
     let message: String
     let symbol: String
 
     @AppStorage private var isDismissed: Bool
+
+    private enum Metrics {
+        static let padding: CGFloat = 10
+        static let iconSize: CGFloat = 18
+        static let spacing: CGFloat = 10
+        static let closeSize: CGFloat = Theme.Metric.chipHeight
+    }
 
     init(
         title: String,
@@ -28,8 +36,11 @@ struct HintCard: View {
 
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-        return HStack(alignment: .top, spacing: Theme.Space.m) {
-            IconBadge(symbol: symbol, size: 24)
+        return HStack(alignment: .top, spacing: Metrics.spacing) {
+            Image(systemName: symbol)
+                .font(.system(size: Metrics.iconSize, weight: .regular))
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(width: Metrics.iconSize, height: Metrics.iconSize)
 
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 Text(LocalizedStringKey(title))
@@ -50,18 +61,18 @@ struct HintCard: View {
                 }
             } label: {
                 Image(systemName: "xmark")
-                    .font(Theme.Typo.caption2.weight(.semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(Theme.Color.textTertiary)
-                    .frame(width: Theme.Space.xxl, height: Theme.Space.xxl)
+                    .frame(width: Metrics.closeSize, height: Metrics.closeSize)
                     .contentShape(Rectangle().inset(by: -10))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Скрыть подсказку")
         }
-        .padding(Theme.Space.card)
+        .padding(Metrics.padding)
         .background(shape.fill(Theme.Color.surface2))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.Color.outline, lineWidth: 1))
-        .transition(.opacity.combined(with: .scale(scale: 0.98)))
+        .overlay(shape.strokeBorder(Theme.Color.line, lineWidth: 1))
+        .transition(.opacity)
     }
 }
