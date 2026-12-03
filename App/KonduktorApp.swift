@@ -4,11 +4,14 @@ import SwiftUI
 struct KonduktorApp: App {
     @StateObject private var store = TripStore.bootstrap()
 
+    /// nil == следовать системной теме.
+    @AppStorage(StorageKey.appearance) private var appearanceRaw = Theme.Appearance.system.rawValue
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(store)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(Theme.Appearance.apply(appearanceRaw))
         }
     }
 }

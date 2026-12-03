@@ -9,6 +9,14 @@ private enum SettingsMetrics {
     static let stepSize: CGFloat = 24
     static let disabledOpacity: Double = 0.4
     static let reviewURL = "https://apps.apple.com"
+
+    // Сегментированный контрол «Внешний вид» (iOS 16, кастомный).
+    static let segmentHeight: CGFloat = 44
+    static let segmentInset: CGFloat = 4
+    static let segmentPillHeight: CGFloat = segmentHeight - segmentInset * 2
+    static let segmentPillRadius: CGFloat = Theme.Radius.inner - segmentInset
+    static let segmentAnimation: Double = 0.18
+    static let segmentMinimumScale: CGFloat = 0.75
 }
 
 // MARK: - Screen
@@ -19,6 +27,7 @@ struct SettingsScreen: View {
     @AppStorage(StorageKey.showSeconds) private var showSeconds = true
     @AppStorage(StorageKey.showDepartureTime) private var showDepartureTime = true
     @AppStorage(StorageKey.hintWidget) private var hintWidget = false
+    @AppStorage(StorageKey.appearance) private var appearanceRaw = Theme.Appearance.system.rawValue
 
     // Ключ не объявлен в StorageKey — берём литерал из контракта экрана.
     @AppStorage("notif.enabled") private var notificationsEnabled = true
@@ -34,6 +43,11 @@ struct SettingsScreen: View {
                 VStack(alignment: .leading, spacing: Theme.Space.l) {
                     section("УВЕДОМЛЕНИЯ") {
                         notificationsCard
+                    }
+
+                    section("ВНЕШНИЙ ВИД") {
+                        appearanceCard
+                        appearanceFootnote
                     }
 
                     section("ВРЕМЯ") {
@@ -92,6 +106,89 @@ struct SettingsScreen: View {
             ) { leadDeparture = $0 }
         }
         .cardStyle()
+    }
+
+    private var appearanceCard: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Theme.Space.m) {
+                IconBadge(symbol: "circle.lefthalf.filled")
+
+                Text("Тема оформления")
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.Color.textPrimary)
+
+                Spacer(minLength: Theme.Space.s)
+            }
+            .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowHeight, alignment: .leading)
+
+            appearancePicker
+                .padding(.top, Theme.Space.xs)
+        }
+        .cardStyle()
+    }
+
+    private var appearancePicker: some View {
+        HStack(spacing: Theme.Space.xs) {
+            ForEach(Theme.Appearance.allCases, id: \.rawValue) { option in
+                let isSelected = option.rawValue == appearanceRaw
+
+                Button {
+                    guard !isSelected else { return }
+                    Haptics.selection()
+                    appearanceRaw = option.rawValue
+                } label: {
+                    Text(appearanceTitle(for: option))
+                        .font(Theme.Typo.footnote.weight(.semibold))
+                        .foregroundStyle(isSelected ? Theme.Color.onAccent : Theme.Color.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(SettingsMetrics.segmentMinimumScale)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: SettingsMetrics.segmentPillHeight)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(
+                                    cornerRadius: SettingsMetrics.segmentPillRadius,
+                                    style: .continuous
+                                )
+                                .fill(Theme.Color.accent)
+                            }
+                        }
+                        .contentShape(
+                            RoundedRectangle(
+                                cornerRadius: SettingsMetrics.segmentPillRadius,
+                                style: .continuous
+                            )
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(appearanceTitle(for: option))
+            }
+        }
+        .padding(SettingsMetrics.segmentInset)
+        .frame(height: SettingsMetrics.segmentHeight)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                .fill(Theme.Color.surface3)
+        )
+        .animation(.easeInOut(duration: SettingsMetrics.segmentAnimation), value: appearanceRaw)
+    }
+
+    private var appearanceFootnote: some View {
+        Text("Светлая тема подстраивает фон, карточки и текст")
+            .font(Theme.Typo.caption)
+            .foregroundStyle(Theme.Color.textTertiary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, Theme.Space.s)
+            .padding(.leading, Theme.Space.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func appearanceTitle(for appearance: Theme.Appearance) -> String {
+        switch appearance {
+        case .system: return "Системная"
+        case .light: return "Светлая"
+        case .dark: return "Тёмная"
+        }
     }
 
     private var timeCard: some View {

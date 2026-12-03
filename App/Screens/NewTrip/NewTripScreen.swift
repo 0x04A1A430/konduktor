@@ -1,44 +1,63 @@
 import SwiftUI
-import UIKit
 import Core
 
-// MARK: - Draft model
+// MARK: - Draft models
 
-struct DraftStation: Identifiable {
+private struct ManualStationDraft: Identifiable, Equatable {
     let id: UUID
     var name: String
+    var timeZoneID: String
     var arrival: Date
     var departure: Date
-    var timeZoneID: String
 
     init(
         id: UUID = UUID(),
-        name: String = "",
+        name: String,
+        timeZoneID: String,
         arrival: Date,
-        departure: Date,
-        timeZoneID: String = "Europe/Moscow"
+        departure: Date
     ) {
         self.id = id
         self.name = name
+        self.timeZoneID = timeZoneID
         self.arrival = arrival
         self.departure = departure
-        self.timeZoneID = timeZoneID
     }
+}
+
+private struct ScheduleStationDraft: Identifiable {
+    let id: UUID
+    let name: String
+    let timeZoneID: String
+    let isTechnical: Bool
+    var arrival: Date
+    var departure: Date
+}
+
+private enum NewTripField: Hashable {
+    case train
+    case from
+    case to
+    case manual(UUID)
 }
 
 // MARK: - Metrics
 
 private enum NewTripMetrics {
-    static let border: CGFloat = 1
-    static let fieldMinHeight: CGFloat = 52
-    static let rowMinHeight: CGFloat = 64
+    static let inputHeight: CGFloat = 52
+    static let manualInputHeight: CGFloat = 44
+    static let dropdownGap: CGFloat = 4
     static let footerFade: CGFloat = 40
-    static let animation: Double = 0.2
+    static let animation: Double = 0.18
+    static let timeColumn: CGFloat = 54
+    static let suggestionLimit: Int = 8
+    static let trainSuggestionLimit: Int = 6
+    static let border: CGFloat = 1
 }
 
-// MARK: - NewTripScreen
+// MARK: - Screen
 
-/// Полноэкранное создание рейса: номер, дата, станции.
+/// Создание рейса в два шага: поезд и дата из графика, затем маршрут.
 struct NewTripScreen: View {
     let now: Date
     let onStart: (Trip) -> Void
@@ -46,41 +65,48 @@ struct NewTripScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var trainNumber: String = ""
+    @State private var pickedTrain: ScheduleTemplate?
     @State private var date: Date
-    @State private var stations: [DraftStation]
-    @State private var editMode: EditMode = .inactive
-    @State private var touched: Set<UUID> = []
+    @State private var fromQuery: String = ""
+    @State private var toQuery: String = ""
+    @State private var fromStation: StationEntry?
+    @State private var toStation: StationEntry?
+    @State private var isEditingTimes: Bool = false
+    @State private var editedStops: [ScheduleStationDraft] = []
+    @State private var manualStops: [ManualStationDraft]
 
-    @FocusState private var focusedStation: UUID?
-    @FocusState private var trainFieldFocused: Bool
+    @FocusState private var focus: NewTripField?
 
     init(now: Date, onStart: @escaping (Trip) -> Void) {
         self.now = now
         self.onStart = onStart
         let base = NewTripScreen.roundedTime(now)
-        _date = State(initialValue: Calendar.current.startOfDay(for: now))
-        _stations = State(initialValue: NewTripScreen.initialStations(base: base))
-    }
-
-    /// Точка входа из стора: базовая дата берётся из `store.now`.
-    init(store: TripStore, onStart: @escaping (Trip) -> Void) {
-        self.init(now: store.now, onStart: onStart)
+        _date = State(initialValue: base)
+        _manualStops = State(initialValue: NewTripScreen.initialManualStops(base: base))
     }
 
     // MARK: Body
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
-            content
+            header
+            scrollContent
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-        .screenBackground()
-        .sheetBackground()
+        .background(Theme.Color.bgBottom.ignoresSafeArea())
+        .onChangeCompat(of: date) { _ in
+            clearTimeEdits()
+        }
+        .onChangeCompat(of: routeKey) { _ in
+            clearTimeEdits()
+        }
+        .onChangeCompat(of: showsManualEditor) { visible in
+            if visible { syncManualStops() }
+        }
     }
 
-    private var topBar: some View {
-        HStack {
+    private var header: some View {
+        HStack(spacing: Theme.Space.s) {
             Button("Отмена") {
                 dismiss()
             }
@@ -100,119 +126,352 @@ struct NewTripScreen: View {
         .padding(.vertical, Theme.Space.s)
     }
 
-    private var content: some View {
-        List {
-            trainNumberRow
-            dateRow
-            routeRow
-            stationsHeaderRow
+    private var scrollContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                trainSection
+                    .zIndex(hasTrainSuggestions ? 3 : 0)
 
-            ForEach(stations.indices, id: \.self) { index in
-                stationRow(index)
-            }
-            .onDelete { offsets in
-                stations.remove(atOffsets: offsets)
-            }
-            .onMove { from, to in
-                stations.move(fromOffsets: from, toOffset: to)
-            }
+                dateSection
 
-            addStationRow
+                routeSection
+                    .zIndex(hasStationSuggestions ? 2 : 0)
+
+                scheduleSection
+                    .zIndex(isManualFieldFocused ? 3 : 0)
+            }
+            .padding(.horizontal, Theme.Space.screen)
+            .padding(.top, Theme.Space.xs)
+            .padding(.bottom, Theme.Space.xxxl)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .environment(\.editMode, $editMode)
-        .onChangeCompat(of: focusedStation) { newValue in
-            if let newValue {
-                touched.insert(newValue)
+    }
+
+    // MARK: Train
+
+    private var trainSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("ПОЕЗД")
+            trainField
+
+            if let selectedTrain {
+                HStack(spacing: 0) {
+                    Chip(text: selectedTrain.routeName, tone: .neutral)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, Theme.Space.s)
+            }
+
+            if showsTrainFootnote {
+                Text("График не найден — времена вводятся вручную")
+                    .font(Theme.Typo.footnote)
+                    .foregroundStyle(Theme.Color.textTertiary)
+                    .padding(.top, Theme.Space.s)
+                    .padding(.leading, Theme.Space.xs)
             }
         }
     }
 
-    // MARK: Rows
-
-    private var trainNumberRow: some View {
-        fieldRow("Номер поезда") {
+    private var trainField: some View {
+        inputChrome {
             TextField("016А", text: $trainNumber)
-                .focused($trainFieldFocused)
+                .focused($focus, equals: .train)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
+                .onSubmit { focus = nil }
+        }
+        .overlay(alignment: .top) {
+            if hasTrainSuggestions {
+                ntSuggestionCard {
+                    ForEach(trainSuggestions.indices, id: \.self) { index in
+                        let template = trainSuggestions[index]
+                        Button {
+                            pickTrain(template)
+                        } label: {
+                            trainSuggestionRow(template)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, NewTripMetrics.inputHeight + NewTripMetrics.dropdownGap)
+            }
         }
     }
 
-    private var dateRow: some View {
-        fieldRow("Дата отправления") {
-            DatePicker("", selection: $date, displayedComponents: .date)
+    private func trainSuggestionRow(_ template: ScheduleTemplate) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
+            Text(template.trainNumber)
+                .font(Theme.Typo.headline)
+                .foregroundStyle(Theme.Color.textPrimary)
+
+            Text(template.routeName)
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Space.l)
+        .padding(.vertical, Theme.Space.m)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Date
+
+    private var dateSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("ДАТА ОТПРАВЛЕНИЯ")
+
+            inputChrome {
+                DatePicker(
+                    "",
+                    selection: $date,
+                    displayedComponents: [.date, .hourAndMinute]
+                )
                 .labelsHidden()
                 .datePickerStyle(.compact)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
+            }
         }
     }
 
-    private var routeRow: some View {
-        fieldRow("Маршрут") {
-            Text(routeText)
-                .foregroundStyle(Theme.Color.textSecondary)
-                .lineLimit(2)
+    // MARK: Route
+
+    private var routeSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("МАРШРУТ")
+
+            stationField(
+                title: "Откуда",
+                text: $fromQuery,
+                target: .from,
+                suggestions: fromSuggestions
+            )
+            .zIndex(fromSuggestions.isEmpty ? 0 : 1)
+
+            stationField(
+                title: "Куда",
+                text: $toQuery,
+                target: .to,
+                suggestions: toSuggestions
+            )
+            .padding(.top, Theme.Space.s)
         }
     }
 
-    private var stationsHeaderRow: some View {
-        HStack {
-            Text("Станции")
+    private func stationField(
+        title: LocalizedStringKey,
+        text: Binding<String>,
+        target: NewTripField,
+        suggestions: [StationEntry]
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            Text(title)
                 .font(Theme.Typo.caption)
-                .textCase(.uppercase)
-                .tracking(0.8)
                 .foregroundStyle(Theme.Color.textTertiary)
+                .padding(.leading, Theme.Space.xs)
 
-            Spacer(minLength: 0)
-
-            Button(editMode == .active ? "Готово" : "Правка") {
-                withAnimation(.easeOut(duration: NewTripMetrics.animation)) {
-                    editMode = editMode == .active ? .inactive : .active
+            inputChrome {
+                TextField("Название станции", text: text)
+                    .focused($focus, equals: target)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.next)
+            }
+            .overlay(alignment: .top) {
+                if !suggestions.isEmpty {
+                    ntSuggestionCard {
+                        ForEach(suggestions.indices, id: \.self) { index in
+                            let entry = suggestions[index]
+                            Button {
+                                pickStation(entry, target: target)
+                            } label: {
+                                ntStationSuggestionRow(entry)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, NewTripMetrics.inputHeight + NewTripMetrics.dropdownGap)
                 }
             }
-            .font(Theme.Typo.footnote.weight(.semibold))
-            .foregroundStyle(Theme.Color.accent)
-            .buttonStyle(.plain)
         }
-        .padding(.top, Theme.Space.xxl)
-        .padding(.bottom, Theme.Space.s)
-        .listRowInsets(EdgeInsets(top: 0, leading: Theme.Space.screen, bottom: 0, trailing: Theme.Space.screen))
-        .listRowSeparator(.hidden)
     }
 
-    private func stationRow(_ index: Int) -> some View {
-        DraftStationRow(
-            station: $stations[index],
-            isFirst: index == 0,
-            isLast: index == stations.count - 1,
-            showsIssue: showsIssue(index),
-            cityLabel: cityName(stations[index].timeZoneID),
-            zoneLabel: zoneLabel(stations[index].timeZoneID, at: stations[index].departure),
-            focus: $focusedStation
-        )
-        .listRowInsets(EdgeInsets(top: 0, leading: Theme.Space.screen, bottom: 0, trailing: Theme.Space.screen))
-        .listRowSeparator(.hidden)
-        .listRowBackground(
-            StationRowShape(isFirst: index == 0, isLast: index == stations.count - 1)
+    // MARK: Schedule
+
+    @ViewBuilder
+    private var scheduleSection: some View {
+        if let template = matchedTemplate {
+            scheduleSummary(template)
+        } else if showsManualEditor {
+            manualEditor
+        }
+    }
+
+    private func scheduleSummary(_ template: ScheduleTemplate) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.Space.s) {
+                Text("Данные графика")
+                    .font(Theme.Typo.caption)
+                    .textCase(.uppercase)
+                    .tracking(0.8)
+                    .foregroundStyle(Theme.Color.textTertiary)
+
+                Chip(text: "РЖД", tone: .accent)
+
+                Spacer(minLength: 0)
+
+                if !isEditingTimes {
+                    Button("Изменить время") {
+                        beginTimeEditing()
+                    }
+                    .font(Theme.Typo.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.Color.accent)
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, Theme.Space.xl)
+            .padding(.bottom, Theme.Space.s)
+            .padding(.leading, Theme.Space.xs)
+
+            scheduleCard
+
+            Text("Данные графика РЖД · \(scheduleStationCount) \(ntStationWord(scheduleStationCount)) · \(scheduleDurationText)")
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textTertiary)
+                .padding(.top, Theme.Space.s)
+                .padding(.leading, Theme.Space.xs)
+        }
+    }
+
+    private var scheduleCard: some View {
+        VStack(spacing: 0) {
+            if isEditingTimes {
+                editableRows
+            } else {
+                lockedRows
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                 .fill(Theme.Color.surface)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
+        )
     }
 
-    private var addStationRow: some View {
-        Button {
-            addStation()
-        } label: {
-            Label("Добавить станцию", systemImage: "plus")
+    @ViewBuilder
+    private var lockedRows: some View {
+        let stations = scheduleTrip?.stations ?? []
+        ForEach(stations.indices, id: \.self) { index in
+            let station = stations[index]
+            HStack(alignment: .top, spacing: Theme.Space.m) {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(ntTimeText(station.arrival, timeZoneID: station.timeZoneID))
+                        .font(Theme.Typo.time)
+                        .foregroundStyle(Theme.Color.textSecondary)
+                    Text(ntTimeText(station.departure, timeZoneID: station.timeZoneID))
+                        .font(Theme.Typo.footnote)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                }
+                .frame(width: NewTripMetrics.timeColumn, alignment: .trailing)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: Theme.Space.s) {
+                        Text(station.name)
+                            .font(Theme.Typo.body)
+                            .foregroundStyle(Theme.Color.textPrimary)
+                            .lineLimit(1)
+
+                        if station.isTechnical {
+                            Chip(text: "техническая", tone: .neutral)
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+
+                    Text("\(ntCityName(station.timeZoneID)) \(ntZoneLabel(station.timeZoneID))")
+                        .font(Theme.Typo.footnote)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.Space.l)
+            .padding(.vertical, Theme.Space.m)
+
+            if index < stations.count - 1 {
+                Rectangle()
+                    .fill(Theme.Color.separator)
+                    .frame(height: NewTripMetrics.border)
+                    .padding(.leading, Theme.Space.l)
+            }
         }
-        .buttonStyle(GhostButton())
+    }
+
+    @ViewBuilder
+    private var editableRows: some View {
+        ForEach(editedStops.indices, id: \.self) { index in
+            ScheduleStopEditRow(
+                stop: $editedStops[index],
+                isFirst: index == 0,
+                isLast: index == editedStops.count - 1
+            )
+            .padding(.horizontal, Theme.Space.l)
+            .padding(.vertical, Theme.Space.m)
+
+            if index < editedStops.count - 1 {
+                Rectangle()
+                    .fill(Theme.Color.separator)
+                    .frame(height: NewTripMetrics.border)
+                    .padding(.leading, Theme.Space.l)
+            }
+        }
+
+        Button("Вернуть данные графика") {
+            restoreSchedule()
+        }
+        .font(Theme.Typo.footnote.weight(.semibold))
+        .foregroundStyle(Theme.Color.accent)
+        .buttonStyle(.plain)
+        .padding(.horizontal, Theme.Space.l)
         .padding(.top, Theme.Space.s)
         .padding(.bottom, Theme.Space.l)
-        .listRowInsets(EdgeInsets(top: 0, leading: Theme.Space.screen, bottom: 0, trailing: Theme.Space.screen))
-        .listRowSeparator(.hidden)
+    }
+
+    // MARK: Manual fallback
+
+    private var manualEditor: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Маршрут не найден в офлайн-графике")
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .padding(.top, Theme.Space.xl)
+                .padding(.bottom, Theme.Space.s)
+                .padding(.leading, Theme.Space.xs)
+
+            VStack(spacing: Theme.Space.s) {
+                ForEach(manualStops.indices, id: \.self) { index in
+                    ManualStopRow(
+                        stop: $manualStops[index],
+                        isFirst: index == 0,
+                        isLast: index == manualStops.count - 1,
+                        focus: $focus
+                    )
+                }
+            }
+
+            Button {
+                addManualStop()
+            } label: {
+                Label("Добавить станцию", systemImage: "plus")
+            }
+            .buttonStyle(GhostButton())
+            .padding(.top, Theme.Space.s)
+        }
     }
 
     // MARK: Footer
@@ -222,7 +481,7 @@ struct NewTripScreen: View {
             submit()
         }
         .buttonStyle(PrimaryButton())
-        .disabled(!canSubmit)
+        .disabled(!canStart)
         .padding(.horizontal, Theme.Space.screen)
         .padding(.top, Theme.Space.m)
         .padding(.bottom, Theme.Space.s)
@@ -237,117 +496,341 @@ struct NewTripScreen: View {
         }
     }
 
-    // MARK: Field chrome
+    // MARK: Chrome
 
-    private func fieldRow<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-        return VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Text(title)
-                .font(Theme.Typo.caption)
-                .textCase(.uppercase)
-                .tracking(0.8)
-                .foregroundStyle(Theme.Color.textTertiary)
+    private func sectionTitle(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(Theme.Typo.caption)
+            .textCase(.uppercase)
+            .tracking(0.8)
+            .foregroundStyle(Theme.Color.textTertiary)
+            .padding(.top, Theme.Space.xl)
+            .padding(.bottom, Theme.Space.s)
+            .padding(.leading, Theme.Space.xs)
+    }
 
-            content()
-                .font(Theme.Typo.body)
-                .foregroundStyle(Theme.Color.textPrimary)
-                .tint(Theme.Color.accent)
-                .padding(.horizontal, Theme.Space.l)
-                .frame(maxWidth: .infinity, minHeight: NewTripMetrics.fieldMinHeight, alignment: .leading)
-                .background(shape.fill(Theme.Color.surface2))
-                .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border))
-        }
-        .listRowInsets(EdgeInsets(top: Theme.Space.s, leading: Theme.Space.screen, bottom: Theme.Space.s, trailing: Theme.Space.screen))
-        .listRowSeparator(.hidden)
+    private func inputChrome<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .font(Theme.Typo.body)
+            .foregroundStyle(Theme.Color.textPrimary)
+            .tint(Theme.Color.accent)
+            .padding(.horizontal, Theme.Space.l)
+            .frame(maxWidth: .infinity, minHeight: NewTripMetrics.inputHeight, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                    .fill(Theme.Color.surface2)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                    .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
     }
 
     // MARK: Derived
 
-    private var trimmedNames: [String] {
-        stations.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedTrain: String {
+        trainNumber.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var routeText: String {
-        let names = trimmedNames.filter { !$0.isEmpty }
-        guard let first = names.first, let last = names.last else { return "Заполнится по станциям" }
-        if first == last { return first }
-        return "\(first) → \(last)"
+    private var routeKey: String {
+        "\(trainNumber)|\(fromQuery)|\(toQuery)"
     }
 
-    private var canSubmit: Bool {
-        guard stations.count >= 2 else { return false }
-        guard !trainNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        if trimmedNames.contains(where: { $0.isEmpty }) { return false }
-        for index in stations.indices where timeIsInvalid(index) {
-            return false
-        }
-        return true
+    private var trainSuggestions: [ScheduleTemplate] {
+        guard focus == .train else { return [] }
+        guard trimmedTrain.count >= 2 else { return [] }
+        return ScheduleCatalog.suggestTrains(trimmedTrain, limit: NewTripMetrics.trainSuggestionLimit)
     }
 
-    private func timeIsInvalid(_ index: Int) -> Bool {
-        guard index > 0 else { return false }
-        return stations[index].arrival < stations[index - 1].departure
+    private var hasTrainSuggestions: Bool {
+        !trainSuggestions.isEmpty
     }
 
-    private func showsIssue(_ index: Int) -> Bool {
-        guard touched.contains(stations[index].id) else { return false }
-        if trimmedNames[index].isEmpty { return true }
-        return timeIsInvalid(index)
+    private var selectedTrain: ScheduleTemplate? {
+        guard let pickedTrain, pickedTrain.trainNumber == trimmedTrain else { return nil }
+        return pickedTrain
+    }
+
+    private var showsTrainFootnote: Bool {
+        guard trimmedTrain.count >= 2 else { return false }
+        guard !hasTrainSuggestions else { return false }
+        return ScheduleCatalog.template(for: trimmedTrain) == nil
+    }
+
+    private var fromSuggestions: [StationEntry] {
+        stationSuggestions(for: fromQuery, target: .from)
+    }
+
+    private var toSuggestions: [StationEntry] {
+        stationSuggestions(for: toQuery, target: .to)
+    }
+
+    private func stationSuggestions(for query: String, target: NewTripField) -> [StationEntry] {
+        guard focus == target else { return [] }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else { return [] }
+        return StationCatalog.suggest(trimmed, limit: NewTripMetrics.suggestionLimit)
+    }
+
+    private var hasStationSuggestions: Bool {
+        !fromSuggestions.isEmpty || !toSuggestions.isEmpty
+    }
+
+    private var isManualFieldFocused: Bool {
+        guard let focus else { return false }
+        if case .manual = focus { return true }
+        return false
+    }
+
+    private var resolvedFrom: StationEntry? {
+        let query = fromQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        if let fromStation, fromStation.name == query { return fromStation }
+        return StationCatalog.exact(query)
+    }
+
+    private var resolvedTo: StationEntry? {
+        let query = toQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        if let toStation, toStation.name == query { return toStation }
+        return StationCatalog.exact(query)
+    }
+
+    private var matchedTemplate: ScheduleTemplate? {
+        guard trimmedTrain.count >= 2 else { return nil }
+        let from = resolvedFrom?.name ?? fromQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let to = resolvedTo?.name ?? toQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !from.isEmpty, !to.isEmpty else { return nil }
+        return ScheduleCatalog.match(trainNumber: trimmedTrain, from: from, to: to)
+    }
+
+    private var showsManualEditor: Bool {
+        guard matchedTemplate == nil else { return false }
+        let from = fromQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let to = toQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !from.isEmpty && !to.isEmpty
+    }
+
+    private var scheduleTrip: Trip? {
+        guard let template = matchedTemplate else { return nil }
+        return TripBuilder.makeTrip(template: template, departure: date)
+    }
+
+    private var scheduleStationCount: Int {
+        if isEditingTimes, !editedStops.isEmpty { return editedStops.count }
+        return scheduleTrip?.stations.count ?? 0
+    }
+
+    private var scheduleDurationText: String {
+        guard let trip = scheduleTrip,
+              let first = trip.firstDeparture,
+              let last = trip.lastArrival
+        else { return "—" }
+
+        let minutes = max(0, Int(last.timeIntervalSince(first) / 60))
+        let hours = minutes / 60
+        let remainder = minutes % 60
+        if hours == 0 { return "\(remainder) мин" }
+        if remainder == 0 { return "\(hours) ч" }
+        return "\(hours) ч \(remainder) мин"
+    }
+
+    private var canStart: Bool {
+        buildTrip() != nil
     }
 
     // MARK: Actions
 
-    private func addStation() {
-        let timeZoneID = stations.first?.timeZoneID ?? "Europe/Moscow"
-        let base = stations.last?.departure ?? NewTripScreen.roundedTime(now)
-        let arrival = base.addingTimeInterval(30 * 60)
-        let departure = arrival.addingTimeInterval(2 * 60)
-        stations.append(
-            DraftStation(name: "", arrival: arrival, departure: departure, timeZoneID: timeZoneID)
+    private func pickTrain(_ template: ScheduleTemplate) {
+        trainNumber = template.trainNumber
+        pickedTrain = template
+
+        if let first = template.stops.first {
+            fromQuery = first.name
+            fromStation = StationCatalog.exact(first.name)
+        }
+
+        if let last = template.stops.last {
+            toQuery = last.name
+            toStation = StationCatalog.exact(last.name)
+        }
+
+        let minutes = template.stops.first?.departureOffset
+            ?? template.stops.first?.arrivalOffset
+            ?? 0
+        if minutes > 0 {
+            date = ntDate(minutesAfterMidnight: minutes, on: date)
+        }
+
+        focus = nil
+        Haptics.selection()
+    }
+
+    private func pickStation(_ entry: StationEntry, target: NewTripField) {
+        switch target {
+        case .from:
+            fromQuery = entry.name
+            fromStation = entry
+        case .to:
+            toQuery = entry.name
+            toStation = entry
+        case .train, .manual:
+            break
+        }
+
+        focus = nil
+        Haptics.selection()
+    }
+
+    private func beginTimeEditing() {
+        guard let trip = scheduleTrip else { return }
+        editedStops = trip.stations.map { station in
+            ScheduleStationDraft(
+                id: station.id,
+                name: station.name,
+                timeZoneID: station.timeZoneID,
+                isTechnical: station.isTechnical,
+                arrival: station.arrival ?? station.departure ?? now,
+                departure: station.departure ?? station.arrival ?? now
+            )
+        }
+        withAnimation(.easeOut(duration: NewTripMetrics.animation)) {
+            isEditingTimes = true
+        }
+        focus = nil
+        Haptics.selection()
+    }
+
+    private func restoreSchedule() {
+        withAnimation(.easeOut(duration: NewTripMetrics.animation)) {
+            isEditingTimes = false
+        }
+        editedStops = []
+        Haptics.selection()
+    }
+
+    private func clearTimeEdits() {
+        isEditingTimes = false
+        editedStops = []
+    }
+
+    private func addManualStop() {
+        let base = manualStops.last?.departure ?? date
+        let arrival = base.addingTimeInterval(45 * 60)
+        manualStops.append(
+            ManualStationDraft(
+                name: "",
+                timeZoneID: manualStops.last?.timeZoneID ?? resolvedFrom?.timeZoneID ?? "Europe/Moscow",
+                arrival: arrival,
+                departure: arrival.addingTimeInterval(5 * 60)
+            )
         )
+        Haptics.selection()
+    }
+
+    private func syncManualStops() {
+        let base = NewTripScreen.roundedTime(now)
+        let fromName = resolvedFrom?.name ?? fromQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let toName = resolvedTo?.name ?? toQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fromZone = resolvedFrom?.timeZoneID ?? "Europe/Moscow"
+        let toZone = resolvedTo?.timeZoneID ?? fromZone
+
+        manualStops = [
+            ManualStationDraft(
+                name: fromName,
+                timeZoneID: fromZone,
+                arrival: base,
+                departure: base.addingTimeInterval(5 * 60)
+            ),
+            ManualStationDraft(
+                name: toName,
+                timeZoneID: toZone,
+                arrival: base.addingTimeInterval(3 * 60 * 60),
+                departure: base.addingTimeInterval(3 * 60 * 60 + 5 * 60)
+            ),
+        ]
     }
 
     private func submit() {
-        guard canSubmit else { return }
-        focusedStation = nil
-        trainFieldFocused = false
+        guard let trip = buildTrip() else { return }
+        focus = nil
         Haptics.impact()
-        onStart(makeTrip())
+        onStart(trip)
         dismiss()
     }
 
     // MARK: Build
 
-    private func makeTrip() -> Trip {
+    private func buildTrip() -> Trip? {
+        if let template = matchedTemplate {
+            if isEditingTimes {
+                return editedTrip()
+            }
+            return TripBuilder.makeTrip(template: template, departure: date)
+        }
+        return manualDraftTrip()
+    }
+
+    private func editedTrip() -> Trip? {
+        guard editedStops.count >= 2 else { return nil }
+        let lastIndex = editedStops.count - 1
+
+        let stations: [Station] = editedStops.enumerated().map { pair in
+            let index = pair.offset
+            let stop = pair.element
+            return Station(
+                id: stop.id,
+                name: stop.name,
+                timeZoneID: stop.timeZoneID,
+                arrival: index == 0 ? nil : stop.arrival,
+                departure: index == lastIndex ? nil : stop.departure,
+                platform: .unknown,
+                note: nil,
+                isTechnical: stop.isTechnical
+            )
+        }
+
+        guard let first = stations.first else { return nil }
+        let start = first.departure ?? first.arrival ?? date
+        return Trip(trainNumber: trimmedTrain, startDate: start, stations: stations)
+    }
+
+    private func manualDraftTrip() -> Trip? {
+        guard showsManualEditor else { return nil }
+        guard !trimmedTrain.isEmpty else { return nil }
+        guard manualStops.count >= 2 else { return nil }
+
         let calendar = Calendar.current
-        var previous = calendar.startOfDay(for: date)
         var built: [Station] = []
+        var previous: Date?
 
-        for (index, draft) in stations.enumerated() {
-            var arrival = combine(date, draft.arrival)
-            var departure = combine(date, draft.departure)
+        for (index, row) in manualStops.enumerated() {
+            let name = row.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return nil }
 
-            if index > 0, arrival < previous {
-                arrival = calendar.date(byAdding: .day, value: 1, to: arrival) ?? arrival
-            }
-            if index > 0, departure < previous {
-                departure = calendar.date(byAdding: .day, value: 1, to: departure) ?? departure
-            }
-            if departure < arrival {
+            var arrival = ntCombine(day: date, time: row.arrival)
+            var departure = ntCombine(day: date, time: row.departure)
+
+            if let previous {
+                if arrival < previous {
+                    arrival = calendar.date(byAdding: .day, value: 1, to: arrival) ?? arrival
+                }
+                if departure < arrival {
+                    departure = arrival
+                }
+            } else if departure < arrival {
                 departure = arrival
             }
             previous = departure
 
             let isFirst = index == 0
-            let isLast = index == stations.count - 1
+            let isLast = index == manualStops.count - 1
+
             built.append(
                 Station(
-                    id: draft.id,
-                    name: draft.name.trimmingCharacters(in: .whitespacesAndNewlines),
-                    timeZoneID: draft.timeZoneID,
+                    name: name,
+                    timeZoneID: row.timeZoneID,
                     arrival: isFirst ? nil : arrival,
                     departure: isLast ? nil : departure,
                     platform: .unknown,
@@ -357,130 +840,193 @@ struct NewTripScreen: View {
             )
         }
 
-        let startDate = built.first?.departure
-            ?? built.first?.arrival
-            ?? calendar.startOfDay(for: date)
-
-        return Trip(
-            trainNumber: trainNumber.trimmingCharacters(in: .whitespacesAndNewlines),
-            startDate: startDate,
-            stations: built
-        )
-    }
-
-    private func combine(_ day: Date, _ time: Date) -> Date {
-        let calendar = Calendar.current
-        let dayParts = calendar.dateComponents([.year, .month, .day], from: day)
-        let timeParts = calendar.dateComponents([.hour, .minute], from: time)
-        var parts = DateComponents()
-        parts.year = dayParts.year
-        parts.month = dayParts.month
-        parts.day = dayParts.day
-        parts.hour = timeParts.hour
-        parts.minute = timeParts.minute
-        return calendar.date(from: parts) ?? day
-    }
-
-    // MARK: Formatting
-
-    private func cityName(_ timeZoneID: String) -> String {
-        switch timeZoneID {
-        case "Europe/Moscow": return "Москва"
-        case "Europe/Saratov": return "Саратов"
-        case "Asia/Yekaterinburg": return "Екатеринбург"
-        default: return timeZoneID.split(separator: "/").last.map(String.init) ?? timeZoneID
-        }
-    }
-
-    private func zoneLabel(_ timeZoneID: String, at date: Date) -> String {
-        let timeZone = TimeZone(identifier: timeZoneID) ?? TimeZone.current
-        let seconds = timeZone.secondsFromGMT(for: date)
-        let hours = seconds / 3600
-        let minutes = abs(seconds % 3600) / 60
-        let sign = hours >= 0 ? "+" : "−"
-        if minutes == 0 {
-            return "UTC\(sign)\(abs(hours))"
-        }
-        return "UTC\(sign)\(abs(hours)):\(String(format: "%02d", minutes))"
+        guard let first = built.first else { return nil }
+        let start = first.departure ?? first.arrival ?? date
+        return Trip(trainNumber: trimmedTrain, startDate: start, stations: built)
     }
 
     // MARK: Defaults
 
-    private static func initialStations(base: Date) -> [DraftStation] {
-        let firstArrival = base.addingTimeInterval(40 * 60)
-        let firstDeparture = firstArrival.addingTimeInterval(2 * 60)
-        return [
-            DraftStation(name: "", arrival: base, departure: base),
-            DraftStation(name: "", arrival: firstArrival, departure: firstDeparture),
-        ]
-    }
-
-    private static func roundedTime(_ date: Date) -> Date {
+    private static func roundedTime(_ value: Date) -> Date {
         let calendar = Calendar.current
-        var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: value)
         let minute = parts.minute ?? 0
         parts.minute = minute + (5 - minute % 5) % 5
         parts.second = 0
-        return calendar.date(from: parts) ?? date
+        return calendar.date(from: parts) ?? value
+    }
+
+    private static func initialManualStops(base: Date) -> [ManualStationDraft] {
+        [
+            ManualStationDraft(
+                name: "",
+                timeZoneID: "Europe/Moscow",
+                arrival: base,
+                departure: base.addingTimeInterval(5 * 60)
+            ),
+            ManualStationDraft(
+                name: "",
+                timeZoneID: "Europe/Moscow",
+                arrival: base.addingTimeInterval(3 * 60 * 60),
+                departure: base.addingTimeInterval(3 * 60 * 60 + 5 * 60)
+            ),
+        ]
     }
 }
 
-// MARK: - Row
+// MARK: - Editable schedule row
 
-private struct DraftStationRow: View {
-    @Binding var station: DraftStation
-
+private struct ScheduleStopEditRow: View {
+    @Binding var stop: ScheduleStationDraft
     let isFirst: Bool
     let isLast: Bool
-    let showsIssue: Bool
-    let cityLabel: String
-    let zoneLabel: String
-    let focus: FocusState<UUID?>.Binding
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: Theme.Space.m) {
-                HStack(spacing: Theme.Space.m) {
-                    TextField("Название станции", text: $station.name)
-                        .font(Theme.Typo.body)
-                        .foregroundStyle(Theme.Color.textPrimary)
-                        .tint(Theme.Color.accent)
-                        .focused(focus, equals: station.id)
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            HStack(spacing: Theme.Space.s) {
+                Text(stop.name)
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.Color.textPrimary)
+                    .lineLimit(1)
 
-                    Chip(text: "\(cityLabel) \(zoneLabel)")
+                if stop.isTechnical {
+                    Chip(text: "техническая", tone: .neutral)
                 }
 
-                HStack(alignment: .bottom, spacing: Theme.Space.l) {
-                    timeSlot("Прибытие", date: $station.arrival, available: !isFirst)
-                    timeSlot("Отправление", date: $station.departure, available: !isLast)
-                }
-
-                if showsIssue {
-                    Text("Укажи название и время")
-                        .font(Theme.Typo.footnote)
-                        .foregroundStyle(Theme.Color.late)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: NewTripMetrics.rowMinHeight, alignment: .leading)
-            .padding(Theme.Space.l)
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-                    .strokeBorder(Theme.Color.late, lineWidth: NewTripMetrics.border)
-                    .padding(3)
-                    .opacity(showsIssue ? 1 : 0)
-                    .allowsHitTesting(false)
+                Spacer(minLength: 0)
             }
 
-            if !isLast {
-                Rectangle()
-                    .fill(Theme.Color.separator)
-                    .frame(height: NewTripMetrics.border)
-                    .padding(.leading, Theme.Space.l)
+            HStack(spacing: Theme.Space.l) {
+                if !isFirst {
+                    HourMinuteField(title: "Прибытие", value: stop.arrival) { newValue in
+                        stop.arrival = stop.arrival.mergingTime(from: newValue)
+                    }
+                }
+
+                if !isLast {
+                    HourMinuteField(title: "Отправление", value: stop.departure) { newValue in
+                        stop.departure = stop.departure.mergingTime(from: newValue)
+                    }
+                }
             }
         }
     }
+}
 
-    private func timeSlot(_ title: String, date: Binding<Date>, available: Bool) -> some View {
+// MARK: - Manual station row
+
+private struct ManualStopRow: View {
+    @Binding var stop: ManualStationDraft
+    let isFirst: Bool
+    let isLast: Bool
+    var focus: FocusState<NewTripField?>.Binding
+
+    private var trimmedName: String {
+        stop.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var suggestions: [StationEntry] {
+        guard focus.wrappedValue == .manual(stop.id) else { return [] }
+        guard trimmedName.count >= 2 else { return [] }
+        return StationCatalog.suggest(trimmedName, limit: 6)
+    }
+
+    private var resolved: StationEntry? {
+        StationCatalog.exact(trimmedName)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            stationInput
+
+            if let resolved {
+                HStack(spacing: Theme.Space.s) {
+                    Chip(text: "\(ntCityName(resolved.timeZoneID)) \(ntZoneLabel(resolved.timeZoneID))")
+                    Spacer(minLength: 0)
+                }
+            }
+
+            HStack(spacing: Theme.Space.l) {
+                if !isFirst {
+                    HourMinuteField(title: "Прибытие", value: stop.arrival) { newValue in
+                        stop.arrival = stop.arrival.mergingTime(from: newValue)
+                    }
+                }
+
+                if !isLast {
+                    HourMinuteField(title: "Отправление", value: stop.departure) { newValue in
+                        stop.departure = stop.departure.mergingTime(from: newValue)
+                    }
+                }
+            }
+        }
+        .padding(Theme.Space.l)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .fill(Theme.Color.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
+        )
+        .zIndex(suggestions.isEmpty ? 0 : 1)
+    }
+
+    private var stationInput: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TextField("Название станции", text: $stop.name)
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.Color.textPrimary)
+                .tint(Theme.Color.accent)
+                .focused(focus, equals: .manual(stop.id))
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.words)
+                .submitLabel(.done)
+        }
+        .padding(.horizontal, Theme.Space.m)
+        .frame(
+            maxWidth: .infinity,
+            minHeight: NewTripMetrics.manualInputHeight,
+            alignment: .leading
+        )
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                .fill(Theme.Color.surface2)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
+        )
+        .overlay(alignment: .top) {
+            if !suggestions.isEmpty {
+                ntSuggestionCard {
+                    ForEach(suggestions.indices, id: \.self) { index in
+                        let entry = suggestions[index]
+                        Button {
+                            stop.name = entry.name
+                            stop.timeZoneID = entry.timeZoneID
+                            focus.wrappedValue = nil
+                            Haptics.selection()
+                        } label: {
+                            ntStationSuggestionRow(entry)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, NewTripMetrics.manualInputHeight + NewTripMetrics.dropdownGap)
+            }
+        }
+    }
+}
+
+// MARK: - Time field
+
+private struct HourMinuteField: View {
+    let title: LocalizedStringKey
+    let value: Date
+    let onChange: (Date) -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(Theme.Typo.caption)
@@ -488,44 +1034,151 @@ private struct DraftStationRow: View {
                 .tracking(0.6)
                 .foregroundStyle(Theme.Color.textTertiary)
 
-            if available {
-                DatePicker("", selection: date, displayedComponents: .hourAndMinute)
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .environment(\.locale, Locale(identifier: "ru_RU"))
-            } else {
-                Text("—")
-                    .font(Theme.Typo.subhead)
-                    .foregroundStyle(Theme.Color.textTertiary)
-                    .frame(height: 32, alignment: .leading)
-            }
+            DatePicker(
+                "",
+                selection: Binding(get: { value }, set: onChange),
+                displayedComponents: .hourAndMinute
+            )
+            .labelsHidden()
+            .datePickerStyle(.compact)
+            .environment(\.locale, Locale(identifier: "ru_RU"))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-// MARK: - Row background
+// MARK: - Shared pieces
 
-private struct StationRowShape: Shape {
-    let isFirst: Bool
-    let isLast: Bool
+private func ntSuggestionCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    VStack(spacing: 0) {
+        content()
+    }
+    .background(
+        RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+            .fill(Theme.Color.surface)
+    )
+    .overlay(
+        RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+            .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
+    )
+    .shadow(color: Theme.Color.bgBottom.opacity(0.55), radius: 18, x: 0, y: 8)
+}
 
-    func path(in rect: CGRect) -> Path {
-        let radius = Theme.Radius.card
-        var corners: UIRectCorner = []
-        if isFirst {
-            corners.insert(.topLeft)
-            corners.insert(.topRight)
-        }
-        if isLast {
-            corners.insert(.bottomLeft)
-            corners.insert(.bottomRight)
-        }
-        let path = UIBezierPath(
-            roundedRect: rect,
-            byRoundingCorners: corners,
-            cornerRadii: CGSize(width: radius, height: radius)
-        )
-        return Path(path.cgPath)
+private func ntStationSuggestionRow(_ entry: StationEntry) -> some View {
+    HStack(spacing: Theme.Space.m) {
+        Text(entry.name)
+            .font(Theme.Typo.body)
+            .foregroundStyle(Theme.Color.textPrimary)
+            .lineLimit(1)
+
+        Spacer(minLength: 0)
+
+        Text("\(ntCityName(entry.timeZoneID)) \(ntZoneLabel(entry.timeZoneID))")
+            .font(Theme.Typo.footnote)
+            .foregroundStyle(Theme.Color.textTertiary)
+    }
+    .padding(.horizontal, Theme.Space.l)
+    .padding(.vertical, Theme.Space.m)
+    .contentShape(Rectangle())
+}
+
+// MARK: - Formatting
+
+private let ntReferenceDate = Date(timeIntervalSince1970: 1_700_000_000)
+
+private let ntTimeFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "ru_RU")
+    formatter.dateFormat = "HH:mm"
+    return formatter
+}()
+
+private let ntCityNames: [String: String] = [
+    "Europe/Moscow": "Москва",
+    "Europe/Kaliningrad": "Калининград",
+    "Europe/Samara": "Самара",
+    "Europe/Saratov": "Саратов",
+    "Europe/Volgograd": "Волгоград",
+    "Europe/Ulyanovsk": "Ульяновск",
+    "Europe/Astrakhan": "Астрахань",
+    "Europe/Kirov": "Киров",
+    "Asia/Yekaterinburg": "Екатеринбург",
+    "Asia/Omsk": "Омск",
+    "Asia/Novosibirsk": "Новосибирск",
+    "Asia/Barnaul": "Барнаул",
+    "Asia/Tomsk": "Томск",
+    "Asia/Krasnoyarsk": "Красноярск",
+    "Asia/Irkutsk": "Иркутск",
+    "Asia/Chita": "Чита",
+    "Asia/Yakutsk": "Якутск",
+    "Asia/Vladivostok": "Владивосток",
+    "Asia/Magadan": "Магадан",
+    "Asia/Sakhalin": "Южно-Сахалинск",
+    "Asia/Kamchatka": "Петропавловск-Камчатский",
+]
+
+private func ntCityName(_ timeZoneID: String) -> String {
+    if let city = ntCityNames[timeZoneID] { return city }
+    return timeZoneID.split(separator: "/").last.map(String.init) ?? timeZoneID
+}
+
+private func ntZoneLabel(_ timeZoneID: String) -> String {
+    let zone = TimeZone(identifier: timeZoneID) ?? TimeZone.current
+    let seconds = zone.secondsFromGMT(for: ntReferenceDate)
+    let hours = seconds / 3600
+    let minutes = abs(seconds % 3600) / 60
+    let sign = hours >= 0 ? "+" : "−"
+    if minutes == 0 {
+        return "UTC\(sign)\(abs(hours))"
+    }
+    return "UTC\(sign)\(abs(hours)):\(String(format: "%02d", minutes))"
+}
+
+private func ntTimeText(_ value: Date?, timeZoneID: String) -> String {
+    guard let value else { return "—" }
+    ntTimeFormatter.timeZone = TimeZone(identifier: timeZoneID) ?? TimeZone.current
+    return ntTimeFormatter.string(from: value)
+}
+
+private func ntStationWord(_ count: Int) -> String {
+    let tens = count % 100
+    if tens >= 11 && tens <= 14 { return "станций" }
+    switch count % 10 {
+    case 1: return "станция"
+    case 2, 3, 4: return "станции"
+    default: return "станций"
+    }
+}
+
+private func ntCombine(day: Date, time: Date) -> Date {
+    let calendar = Calendar.current
+    let dayParts = calendar.dateComponents([.year, .month, .day], from: day)
+    let timeParts = calendar.dateComponents([.hour, .minute], from: time)
+
+    var parts = DateComponents()
+    parts.year = dayParts.year
+    parts.month = dayParts.month
+    parts.day = dayParts.day
+    parts.hour = timeParts.hour
+    parts.minute = timeParts.minute
+    return calendar.date(from: parts) ?? day
+}
+
+private func ntDate(minutesAfterMidnight minutes: Int, on day: Date) -> Date {
+    let calendar = Calendar.current
+    let start = calendar.startOfDay(for: day)
+    return calendar.date(byAdding: .minute, value: minutes, to: start) ?? day
+}
+
+private extension Date {
+    /// Переносит часы и минуты из другого значения, сохраняя календарный день.
+    func mergingTime(from other: Date) -> Date {
+        let calendar = Calendar.current
+        let time = calendar.dateComponents([.hour, .minute], from: other)
+
+        var parts = calendar.dateComponents([.year, .month, .day, .second], from: self)
+        parts.hour = time.hour
+        parts.minute = time.minute
+        return calendar.date(from: parts) ?? self
     }
 }

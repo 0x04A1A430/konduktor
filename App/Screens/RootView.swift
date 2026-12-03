@@ -36,7 +36,6 @@ struct RootView: View {
             }
         }
         .tint(Theme.Color.accent)
-        .preferredColorScheme(.dark)
         .fullScreenCover(isPresented: $store.isShowingNewTrip, onDismiss: {
             store.isShowingNewTrip = false
         }) {

@@ -81,8 +81,9 @@ struct Chip: View {
         }
         .foregroundStyle(tone.foreground)
         .padding(.horizontal, ChipMetrics.hPadding)
-        .frame(height: ChipMetrics.height)
+        .frame(minHeight: ChipMetrics.height)
         .background(Capsule().fill(tone.background))
+        .overlay(Capsule().strokeBorder(Theme.Color.stroke, lineWidth: 1))
         .contentShape(Capsule())
     }
 }

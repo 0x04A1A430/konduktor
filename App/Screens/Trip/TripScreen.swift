@@ -9,6 +9,9 @@ struct TripScreen: View {
 
     @State private var isPillVisible = false
     @State private var didAutoScroll = false
+    @State private var isConfirmingEnd = false
+
+    @AppStorage(StorageKey.hintWidget) private var hintWidgetDismissed = false
 
     init(showSeconds: Bool = true) {
         self.showSeconds = showSeconds
@@ -26,6 +29,14 @@ struct TripScreen: View {
             }
         }
         .screenBackground()
+        .alert("Завершить рейс?", isPresented: $isConfirmingEnd) {
+            Button("Завершить", role: .destructive) {
+                store.endTrip()
+            }
+            Button("Отмена", role: .cancel) { }
+        } message: {
+            Text("Рейс уйдёт в историю, напоминания отключатся.")
+        }
     }
 
     // MARK: - Content
@@ -37,6 +48,7 @@ struct TripScreen: View {
                     header(runtime)
                     hero(runtime)
                     infoCards(runtime)
+                    hintCard
                     routeCard(runtime)
                 }
                 .padding(.horizontal, Theme.Space.screen)
@@ -81,10 +93,38 @@ struct TripScreen: View {
                     .lineLimit(1)
             }
             Spacer(minLength: Theme.Space.s)
-            StatusChip(delayMinutes: runtime.delay?.minutes ?? 0) {
-                store.isShowingDelaySheet = true
+            HStack(spacing: Theme.Space.xs) {
+                StatusChip(delayMinutes: runtime.delay?.minutes ?? 0) {
+                    store.isShowingDelaySheet = true
+                }
+                tripMenu
             }
         }
+    }
+
+    /// Меню действий рейса: завершение и правка задержки.
+    private var tripMenu: some View {
+        Menu {
+            Button(role: .destructive) {
+                Haptics.selection()
+                isConfirmingEnd = true
+            } label: {
+                Label("Завершить рейс", systemImage: "flag.checkered")
+            }
+            Button {
+                Haptics.selection()
+                store.isShowingDelaySheet = true
+            } label: {
+                Label("Изменить задержку", systemImage: "clock.badge.exclamationmark")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(Metrics.menuFont)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(width: Metrics.menuHit, height: Metrics.menuHit)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Действия рейса")
     }
 
     private func routeSubhead(_ runtime: TripRuntime) -> String {
@@ -187,6 +227,23 @@ struct TripScreen: View {
             return stationRuntime(runtime, at: runtime.currentIndex)
         case .finished:
             return runtime.stations.last
+        }
+    }
+
+    // MARK: - Hint
+
+    /// Подсказка про виджет: HintCard сам хранит флаг по ключу StorageKey.hintWidget.
+    /// Внешний guard нужен, чтобы после закрытия не оставалось вертикального отступа.
+    @ViewBuilder
+    private var hintCard: some View {
+        if !hintWidgetDismissed {
+            HintCard(
+                title: "Виджет на экране блокировки",
+                message: "Долгое нажатие на экране блокировки → Настроить → Konduktor",
+                symbol: "lock.rectangle",
+                storageKey: StorageKey.hintWidget
+            )
+            .padding(.top, Theme.Space.m)
         }
     }
 
@@ -347,6 +404,8 @@ private enum Metrics {
     static let valueSymbolFont = Font.system(size: 17, weight: .semibold)
     static let valueScale: CGFloat = 0.7
     static let infoCardHeight: CGFloat = 72
+    static let menuFont = Font.system(size: 20, weight: .regular)
+    static let menuHit: CGFloat = 28
 
     static let autoScrollDelay: UInt64 = 70_000_000
     static let scrollAnimation: Double = 0.4

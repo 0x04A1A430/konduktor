@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Hex
 
@@ -11,37 +12,95 @@ extension Color {
     }
 }
 
+// MARK: - Adaptive color
+
+/// Цвет, который сам переключается между светлой и тёмной схемой
+/// (UIColor dynamic provider, iOS 13+, работает и в виджете).
+func adaptiveColor(
+    light: UInt32, lightAlpha: Double = 1,
+    dark: UInt32, darkAlpha: Double = 1
+) -> Color {
+    Color(UIColor { traits in
+        let isDark = traits.userInterfaceStyle == .dark
+        let hex = isDark ? dark : light
+        let alpha = isDark ? darkAlpha : lightAlpha
+        return UIColor(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: CGFloat(alpha)
+        )
+    })
+}
+
 // MARK: - Theme
 
+/// Две согласованные семьи: графитовая тёмная и тёплая светлая.
+/// Один акцент — приглушённый янтарь. Все цвета приложения живут только здесь.
 enum Theme {
 
     enum Color {
-        static let bgTop = SwiftUI.Color(hex: 0x181C25)
-        static let bgBottom = SwiftUI.Color(hex: 0x11141B)
+        // Фон
+        static let bgTop = adaptiveColor(light: 0xF4F3F1, dark: 0x232323)
+        static let bgBottom = adaptiveColor(light: 0xEAE7E2, dark: 0x161616)
 
-        static let glowAccent = SwiftUI.Color(hex: 0xF2B25C, opacity: 0.08)
-        static let glowBlue = SwiftUI.Color(hex: 0x5B7CFA, opacity: 0.08)
+        // Свечения: янтарный ореол + очень слабый тёплый нейтральный свет.
+        static let glowAccent = adaptiveColor(
+            light: 0xB07A28, lightAlpha: 0.05,
+            dark: 0xE3B267, darkAlpha: 0.07
+        )
+        static let glowBlue = adaptiveColor(
+            light: 0x8A8578, lightAlpha: 0.04,
+            dark: 0xE8DCC8, darkAlpha: 0.04
+        )
 
-        static let surface = SwiftUI.Color(hex: 0x1E232E)
-        static let surface2 = SwiftUI.Color(hex: 0x272D3A)
-        static let surface3 = SwiftUI.Color(hex: 0x323949)
-        static let sheet = SwiftUI.Color(hex: 0x1A1E28)
+        // Поверхности
+        static let surface = adaptiveColor(light: 0xFFFFFF, dark: 0x2E2E2E)
+        static let surface2 = adaptiveColor(light: 0xFAFAF8, dark: 0x383838)
+        static let surface3 = adaptiveColor(light: 0xF0EFEC, dark: 0x424242)
+        static let sheet = adaptiveColor(light: 0xFBFBF9, dark: 0x262626)
 
-        static let stroke = SwiftUI.Color(hex: 0xFFFFFF, opacity: 0.08)
-        static let separator = SwiftUI.Color(hex: 0xFFFFFF, opacity: 0.07)
+        // Линии: белый на тёмном, чёрный на светлом.
+        static let stroke = adaptiveColor(
+            light: 0x000000, lightAlpha: 0.09,
+            dark: 0xFFFFFF, darkAlpha: 0.10
+        )
+        static let separator = adaptiveColor(
+            light: 0x000000, lightAlpha: 0.06,
+            dark: 0xFFFFFF, darkAlpha: 0.07
+        )
 
-        static let textPrimary = SwiftUI.Color(hex: 0xEEF0F5)
-        static let textSecondary = SwiftUI.Color(hex: 0xA3AABB)
-        static let textTertiary = SwiftUI.Color(hex: 0x6E7688)
+        // Текст
+        static let textPrimary = adaptiveColor(light: 0x1B1B1A, dark: 0xF3F3F2)
+        static let textSecondary = adaptiveColor(light: 0x5E5E5B, dark: 0xA6A6A4)
+        static let textTertiary = adaptiveColor(light: 0x8C8C88, dark: 0x71716F)
 
-        static let accent = SwiftUI.Color(hex: 0xF2B25C)
-        static let accentSoft = SwiftUI.Color(hex: 0xF2B25C, opacity: 0.16)
-        static let onAccent = SwiftUI.Color(hex: 0x231703)
+        // Единственный акцент: приглушённый янтарь.
+        // На светлом он темнее, чтобы текст читался и подпись на заливке оставалась контрастной.
+        static let accent = adaptiveColor(light: 0x96631A, dark: 0xE3B267)
+        static let accentSoft = adaptiveColor(
+            light: 0x96631A, lightAlpha: 0.12,
+            dark: 0xE3B267, darkAlpha: 0.14
+        )
+        static let onAccent = adaptiveColor(light: 0xFFF8EC, dark: 0x241A08)
 
-        static let ok = SwiftUI.Color(hex: 0x5FD39A)
-        static let okSoft = SwiftUI.Color(hex: 0x5FD39A, opacity: 0.16)
-        static let late = SwiftUI.Color(hex: 0xFF7A7A)
-        static let lateSoft = SwiftUI.Color(hex: 0xFF7A7A, opacity: 0.16)
+        // Статусы
+        static let ok = adaptiveColor(light: 0x2E7D57, dark: 0x7BC79B)
+        static let okSoft = adaptiveColor(
+            light: 0x2E7D57, lightAlpha: 0.12,
+            dark: 0x7BC79B, darkAlpha: 0.14
+        )
+        static let late = adaptiveColor(light: 0xB23B36, dark: 0xE08A84)
+        static let lateSoft = adaptiveColor(
+            light: 0xB23B36, lightAlpha: 0.12,
+            dark: 0xE08A84, darkAlpha: 0.14
+        )
+
+        /// Тень карточек и героя: тяжёлая в темноте, лёгкая на светлом.
+        static let heroShadow = adaptiveColor(
+            light: 0x000000, lightAlpha: 0.12,
+            dark: 0x000000, darkAlpha: 0.35
+        )
     }
 
     enum Space {
@@ -74,6 +133,74 @@ enum Theme {
         static let caption = Font.system(size: 12, weight: .semibold)
         static let time = Font.system(size: 15, weight: .semibold).monospacedDigit()
     }
+
+    /// Настройка темы в приложении.
+    enum Appearance: String, CaseIterable, Identifiable {
+        case system
+        case light
+        case dark
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .system: return "Системная"
+            case .light: return "Светлая"
+            case .dark: return "Тёмная"
+            }
+        }
+
+        var colorScheme: ColorScheme? {
+            switch self {
+            case .system: return nil
+            case .light: return .light
+            case .dark: return .dark
+            }
+        }
+
+        /// Значение из хранилища ("system"/"light"/"dark") → схема.
+        static func apply(_ raw: String) -> ColorScheme? {
+            Appearance(rawValue: raw)?.colorScheme
+        }
+    }
+
+    /// Служебные оттенки для градиентов (не входят в публичный набор токенов).
+    fileprivate enum CardPalette {
+        /// Верх карточки: на тёмном — лёгкий подъём к surface2, на светлом — без изменений.
+        static let cardTop = adaptiveColor(
+            light: 0xFFFFFF, lightAlpha: 0,
+            dark: 0x383838, darkAlpha: 0.40
+        )
+        /// Низ карточки: на тёмном — прозрачный, на светлом — чуть тёплая бумага.
+        static let cardBottom = adaptiveColor(
+            light: 0xE8E5DF, lightAlpha: 0.45,
+            dark: 0x383838, darkAlpha: 0
+        )
+    }
+
+    /// Общие градиенты, чтобы карточки не выглядели плоскими.
+    enum Fill {
+        /// Мягкий вертикальный подъём: surface → surface2 на 40% (в тёмной схеме).
+        static var card: LinearGradient {
+            LinearGradient(
+                colors: [CardPalette.cardTop, CardPalette.cardBottom],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+
+        /// Диагональ для крупных поверхностей (герой).
+        static var hero: LinearGradient {
+            LinearGradient(
+                colors: [
+                    Theme.Color.surface2.opacity(0.55),
+                    Theme.Color.surface3.opacity(0.35),
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+    }
 }
 
 // MARK: - Background
@@ -89,7 +216,7 @@ struct ScreenBackground: View {
             glow(Theme.Color.glowAccent)
                 .offset(x: 150, y: -300)
             glow(Theme.Color.glowBlue)
-                .offset(x: -150, y: 320)
+                .offset(x: -160, y: 340)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -99,14 +226,14 @@ struct ScreenBackground: View {
         RadialGradient(
             stops: [
                 .init(color: color, location: 0),
-                .init(color: color.opacity(0.4), location: 0.5),
+                .init(color: color.opacity(0.45), location: 0.5),
                 .init(color: color.opacity(0), location: 1),
             ],
             center: .center,
             startRadius: 0,
-            endRadius: 240
+            endRadius: 260
         )
-        .frame(width: 480, height: 480)
+        .frame(width: 520, height: 520)
     }
 }
 
@@ -117,18 +244,25 @@ extension View {
         background(ScreenBackground())
     }
 
+    /// Карточка: surface + еле заметный вертикальный градиент,
+    /// волосяная рамка и (опционально) мягкая тень под текущую схему.
     func cardStyle(elevated: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         return self
             .padding(Theme.Space.l)
-            .background(shape.fill(Theme.Color.surface))
+            .background(
+                ZStack {
+                    shape.fill(Theme.Color.surface)
+                    shape.fill(Theme.Fill.card)
+                }
+            )
             .clipShape(shape)
             .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: 1))
             .shadow(
-                color: elevated ? .black.opacity(0.35) : .clear,
-                radius: elevated ? 24 : 0,
+                color: elevated ? Theme.Color.heroShadow : .clear,
+                radius: elevated ? 26 : 0,
                 x: 0,
-                y: elevated ? 10 : 0
+                y: elevated ? 12 : 0
             )
     }
 
@@ -136,7 +270,7 @@ extension View {
         self
             .font(Theme.Typo.caption)
             .textCase(.uppercase)
-            .tracking(0.8)
+            .tracking(1.0)
             .foregroundStyle(Theme.Color.textTertiary)
             .padding(.top, Theme.Space.xxl)
             .padding(.bottom, Theme.Space.s)

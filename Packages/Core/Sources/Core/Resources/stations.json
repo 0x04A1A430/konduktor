@@ -1,0 +1,1767 @@
+[
+  {
+    "name": "Абакан",
+    "timeZoneID": "Asia/Krasnoyarsk",
+    "esr": null
+  },
+  {
+    "name": "Агрыз",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Адлер",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Александров-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Анапа",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ангарск",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Анжеро-Судженск",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Апатиты",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Арзамас-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Армавир-1-Ростовский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Архангельск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Астрахань-1",
+    "timeZoneID": "Europe/Astrakhan",
+    "esr": null
+  },
+  {
+    "name": "Астрахань-2",
+    "timeZoneID": "Europe/Astrakhan",
+    "esr": null
+  },
+  {
+    "name": "Аткарск",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Ахтубинск",
+    "timeZoneID": "Europe/Astrakhan",
+    "esr": null
+  },
+  {
+    "name": "Ачинск-1",
+    "timeZoneID": "Asia/Krasnoyarsk",
+    "esr": null
+  },
+  {
+    "name": "Бабаево",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Байкальск",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Балаково",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Балашов-Пассажирский",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Барабинск",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Барнаул",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Барыш",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Белгород",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Белово",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Белогорск",
+    "timeZoneID": "Asia/Yakutsk",
+    "esr": null
+  },
+  {
+    "name": "Беломорск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Белорецк",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Бердск",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Березники",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Беркакит",
+    "timeZoneID": "Asia/Yakutsk",
+    "esr": null
+  },
+  {
+    "name": "Бийск",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Бикин",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Благовещенск",
+    "timeZoneID": "Asia/Yakutsk",
+    "esr": null
+  },
+  {
+    "name": "Бологое-Московское",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Борзя",
+    "timeZoneID": "Asia/Chita",
+    "esr": null
+  },
+  {
+    "name": "Борисоглебск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Бородино",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Братск",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Брянск-Льговский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Брянск-Орловский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Бугуруслан",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Будённовск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Бузулук",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Валуйки",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Великие Луки",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Великий Новгород",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Вертуновка",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Верхний Баскунчак",
+    "timeZoneID": "Europe/Astrakhan",
+    "esr": null
+  },
+  {
+    "name": "Владивосток",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Владикавказ",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Владимир",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Волгоград-1",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Волгоград-2",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Волгодонская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Волжский",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Вологда-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Волховстрой-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Воркута",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Воронеж-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Воскресенск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Воткинск",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Выборг",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Вышний Волочёк",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Вяземская",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Вязники",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Вязьма",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Гагарин",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Гатчина-Варшавская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Георгиевск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Глазов",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Горячий Ключ",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Грозный",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Грязи-Воронежские",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Гурьевск-Новое",
+    "timeZoneID": "Europe/Kaliningrad",
+    "esr": null
+  },
+  {
+    "name": "Дальнереченск-1",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Данков",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Дербент",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Дзержинск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Димитровград",
+    "timeZoneID": "Europe/Ulyanovsk",
+    "esr": null
+  },
+  {
+    "name": "Дмитров",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Дно",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Дубна",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Екатеринбург-Пассажирский",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Елец",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ершов",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Ессентуки",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Железноводск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Забайкальск",
+    "timeZoneID": "Asia/Chita",
+    "esr": null
+  },
+  {
+    "name": "Зелёный Дол",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Зима",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Златоуст",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Знаменск",
+    "timeZoneID": "Europe/Kaliningrad",
+    "esr": null
+  },
+  {
+    "name": "Иваново",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ижевск",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Иловля",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Инза",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Инта",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ирбит",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Иркутск-Пассажирский",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Исилькуль",
+    "timeZoneID": "Asia/Omsk",
+    "esr": null
+  },
+  {
+    "name": "Искитим",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Йошкар-Ола",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Казань-Пассажирская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Калач-на-Дону",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Калачинская",
+    "timeZoneID": "Asia/Omsk",
+    "esr": null
+  },
+  {
+    "name": "Калининград-Пассажирский",
+    "timeZoneID": "Europe/Kaliningrad",
+    "esr": null
+  },
+  {
+    "name": "Калуга-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Калуга-2",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Каменск-Уральский",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Камень-на-Оби",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Камышин",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Канаш",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Кандалакша",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Канск-Енисейский",
+    "timeZoneID": "Asia/Krasnoyarsk",
+    "esr": null
+  },
+  {
+    "name": "Кашира-Пассажирская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Кемерово",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Кемь",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Кимры",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Кингисепп",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Кинель",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Кинешма",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Киров",
+    "timeZoneID": "Europe/Kirov",
+    "esr": null
+  },
+  {
+    "name": "Кисловодск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Клин",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Клинцы",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ковров-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Когалым",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Козельск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Коломна",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Комсомольск-на-Амуре",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Коноша",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Кострома",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Котлас-Южный",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Краснодар-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Краснодар-2",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Красноярск-Пассажирский",
+    "timeZoneID": "Asia/Krasnoyarsk",
+    "esr": null
+  },
+  {
+    "name": "Кропоткин",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Крымск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Кузнецк",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Куйбышев",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Кумертау",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Кунгур",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Курган",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Курск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ленинск-Кузнецкий",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Лесозаводск",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Лесосибирск",
+    "timeZoneID": "Asia/Krasnoyarsk",
+    "esr": null
+  },
+  {
+    "name": "Липецк",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Лиски",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Луга-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Луховицы",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Льгов",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Магадан",
+    "timeZoneID": "Asia/Magadan",
+    "esr": null
+  },
+  {
+    "name": "Магнитогорск-Пассажирский",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Майкоп",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Малая Вишера",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Малоярославец",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Мариинск",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Махачкала",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Медвежья Гора",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Междуреченск",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Миасс-1",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Микунь",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Минеральные Воды",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Минусинск",
+    "timeZoneID": "Asia/Krasnoyarsk",
+    "esr": null
+  },
+  {
+    "name": "Михайловка",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Мичуринск-Воронежский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Мичуринск-Уральский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Могоча",
+    "timeZoneID": "Asia/Chita",
+    "esr": null
+  },
+  {
+    "name": "Можайск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Можга",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Моршанск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Москва-Белорусская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Москва-Восточная",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Москва-Казанская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Москва-Киевская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Москва-Курская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Москва-Ленинградская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Москва-Павелецкая",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Москва-Рижская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Москва-Ярославская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Мурманск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Муром-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Набережные Челны",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Навля",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Нальчик",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Наро-Фоминск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Наушки",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Находка",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Невинномысская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Нелидово",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Нерюнгри-Пассажирская",
+    "timeZoneID": "Asia/Yakutsk",
+    "esr": null
+  },
+  {
+    "name": "Нижневартовск",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Нижнеудинск",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Нижний Новгород-Московский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Нижний Тагил",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Новозыбков",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Новокузнецк",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Новокуйбышевск",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Новомосковск-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Новороссийск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Новосибирск-Главный",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Новочеркасск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Новый Уренгой",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Ноябрьск-2",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Няндома",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Обнинск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ожерелье",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Окуловка",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Омск-Пассажирский",
+    "timeZoneID": "Asia/Omsk",
+    "esr": null
+  },
+  {
+    "name": "Онега",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Оренбург",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Орехово-Зуево",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Орск",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Орёл",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Остров",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Отрадный",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Павелец-Тульский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Партизанск",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Пенза-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Первоуральск",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Пермь-2",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Петровский Завод",
+    "timeZoneID": "Asia/Chita",
+    "esr": null
+  },
+  {
+    "name": "Петрозаводск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Петропавловск-Камчатский",
+    "timeZoneID": "Asia/Kamchatka",
+    "esr": null
+  },
+  {
+    "name": "Печора",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Печоры-Псковские",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Поворино",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Полярные Зори",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Порхов",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Похвистнево",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Приозерск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Прокопьевск",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Псков-Пассажирский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Пугачёв",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Пятигорск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ржев-Балтийский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Рославль-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Россошь",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ростов-Главный",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ртищево-1",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Рубцовск",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Рузаевка",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Рыбинск-Пассажирский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Рыбное",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Ряжск-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Рязань-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Рязань-2",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Савёлово",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Салават",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Салехард",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Сальск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Самара",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Санкт-Петербург-Балтийский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Санкт-Петербург-Витебский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Санкт-Петербург-Главный",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Санкт-Петербург-Ладожский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Санкт-Петербург-Финляндский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Саранск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Сарапул",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Саратов-1",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Саратов-2",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Сасово",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Сафоново",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Свободный",
+    "timeZoneID": "Asia/Yakutsk",
+    "esr": null
+  },
+  {
+    "name": "Северобайкальск",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Северодвинск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Сегежа",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Сергач",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Сергиев Посад",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Серов",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Сковородино",
+    "timeZoneID": "Asia/Yakutsk",
+    "esr": null
+  },
+  {
+    "name": "Скопин",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Слободской",
+    "timeZoneID": "Europe/Kirov",
+    "esr": null
+  },
+  {
+    "name": "Слюдянка-1",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Смоленск",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Советск",
+    "timeZoneID": "Europe/Kaliningrad",
+    "esr": null
+  },
+  {
+    "name": "Советская Гавань-Сортировочная",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Сокол",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Соликамск",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Сортавала",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Сочи",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Спасск-Дальний",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Ставрополь",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Старая Русса",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Старый Оскол",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Стерлитамак",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Сургут",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Суровикино",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Сухиничи-Главные",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Сызрань-1",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Сыктывкар",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Таганрог-Пассажирский",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Тайга",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Тайшет",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Тамань-Пассажирская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Тамбов-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Татищево",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Тверь",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Тимашевская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Тихвин",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Тихорецкая",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Тобольск",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Тольятти",
+    "timeZoneID": "Europe/Samara",
+    "esr": null
+  },
+  {
+    "name": "Томск-1",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Томск-2",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Торжок",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Троицк",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Туапсе-Пассажирская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Тула-1-Курская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Тула-Вяземская",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Тулун",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Тында",
+    "timeZoneID": "Asia/Yakutsk",
+    "esr": null
+  },
+  {
+    "name": "Тюмень",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Узловая-1",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Узуново",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Улан-Удэ",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Ульяновск-Центральный",
+    "timeZoneID": "Europe/Ulyanovsk",
+    "esr": null
+  },
+  {
+    "name": "Унеча",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Урюпинск",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Усолье-Сибирское",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Уссурийск",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Усть-Кут",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Уфа",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Ухта",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Фролово",
+    "timeZoneID": "Europe/Volgograd",
+    "esr": null
+  },
+  {
+    "name": "Хабаровск-1",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Хабаровск-2",
+    "timeZoneID": "Asia/Vladivostok",
+    "esr": null
+  },
+  {
+    "name": "Харабалинская",
+    "timeZoneID": "Europe/Astrakhan",
+    "esr": null
+  },
+  {
+    "name": "Хасавюрт",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Хилок",
+    "timeZoneID": "Asia/Chita",
+    "esr": null
+  },
+  {
+    "name": "Хоста",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Чебоксары",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Челябинск-Главный",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Черемхово",
+    "timeZoneID": "Asia/Irkutsk",
+    "esr": null
+  },
+  {
+    "name": "Черепаново",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Череповец",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Черногорск",
+    "timeZoneID": "Asia/Krasnoyarsk",
+    "esr": null
+  },
+  {
+    "name": "Черняховск",
+    "timeZoneID": "Europe/Kaliningrad",
+    "esr": null
+  },
+  {
+    "name": "Чита-1",
+    "timeZoneID": "Asia/Chita",
+    "esr": null
+  },
+  {
+    "name": "Чита-2",
+    "timeZoneID": "Asia/Chita",
+    "esr": null
+  },
+  {
+    "name": "Чудово-Московское",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Чусовой",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Шадринск",
+    "timeZoneID": "Asia/Yekaterinburg",
+    "esr": null
+  },
+  {
+    "name": "Шахты",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Шимановск",
+    "timeZoneID": "Asia/Yakutsk",
+    "esr": null
+  },
+  {
+    "name": "Шумерля",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Шуя",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Элиста",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  },
+  {
+    "name": "Энгельс-1",
+    "timeZoneID": "Europe/Saratov",
+    "esr": null
+  },
+  {
+    "name": "Юрга",
+    "timeZoneID": "Asia/Novosibirsk",
+    "esr": null
+  },
+  {
+    "name": "Ярославль-Главный",
+    "timeZoneID": "Europe/Moscow",
+    "esr": null
+  }
+]

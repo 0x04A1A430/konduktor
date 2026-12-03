@@ -53,13 +53,18 @@ struct HintCard: View {
                     .font(Theme.Typo.caption)
                     .foregroundStyle(Theme.Color.textTertiary)
                     .frame(width: Theme.Space.xxl, height: Theme.Space.xxl)
-                    .contentShape(Rectangle())
+                    .contentShape(Rectangle().inset(by: -10))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Скрыть подсказку")
         }
         .padding(Theme.Space.l)
-        .background(shape.fill(Theme.Color.surface2))
+        .background(
+            ZStack {
+                shape.fill(Theme.Color.surface2)
+                shape.fill(Theme.Fill.card)
+            }
+        )
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: 1))
         .transition(.opacity.combined(with: .scale(scale: 0.98)))

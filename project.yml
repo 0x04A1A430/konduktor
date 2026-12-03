@@ -41,7 +41,6 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        UIUserInterfaceStyle: Dark
         NSSupportsLiveActivities: true
         CFBundleURLTypes:
           - CFBundleURLName: com.example.konduktor

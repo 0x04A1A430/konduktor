@@ -1,0 +1,586 @@
+[
+  {
+    "trainNumber": "016А",
+    "routeName": "Москва-Павелецкая → Саратов-1",
+    "stops": [
+      {
+        "name": "Москва-Павелецкая",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": null,
+        "departureOffset": 0,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Рязань-1",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 142,
+        "departureOffset": 146,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Ряжск-1",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 231,
+        "departureOffset": 234,
+        "isTechnical": false,
+        "platform": "left"
+      },
+      {
+        "name": "Мичуринск-Воронежский",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 367,
+        "departureOffset": 375,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Ртищево-1",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 579,
+        "departureOffset": 584,
+        "isTechnical": false,
+        "platform": "right"
+      },
+      {
+        "name": "Вертуновка",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 658,
+        "departureOffset": 660,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Аткарск",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 709,
+        "departureOffset": 713,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Татищево",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 781,
+        "departureOffset": 783,
+        "isTechnical": true,
+        "platform": "unknown"
+      },
+      {
+        "name": "Саратов-1",
+        "timeZoneID": "Europe/Saratov",
+        "arrivalOffset": 932,
+        "departureOffset": null,
+        "isTechnical": false,
+        "platform": "unknown"
+      }
+    ]
+  },
+  {
+    "trainNumber": "001А",
+    "routeName": "Москва-Ленинградская → Санкт-Петербург-Главный",
+    "stops": [
+      {
+        "name": "Москва-Ленинградская",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": null,
+        "departureOffset": 0,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Тверь",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 117,
+        "departureOffset": 121,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Вышний Волочёк",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 166,
+        "departureOffset": 168,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Бологое-Московское",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 211,
+        "departureOffset": 216,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Окуловка",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 264,
+        "departureOffset": 266,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Малая Вишера",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 297,
+        "departureOffset": 299,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Чудово-Московское",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 327,
+        "departureOffset": 329,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Санкт-Петербург-Главный",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 415,
+        "departureOffset": null,
+        "isTechnical": false,
+        "platform": "unknown"
+      }
+    ]
+  },
+  {
+    "trainNumber": "102",
+    "routeName": "Москва-Казанская → Адлер",
+    "stops": [
+      {
+        "name": "Москва-Казанская",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": null,
+        "departureOffset": 0,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Рязань-1",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 170,
+        "departureOffset": 174,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Мичуринск-Воронежский",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 308,
+        "departureOffset": 313,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Воронеж-1",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 450,
+        "departureOffset": 466,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Россошь",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 638,
+        "departureOffset": 643,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Ростов-Главный",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 860,
+        "departureOffset": 876,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Краснодар-1",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1072,
+        "departureOffset": 1088,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Горячий Ключ",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1146,
+        "departureOffset": 1149,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Туапсе-Пассажирская",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1274,
+        "departureOffset": 1279,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Сочи",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1372,
+        "departureOffset": 1376,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Хоста",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1394,
+        "departureOffset": 1396,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Адлер",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1412,
+        "departureOffset": null,
+        "isTechnical": false,
+        "platform": "unknown"
+      }
+    ]
+  },
+  {
+    "trainNumber": "004",
+    "routeName": "Москва-Курская → Кисловодск",
+    "stops": [
+      {
+        "name": "Москва-Курская",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": null,
+        "departureOffset": 0,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Орёл",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 223,
+        "departureOffset": 228,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Курск",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 317,
+        "departureOffset": 327,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Белгород",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 425,
+        "departureOffset": 440,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Ростов-Главный",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 830,
+        "departureOffset": 847,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Армавир-1-Ростовский",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1015,
+        "departureOffset": 1020,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Минеральные Воды",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1122,
+        "departureOffset": 1137,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Пятигорск",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1161,
+        "departureOffset": 1164,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Ессентуки",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1179,
+        "departureOffset": 1182,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Кисловодск",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 1210,
+        "departureOffset": null,
+        "isTechnical": false,
+        "platform": "unknown"
+      }
+    ]
+  },
+  {
+    "trainNumber": "020",
+    "routeName": "Москва-Ленинградская → Санкт-Петербург-Главный",
+    "stops": [
+      {
+        "name": "Москва-Ленинградская",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": null,
+        "departureOffset": 0,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Тверь",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 117,
+        "departureOffset": 120,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Вышний Волочёк",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 186,
+        "departureOffset": 188,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Бологое-Московское",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 227,
+        "departureOffset": 230,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Чудово-Московское",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 323,
+        "departureOffset": 325,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Санкт-Петербург-Главный",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 365,
+        "departureOffset": null,
+        "isTechnical": false,
+        "platform": "unknown"
+      }
+    ]
+  },
+  {
+    "trainNumber": "056",
+    "routeName": "Москва-Ярославская → Нижний Новгород-Московский",
+    "stops": [
+      {
+        "name": "Москва-Ярославская",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": null,
+        "departureOffset": 0,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Сергиев Посад",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 68,
+        "departureOffset": 70,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Александров-1",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 112,
+        "departureOffset": 115,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Владимир",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 190,
+        "departureOffset": 194,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Ковров-1",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 230,
+        "departureOffset": 232,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Нижний Новгород-Московский",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 302,
+        "departureOffset": null,
+        "isTechnical": false,
+        "platform": "unknown"
+      }
+    ]
+  },
+  {
+    "trainNumber": "118",
+    "routeName": "Москва-Казанская → Казань-Пассажирская",
+    "stops": [
+      {
+        "name": "Москва-Казанская",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": null,
+        "departureOffset": 0,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Владимир",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 172,
+        "departureOffset": 176,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Нижний Новгород-Московский",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 330,
+        "departureOffset": 342,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Шумерля",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 480,
+        "departureOffset": 482,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Канаш",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 535,
+        "departureOffset": 540,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Зелёный Дол",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 638,
+        "departureOffset": 640,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Казань-Пассажирская",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 675,
+        "departureOffset": null,
+        "isTechnical": false,
+        "platform": "unknown"
+      }
+    ]
+  },
+  {
+    "trainNumber": "392",
+    "routeName": "Москва-Павелецкая → Волгоград-1",
+    "stops": [
+      {
+        "name": "Москва-Павелецкая",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": null,
+        "departureOffset": 0,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Узуново",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 106,
+        "departureOffset": 108,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Павелец-Тульский",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 154,
+        "departureOffset": 156,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Ряжск-1",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 242,
+        "departureOffset": 245,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Мичуринск-Воронежский",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 332,
+        "departureOffset": 340,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Балашов-Пассажирский",
+        "timeZoneID": "Europe/Saratov",
+        "arrivalOffset": 504,
+        "departureOffset": 512,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Поворино",
+        "timeZoneID": "Europe/Moscow",
+        "arrivalOffset": 596,
+        "departureOffset": 604,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Иловля",
+        "timeZoneID": "Europe/Volgograd",
+        "arrivalOffset": 810,
+        "departureOffset": 812,
+        "isTechnical": false,
+        "platform": "unknown"
+      },
+      {
+        "name": "Волгоград-1",
+        "timeZoneID": "Europe/Volgograd",
+        "arrivalOffset": 905,
+        "departureOffset": null,
+        "isTechnical": false,
+        "platform": "unknown"
+      }
+    ]
+  }
+]

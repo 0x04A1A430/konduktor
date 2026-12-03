@@ -84,7 +84,7 @@ struct HeroCard: View {
         .background(heroBackground)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.Color.stroke, lineWidth: Metrics.border))
-        .shadow(color: .black.opacity(Metrics.shadowOpacity), radius: Metrics.shadowRadius, x: 0, y: Metrics.shadowY)
+        .shadow(color: Theme.Color.heroShadow, radius: Metrics.shadowRadius, x: 0, y: Metrics.shadowY)
         .onChangeCompat(of: timerValue) { newValue in
             withAnimation(.easeInOut(duration: Metrics.timerAnimation)) {
                 displayedTime = newValue
@@ -252,10 +252,9 @@ private enum Metrics {
     static let tracking: CGFloat = 0.8
     static let stationFont = Font.system(size: 28, weight: .semibold)
     static let border: CGFloat = 1
-    static let shadowOpacity: Double = 0.35
     static let shadowRadius: CGFloat = 24
     static let shadowY: CGFloat = 10
-    static let glowOpacity: Double = 0.10
+    static let glowOpacity: Double = 0.08
     static let glowRadius: CGFloat = 240
 
     static let barHeight: CGFloat = 6
