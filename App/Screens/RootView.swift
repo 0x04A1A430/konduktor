@@ -40,7 +40,11 @@ struct RootView: View {
             }
         }
         .tint(Theme.Color.accent)
-        .task { ScheduleCatalog.preload() }
+        .task {
+            ScheduleCatalog.preload()
+            // Иконка могла остаться от прошлой установки: приводим её к выбранному акценту.
+            AppIconChanger.apply(Theme.AccentChoice.current)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .konduktorOpenTrip)) { _ in
             // Тап по баннеру рейса: только когда рейс есть.
             guard store.trip != nil else { return }

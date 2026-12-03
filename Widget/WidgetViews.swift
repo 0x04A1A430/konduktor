@@ -668,9 +668,32 @@ struct DelayText: View {
     }
 }
 
+/// Плашка опоздания в первой строке баннера: «+12 мин» / «−3 мин»,
+/// 12 % тона ok/error под текстом. Ноль минут — плашки нет вовсе.
+@available(iOS 16.2, *)
+struct DelayChip: View {
+    let minutes: Int
+
+    var body: some View {
+        if minutes != 0 {
+            Text(TripFormat.signedMinutes(minutes))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(tone)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(tone.opacity(0.12)))
+        }
+    }
+
+    private var tone: Color { minutes > 0 ? QuietCards.error : QuietCards.ok }
+}
+
 /// Баннер Live Activity на экране блокировки — спокойная редакционная строка:
-/// тонкая акцентная линия слева, капс-подпись, станция, таймер и время,
-/// плоский прогресс. Без карточек, плашек и градиентов.
+/// тонкая акцентная линия слева, три строки данных (шапка с плашкой опоздания,
+/// станция и время прибытия, таймер с остатком пути) и плоский прогресс.
+/// Без карточек, стекла и градиентов.
 @available(iOS 16.2, *)
 struct TripLiveActivityLockView: View {
     let state: TripActivityAttributes.ContentState
@@ -685,34 +708,79 @@ struct TripLiveActivityLockView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                // Строка 1: номер поезда + подпись фазы слева, плашка опоздания справа.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if let trainNumber = state.trainNumber, !trainNumber.isEmpty {
+                        Text(trainNumber)
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(QuietCards.textTertiary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+
                     Text(caption)
                         .font(.system(size: 10, weight: .semibold))
                         .tracking(0.6)
                         .foregroundStyle(QuietCards.textSecondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
 
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 6)
 
-                    DelayText(minutes: state.delayMinutes, onAccent: onAccent)
+                    DelayChip(minutes: state.delayMinutes)
                 }
 
-                Text(state.stationName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(QuietCards.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    // Ширина 104 под «1:02:33»: цифры не переезжают между обновлениями.
-                    DigitText(date: state.eventDate, slot: .banner, color: accent)
-
-                    Text("прибытие \(TripFormat.clock(state.eventDate, in: .current))")
-                        .font(.system(size: 11, weight: .regular).monospacedDigit())
-                        .foregroundStyle(QuietCards.textTertiary)
+                // Строка 2: станция слева, время прибытия справа.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(state.stationName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(QuietCards.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                        .layoutPriority(1)
+
+                    Spacer(minLength: 8)
+
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(QuietCards.textTertiary)
+                        .layoutPriority(2)
+
+                    Text(TripFormat.clock(state.eventDate, in: .current))
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(QuietCards.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(2)
+                }
+
+                // Строка 3: таймер в своём слоте, подпись сразу за ним, остаток пути справа.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(state.eventDate, style: .timer)
+                        .font(.system(size: 28, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: 118, alignment: .trailing)
+                        .layoutPriority(2)
+
+                    Text("ОСТАЛОСЬ")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(QuietCards.textTertiary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                    Spacer(minLength: 6)
+
+                    if let kilometres = state.remainingKilometres {
+                        Text("\(String(kilometres)) км")
+                            .font(.system(size: 11, weight: .regular).monospacedDigit())
+                            .foregroundStyle(QuietCards.textSecondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
                 }
 
                 QuietProgressBar(
@@ -721,7 +789,7 @@ struct TripLiveActivityLockView: View {
                     track: QuietCards.track,
                     accent: accent
                 )
-                .padding(.top, 2)
+                .padding(.top, 3)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -736,9 +804,6 @@ struct TripLiveActivityLockView: View {
 
     /// Акцент из контента активности: не зависит от App Group и entitlement.
     private var accent: Color { Color(hex: state.accentHex) }
-
-    /// Подпись на акцентной заливке (раннее прибытие), тоже из контента.
-    private var onAccent: Color { Color(hex: state.onAccentHex) }
 
     /// Подпись фазы: приходит из приложения на выбранном языке.
     /// `nil` (активность старой версии) — подпись по фазе.

@@ -45,6 +45,12 @@ public struct TripActivityAttributes: ActivityAttributes {
         /// Подпись фазы капсом на языке приложения: «ДО ПРИБЫТИЯ» / «TO ARRIVAL».
         /// Опциональна для обратной совместимости со старыми активностями.
         public var caption: String?
+        /// Номер поезда для первой строки баннера («016А»). Опционален: старая
+        /// активность декодируется без него, и номер просто не рисуется.
+        public var trainNumber: String?
+        /// Остаток пути в километрах для третьей строки баннера. `nil` — геометрия
+        /// маршрута недоступна, расстояние не показываем.
+        public var remainingKilometres: Int?
 
         /// Акцент рейса (`#RRGGBB`, тёмная схема — её и видят экран блокировки
         /// и Dynamic Island). Едет в самом контенте, а не читается из App Group:
@@ -68,6 +74,8 @@ public struct TripActivityAttributes: ActivityAttributes {
             phaseLabel: String,
             phase: Phase? = nil,
             caption: String? = nil,
+            trainNumber: String? = nil,
+            remainingKilometres: Int? = nil,
             accentHex: String = ContentState.legacyAccentHex,
             onAccentHex: String = ContentState.legacyOnAccentHex
         ) {
@@ -79,6 +87,8 @@ public struct TripActivityAttributes: ActivityAttributes {
             self.phaseLabel = phaseLabel
             self.phase = phase
             self.caption = caption
+            self.trainNumber = trainNumber
+            self.remainingKilometres = remainingKilometres
             self.accentHex = accentHex
             self.onAccentHex = onAccentHex
         }
@@ -92,6 +102,8 @@ public struct TripActivityAttributes: ActivityAttributes {
             case phaseLabel
             case phase
             case caption
+            case trainNumber
+            case remainingKilometres
             case accentHex
             case onAccentHex
         }
@@ -109,6 +121,8 @@ public struct TripActivityAttributes: ActivityAttributes {
             phaseLabel = try container.decode(String.self, forKey: .phaseLabel)
             phase = try container.decodeIfPresent(Phase.self, forKey: .phase)
             caption = try container.decodeIfPresent(String.self, forKey: .caption)
+            trainNumber = try container.decodeIfPresent(String.self, forKey: .trainNumber)
+            remainingKilometres = try container.decodeIfPresent(Int.self, forKey: .remainingKilometres)
             accentHex = try container.decodeIfPresent(String.self, forKey: .accentHex)
                 ?? Self.legacyAccentHex
             onAccentHex = try container.decodeIfPresent(String.self, forKey: .onAccentHex)
@@ -125,6 +139,8 @@ public struct TripActivityAttributes: ActivityAttributes {
             try container.encode(phaseLabel, forKey: .phaseLabel)
             try container.encodeIfPresent(phase, forKey: .phase)
             try container.encodeIfPresent(caption, forKey: .caption)
+            try container.encodeIfPresent(trainNumber, forKey: .trainNumber)
+            try container.encodeIfPresent(remainingKilometres, forKey: .remainingKilometres)
             try container.encode(accentHex, forKey: .accentHex)
             try container.encode(onAccentHex, forKey: .onAccentHex)
         }

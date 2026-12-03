@@ -57,21 +57,6 @@ struct TripLiveActivityWidget: Widget {
             .activityBackgroundTint(Theme.Color.elevated)
         } dynamicIsland: { context in
             DynamicIsland {
-                // Ведущая зона: трамвай + номер поезда.
-                DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "tram.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color(hex: context.state.accentHex))
-
-                        Text(context.attributes.trainNumber)
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                            .foregroundStyle(QuietCards.textSecondary)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
                 // Замыкающая зона: только опоздание, без дублирования таймера.
                 DynamicIslandExpandedRegion(.trailing) {
                     DelayText(
@@ -82,21 +67,40 @@ struct TripLiveActivityWidget: Widget {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
-                // Нижняя зона: станция, таймер, плоский прогресс.
+                // Нижняя зона во всю ширину: одна строка «трамвай + номер … таймер
+                // у правого края», ниже станция и плоский прогресс. Таймер живёт
+                // в одном HStack с левым блоком, поэтому центрироваться не может.
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "tram.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Color(hex: context.state.accentHex))
+
+                                Text(context.attributes.trainNumber)
+                                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(QuietCards.textSecondary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            Text(context.state.eventDate, style: .timer)
+                                .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(Color(hex: context.state.accentHex))
+                                .frame(minWidth: 96, alignment: .trailing)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .layoutPriority(2)
+                        }
+
                         Text(context.state.stationName)
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(QuietCards.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.tail)
-
-                        // Единый DigitText: ширина 96 зафиксирована под «1:02:33».
-                        DigitText(
-                            date: context.state.eventDate,
-                            slot: .islandExpanded,
-                            color: Color(hex: context.state.accentHex)
-                        )
+                            .minimumScaleFactor(0.85)
 
                         QuietProgressBar(
                             value: context.state.progress,
@@ -110,15 +114,25 @@ struct TripLiveActivityWidget: Widget {
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
             } compactLeading: {
-                Image(systemName: "tram.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(hex: context.state.accentHex))
+                HStack(spacing: 4) {
+                    Image(systemName: "tram.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(hex: context.state.accentHex))
+
+                    Spacer(minLength: 0)
+                }
             } compactTrailing: {
-                DigitText(
-                    date: context.state.eventDate,
-                    slot: .islandCompact,
-                    color: Color(hex: context.state.accentHex)
-                )
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+
+                    Text(context.state.eventDate, style: .timer)
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Color(hex: context.state.accentHex))
+                        .frame(minWidth: 54, alignment: .trailing)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .layoutPriority(2)
+                }
             } minimal: {
                 Image(systemName: "tram.fill")
                     .foregroundStyle(Color(hex: context.state.accentHex))

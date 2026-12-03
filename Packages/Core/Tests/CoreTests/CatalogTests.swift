@@ -50,15 +50,26 @@ final class CatalogTests: XCTestCase {
     }
 
     func testBundledTimetableIsRegionalSample() {
-        // The bundled network is an offline regional sample, not a
-        // long-distance timetable: Балаково is served only by suburban routes.
+        // The bundled network is an offline sample: Балаково is served by
+        // suburban routes plus the small authored long-distance block.
         let fromBalakovo = ScheduleCatalog.trains(from: "Балаково")
         XCTAssertFalse(fromBalakovo.isEmpty)
         XCTAssertTrue(fromBalakovo.contains { numericPart($0.trainNumber).count == 4 })
 
-        // None of the previously fabricated long-distance pairs survived.
-        let authored = ["047Ж", "047З", "047Б", "047Д", "009Д", "009З"]
-        XCTAssertFalse(ScheduleCatalog.all.contains { authored.contains($0.trainNumber) })
+        // The authored block is back: 047Ж/047З to Москва, 047Б/047Д local.
+        let present = Set(ScheduleCatalog.all.map(\.trainNumber))
+        for number in ["047Ж", "047З", "047Б", "047Д"] {
+            XCTAssertTrue(present.contains(number), number)
+        }
+
+        let moscow = ScheduleCatalog.all.first { $0.trainNumber == "047Ж" }
+        XCTAssertEqual(moscow?.stops.count, 21)
+        XCTAssertEqual(moscow?.stops.first?.name, "Балаково")
+        XCTAssertEqual(moscow?.stops.last?.name, "Москва-Казанская")
+
+        // The other previously fabricated pairs stayed deleted.
+        XCTAssertFalse(present.contains("009Д"))
+        XCTAssertFalse(present.contains("009З"))
     }
 
     // MARK: Decoding — both file shapes

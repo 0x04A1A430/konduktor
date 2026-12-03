@@ -880,6 +880,113 @@ REGIONAL_COUNT = ((len(REGIONAL_ROUTES) + len(REGIONAL_SERVICES))
                   * 2 * REGIONAL_TRAINS_PER_DIRECTION)
 
 # ---------------------------------------------------------------------------
+# Authored long-distance templates.
+#
+# A small hand-written block on top of the generated federal + regional
+# network: Балаково/Саратов — Москва and the two local Балаково — Саратов
+# runs.  Times are minutes after departure; the first stop has no arrival,
+# every intermediate stop dwells 2..10 minutes, the last stop never departs.
+# Numbers stay unique because the federal generator only owns 047Г.
+# ---------------------------------------------------------------------------
+
+AUTHORED_TRAINS = [
+    {
+        "n": "047Ж",
+        "r": "Балаково — Москва-Казанская",
+        "d": 1120,  # 18:40 Europe/Saratov, arrival 15:14 next day
+        "stops": [
+            ("Балаково", None, 0),
+            ("Балаковская АЭС", 8, 10),
+            ("Духовницкое", 55, 58),
+            ("Пугачёвск", 108, 116),
+            ("Рукополь", 138, 140),
+            ("Ершов", 172, 180),
+            ("Урбах", 228, 231),
+            ("Анисовка", 268, 272),
+            ("Саратов-2", 292, 295),
+            ("Трофимовский-1", 300, 302),
+            ("Сенная", 342, 348),
+            ("Ртищево-1", 425, 433),
+            ("Тамала", 490, 493),
+            ("Умёт", 512, 515),
+            ("Кирсанов", 565, 572),
+            ("Тамбов-1", 645, 655),
+            ("Мичуринск-Воронежский", 730, 740),
+            ("Ряжск-1", 810, 814),
+            ("Рязань-1", 900, 910),
+            ("Коломна", 1005, 1008),
+            ("Москва-Казанская", 1234, None),
+        ],
+    },
+    {
+        "n": "047З",
+        "r": "Москва-Казанская — Балаково",
+        "d": 1150,  # 19:10 Europe/Moscow, arrival 15:44 next day
+        "stops": [
+            ("Москва-Казанская", None, 0),
+            ("Коломна", 190, 193),
+            ("Рязань-1", 285, 295),
+            ("Ряжск-1", 375, 379),
+            ("Мичуринск-Воронежский", 450, 460),
+            ("Тамбов-1", 535, 545),
+            ("Кирсанов", 615, 622),
+            ("Умёт", 668, 671),
+            ("Тамала", 690, 693),
+            ("Ртищево-1", 752, 760),
+            ("Сенная", 843, 849),
+            ("Трофимовский-1", 888, 890),
+            ("Саратов-2", 895, 898),
+            ("Анисовка", 918, 922),
+            ("Урбах", 958, 961),
+            ("Ершов", 1008, 1016),
+            ("Рукополь", 1048, 1050),
+            ("Пугачёвск", 1074, 1082),
+            ("Духовницкое", 1132, 1135),
+            ("Балаковская АЭС", 1180, 1182),
+            ("Балаково", 1234, None),
+        ],
+    },
+    {
+        "n": "047Б",
+        "r": "Балаково — Саратов-1",
+        "d": 400,  # 06:40 Europe/Saratov, arrival 09:00
+        "stops": [
+            ("Балаково", None, 0),
+            ("Балаковская АЭС", 8, 9),
+            ("Вольск-1", 40, 42),
+            ("Вольск-2", 48, 49),
+            ("Сенная", 88, 91),
+            ("Зоринский", 104, 105),
+            ("Нефтяная", 113, 114),
+            ("Примыкание", 121, 122),
+            ("Трофимовский-1", 127, 129),
+            ("Саратов-2", 133, 134),
+            ("Саратов-1", 140, None),
+        ],
+    },
+    {
+        "n": "047Д",
+        "r": "Саратов-1 — Балаково",
+        "d": 1060,  # 17:40 Europe/Saratov, arrival 20:00
+        "stops": [
+            ("Саратов-1", None, 0),
+            ("Саратов-2", 4, 6),
+            ("Трофимовский-1", 10, 12),
+            ("Примыкание", 17, 18),
+            ("Нефтяная", 25, 26),
+            ("Зоринский", 34, 35),
+            ("Сенная", 48, 51),
+            ("Вольск-2", 90, 91),
+            ("Вольск-1", 97, 99),
+            ("Балаковская АЭС", 130, 132),
+            ("Балаково", 140, None),
+        ],
+    },
+]
+
+AUTHORED_NUMBERS = {train["n"] for train in AUTHORED_TRAINS}
+
+# ---------------------------------------------------------------------------
 # Lines: (human title, approximate length in km, direction class, groups).
 # A line is the concatenation of its groups in order.  Corridors are
 # overlapping windows cut out of these lines.
@@ -1292,6 +1399,25 @@ def build_regional_templates():
     return templates
 
 
+def build_authored_templates():
+    """Hand-written Балаково/Саратов — Москва block (see AUTHORED_TRAINS)."""
+    templates = []
+    for train in AUTHORED_TRAINS:
+        stops = []
+        for index, (name, arrival, departure) in enumerate(train["stops"]):
+            stops.append(build_stop(
+                name, arrival, departure,
+                platform=0 if index == 0 else None))
+        templates.append({
+            "n": train["n"],
+            "r": train["r"],
+            "d": train["d"],
+            "z": zone_of(train["stops"][0][0]),
+            "s": stops,
+        })
+    return templates
+
+
 def curated_demo_stops(corridor):
     """016А: exact anchor times, intermediate stops interpolated between."""
     names = corridor.names
@@ -1483,7 +1609,7 @@ def validate(station_names, templates):
     with open(SCHEDULES_PATH, encoding="utf-8") as handle:
         schedules_raw = json.load(handle)
     assert schedules_raw["v"] == SCHEMA_VERSION
-    expected_total = 999 + REGIONAL_COUNT
+    expected_total = 999 + REGIONAL_COUNT + len(AUTHORED_TRAINS)
     assert len(schedules_raw["trains"]) == expected_total, (
         "expected %d trains" % expected_total)
 
@@ -1499,6 +1625,8 @@ def validate(station_names, templates):
         stops = train["s"]
         if is_regional_number(train["n"]):
             assert 3 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
+        elif train["n"] in AUTHORED_NUMBERS:
+            assert 8 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
         else:
             assert 20 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
         assert 0 <= train["d"] <= 1439
@@ -1571,7 +1699,8 @@ def main():
     corridors = build_corridors()
     federal = build_templates(corridors)
     regional = build_regional_templates()
-    templates = federal + regional
+    authored = build_authored_templates()
+    templates = federal + regional + authored
     # Terminal stops never depart — matches Trip/Station semantics (last station has no departure).
     for template in templates:
         template["s"][-1]["d"] = None
@@ -1586,7 +1715,12 @@ def main():
           "| regional routes:", len(REGIONAL_ROUTES),
           "| regional services:", len(REGIONAL_SERVICES))
     print("trains:", len(templates),
-          "(federal %d + regional %d)" % (len(federal), len(regional)))
+          "(federal %d + regional %d + authored %d)"
+          % (len(federal), len(regional), len(authored)))
+    for train in authored:
+        print("authored %s %s -> %s | %d stops"
+              % (train["n"], train["s"][0]["n"], train["s"][-1]["n"],
+                 len(train["s"])))
     for city in ("Саратов-1", "Балаково", "Москва-Казанская"):
         origin, destination = endpoint_counts(templates, city)
         print("%s: origin %d | destination %d" % (city, origin, destination))

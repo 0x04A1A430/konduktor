@@ -218,19 +218,35 @@ final class LiveActivityService {
         // `refreshAppearance` пересобирает контент тем же путём и потому
         // всегда берёт текущую палитру.
         let accent = Theme.AccentChoice.current
+        let progress = min(max(runtime.progress, 0), 1)
 
         return TripActivityAttributes.ContentState(
             stationName: stationName,
             eventDate: eventDate,
             plannedDate: plannedDate,
             delayMinutes: delayMinutes,
-            progress: min(max(runtime.progress, 0), 1),
+            progress: progress,
             phaseLabel: phaseLabel(for: runtime.phase),
             phase: phase(for: runtime.phase),
             caption: caption(for: runtime.phase),
+            trainNumber: runtime.trip.trainNumber,
+            remainingKilometres: remainingKilometres(progress: progress),
             accentHex: accent.colorHex,
             onAccentHex: accent.onColorHex
         )
+    }
+
+    /// Остаток пути в километрах: полная длина линии маршрута × (1 − прогресс).
+    /// Геометрия берётся у общего `RouteGeometryLoader` (та же линия, что на
+    /// карте). Пока линия не загружена или прогресс неизвестен — `nil`, и
+    /// баннер просто не рисует километры.
+    @available(iOS 16.2, *)
+    private static func remainingKilometres(progress: Double) -> Int? {
+        guard let points = RouteGeometryLoader.shared.path?.points,
+              points.count >= 2 else { return nil }
+        let total = RouteGeometry.totalKilometres(points)
+        guard total > 0 else { return nil }
+        return Int((total * (1 - progress)).rounded())
     }
 
     @available(iOS 16.2, *)
