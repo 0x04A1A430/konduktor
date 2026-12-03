@@ -12,5 +12,4 @@ xcuserdata/
 *.cer
 .env
 artifacts/
-App/Assets.xcassets/AppIcon.appiconset/*.png
 __pycache__/
