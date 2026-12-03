@@ -86,9 +86,14 @@ enum RouteMapPinScope {
 
 /// Один непрерывный кусок линии: между разрывами рисуем отдельные полилинии.
 struct RouteMapSegment: Equatable {
+    /// Настоящий путь: по нему считаются камера, доли станций и точка поезда.
     let path: [Coordinate]
     let passed: [Coordinate]
     let remaining: [Coordinate]
+    /// Те же куски для рисования: углы закруглены, концы оставлены на месте.
+    let drawPath: [Coordinate]
+    let drawPassed: [Coordinate]
+    let drawRemaining: [Coordinate]
 }
 
 /// Всё, что карте нужно знать о поездке, одним снимком.
@@ -175,11 +180,15 @@ enum RouteMapComposer {
             let passedEnd = min(max(travelled, span.lower), span.upper)
             let passed = slice(points, from: span.lower, to: passedEnd)
             let remaining = slice(points, from: passedEnd, to: span.upper)
+            let drawn = smoothed(passed: passed, remaining: remaining)
 
             return RouteMapSegment(
                 path: segmentPath,
                 passed: passed,
-                remaining: remaining
+                remaining: remaining,
+                drawPath: drawn.path,
+                drawPassed: drawn.passed,
+                drawRemaining: drawn.remaining
             )
         }
 
@@ -597,6 +606,37 @@ enum RouteMapComposer {
 
     private static func same(_ lhs: Coordinate, _ rhs: Coordinate) -> Bool {
         abs(lhs.latitude - rhs.latitude) < 1e-9 && abs(lhs.longitude - rhs.longitude) < 1e-9
+    }
+
+    // MARK: Smoothing
+
+    /// Сколько проходов закругления получает нарисованная линия. Острые углы
+    /// между станциями читались как зигзаг; два прохода превращают их в
+    /// спокойные изгибы, но не «срезают» маршрут.
+    private static let smoothingPasses = 2
+
+    /// Куски для рисования со сглаженными углами и целая линия для подложки.
+    ///
+    /// Половины режутся по настоящему пути и сглаживаются по отдельности:
+    /// Chaikin не трогает концы, поэтому стык остаётся ровно под точкой поезда,
+    /// а доли станций и интерполяция поезда считаются по несглаженному пути.
+    /// Подложка собирается из тех же половин — иначе на изгибе кайма разошлась
+    /// бы с цветной линией.
+    private static func smoothed(
+        passed: [Coordinate],
+        remaining: [Coordinate]
+    ) -> (path: [Coordinate], passed: [Coordinate], remaining: [Coordinate]) {
+        let drawPassed = RouteGeometry.chaikin(passed, iterations: smoothingPasses)
+        let drawRemaining = RouteGeometry.chaikin(remaining, iterations: smoothingPasses)
+
+        var path = drawPassed
+        var overlap = 0
+        if let last = path.last, let first = drawRemaining.first, same(last, first) {
+            overlap = 1
+        }
+        path.append(contentsOf: drawRemaining.dropFirst(overlap))
+
+        return (path: path, passed: drawPassed, remaining: drawRemaining)
     }
 
     /// Доля пути, на которой лежит точка (по проекции на полилинию).
@@ -1217,9 +1257,9 @@ extension RouteMapSurface {
             // Тайлы не трогаем: они живут весь срок карты, а не один тик.
             removeRouteLines(map)
             for segment in snapshot.segments {
-                addPolyline(map: map, coordinates: segment.path, title: Line.casing)
-                addPolyline(map: map, coordinates: segment.passed, title: Line.passed)
-                addPolyline(map: map, coordinates: segment.remaining, title: Line.remaining)
+                addPolyline(map: map, coordinates: segment.drawPath, title: Line.casing)
+                addPolyline(map: map, coordinates: segment.drawPassed, title: Line.passed)
+                addPolyline(map: map, coordinates: segment.drawRemaining, title: Line.remaining)
             }
         }
 

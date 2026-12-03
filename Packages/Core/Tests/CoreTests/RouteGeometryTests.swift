@@ -201,6 +201,79 @@ final class RouteGeometryTests: XCTestCase {
         XCTAssertEqual(RouteGeometry.simplify([collinear[0], collinear[3]]), [collinear[0], collinear[3]])
     }
 
+    // MARK: Smoothing
+
+    func testChaikinKeepsEndpointsAndDoublesVertices() {
+        let path = [coord(55.0, 37.0), coord(55.4, 37.2), coord(55.6, 38.0), coord(55.9, 38.4)]
+
+        let once = RouteGeometry.chaikin(path, iterations: 1)
+        XCTAssertEqual(once.count, path.count * 2)
+        XCTAssertEqual(once.first, path.first)
+        XCTAssertEqual(once.last, path.last)
+
+        let twice = RouteGeometry.chaikin(path, iterations: 2)
+        XCTAssertEqual(twice.count, path.count * 4)
+        XCTAssertEqual(twice.first, path.first)
+        XCTAssertEqual(twice.last, path.last)
+
+        // 0–2 point paths and 0 passes are returned as they are.
+        XCTAssertEqual(RouteGeometry.chaikin([]), [])
+        XCTAssertEqual(RouteGeometry.chaikin([path[0]]), [path[0]])
+        XCTAssertEqual(RouteGeometry.chaikin([path[0], path[3]]), [path[0], path[3]])
+        XCTAssertEqual(RouteGeometry.chaikin(path, iterations: 0), path)
+    }
+
+    func testChaikinKeepsStraightLineCollinear() {
+        let path = [coord(55.0, 37.0), coord(55.4, 37.4), coord(55.8, 37.8), coord(56.2, 38.2)]
+        let smoothed = RouteGeometry.chaikin(path, iterations: 2)
+        XCTAssertEqual(smoothed.count, path.count * 4)
+
+        // Every vertex stays on the 45° chord: latitude - longitude is constant.
+        for point in smoothed {
+            XCTAssertEqual(point.latitude - point.longitude, path[0].latitude - path[0].longitude, accuracy: 1e-9)
+        }
+    }
+
+    func testChaikinCornerCutStaysInsideOriginalTriangle() {
+        let a = coord(55.0, 37.0)
+        let corner = coord(55.0, 38.0)
+        let b = coord(56.0, 38.0)
+        let smoothed = RouteGeometry.chaikin([a, corner, b], iterations: 2)
+
+        XCTAssertEqual(smoothed.count, 6)
+        XCTAssertEqual(smoothed.first, a)
+        XCTAssertEqual(smoothed.last, b)
+
+        // A cut corner has to stay inside the triangle the two legs span.
+        for point in smoothed {
+            XCTAssertGreaterThanOrEqual(insideTriangle(point, a, corner, b), -1e-9)
+        }
+
+        // And the corner itself is gone: nothing sits on the right-angle vertex.
+        XCTAssertFalse(smoothed.contains(corner))
+    }
+
+    /// 1 inside the triangle, 0 on its edge, -1 outside (cross products of a
+    /// consistently oriented triangle all share one sign).
+    private func insideTriangle(
+        _ point: Coordinate,
+        _ a: Coordinate,
+        _ b: Coordinate,
+        _ c: Coordinate
+    ) -> Double {
+        let d1 = cross(point, a, b)
+        let d2 = cross(point, b, c)
+        let d3 = cross(point, c, a)
+        let hasNegative = d1 < 0 || d2 < 0 || d3 < 0
+        let hasPositive = d1 > 0 || d2 > 0 || d3 > 0
+        return hasNegative && hasPositive ? -1 : 1
+    }
+
+    private func cross(_ point: Coordinate, _ a: Coordinate, _ b: Coordinate) -> Double {
+        (point.latitude - b.latitude) * (a.longitude - b.longitude)
+            - (a.latitude - b.latitude) * (point.longitude - b.longitude)
+    }
+
     // MARK: Projection
 
     func testProjectMidpointSitsOnSegment() throws {

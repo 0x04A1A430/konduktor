@@ -458,6 +458,48 @@ public enum RouteGeometry {
         return result
     }
 
+    // MARK: Smoothing
+
+    /// Chaikin corner cutting: a polyline comes back as a curve with the sharp
+    /// angles sanded off.
+    ///
+    /// Every segment `A→B` is replaced by the points at 25 % and 75 % of it, so
+    /// a corner turns into a short bend instead of a zigzag. The first and the
+    /// last vertex are returned exactly, which is what lets a path be smoothed in
+    /// halves without moving the split point. One pass doubles the vertex count
+    /// of a path (two passes: 23 → 92), `iterations` is clamped to 0...4, and
+    /// paths of 0–2 points come back unchanged.
+    public static func chaikin(_ points: [Coordinate], iterations: Int = 2) -> [Coordinate] {
+        guard points.count > 2 else { return points }
+        let passes = min(4, max(0, iterations))
+        guard passes > 0 else { return points }
+
+        var current = points
+        for _ in 0..<passes {
+            var next: [Coordinate] = []
+            next.reserveCapacity(current.count * 2)
+            next.append(current[0])
+            for index in 0..<(current.count - 1) {
+                let from = current[index]
+                let to = current[index + 1]
+                next.append(blend(from, to, fraction: 0.25))
+                next.append(blend(from, to, fraction: 0.75))
+            }
+            next.append(current[current.count - 1])
+            current = next
+        }
+        return current
+    }
+
+    /// Straight-line blend of two vertices, no geodesy: the drawn line is a
+    /// lat/lon chord too, so the curve stays on the same plane as the path.
+    private static func blend(_ a: Coordinate, _ b: Coordinate, fraction: Double) -> Coordinate {
+        Coordinate(
+            latitude: a.latitude + (b.latitude - a.latitude) * fraction,
+            longitude: a.longitude + (b.longitude - a.longitude) * fraction
+        )
+    }
+
     // MARK: Repair
 
     /// A path whose out-of-place stations were moved back between their

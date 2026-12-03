@@ -79,6 +79,16 @@ struct RouteCard: View {
         isExpanded ? displayIndices : collapsedIndices
     }
 
+    /// Станция, которую поезд только что прошёл: ближайшая видимая строка выше текущей.
+    /// Скрытые технические станции пропускаются, поэтому акцент не теряется.
+    private var justPassedIndex: Int? {
+        guard let current = runtime.currentIndex,
+              let position = displayIndices.firstIndex(of: current),
+              position > 0 else { return nil }
+        let candidate = displayIndices[position - 1]
+        return candidate < current ? candidate : nil
+    }
+
     var body: some View {
         Panel {
             VStack(spacing: 0) {
