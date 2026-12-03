@@ -114,7 +114,7 @@ struct NewTripScreen: View {
                 stations.remove(atOffsets: offsets)
             }
             .onMove { from, to in
-                stations.move(fromOffsets: from, to: to)
+                stations.move(fromOffsets: from, toOffset: to)
             }
 
             addStationRow

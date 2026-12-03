@@ -40,7 +40,7 @@ final class LiveActivityService {
             end()
             return
         }
-        guard ActivityAuthorizationInfo.shared.activitiesEnabled else {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             logger.debug("Live Activities disabled — nothing to start")
             end()
             return
