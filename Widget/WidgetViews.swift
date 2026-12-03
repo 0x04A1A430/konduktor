@@ -208,15 +208,19 @@ struct LockDigitText: View {
 struct QuietProgressBar: View {
     let value: Double
     var height: CGFloat = 3
+    /// Скругление торцов. `nil` — капсула (торец = половина высоты).
+    /// Live Activity задаёт 1.25 явно: на высоте 2.5 капсула и скругление
+    /// читаются одинаково, но число видно в коде.
+    var cornerRadius: CGFloat? = nil
     var track: Color = QuietCards.borderSubtle
     var accent: Color = QuietCards.accent
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule()
+                barShape
                     .fill(track)
-                Capsule()
+                barShape
                     .fill(accent)
                     .frame(width: proxy.size.width * clamped)
                     .widgetAccentable()
@@ -224,6 +228,11 @@ struct QuietProgressBar: View {
         }
         .frame(height: height)
         .accessibilityHidden(true)
+    }
+
+    private var barShape: AnyShape {
+        guard let cornerRadius else { return AnyShape(Capsule()) }
+        return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
     private var clamped: CGFloat {
@@ -739,7 +748,7 @@ extension TripActivityAttributes.ContentState {
 ///  2. станция слева, остаток пути и время прибытия справа (13 semibold mono);
 ///  3. таймер в слоте 118pt, сразу за ним — подпись «ДО ПРИБЫТИЯ /
 ///     ДО ОТПРАВЛЕНИЯ / ДО КОНЦА РЕЙСА» на той же базовой линии;
-///  4. полоса 3pt: в пути растёт по акценту, на стоянке идёт назад серым.
+///  4. полоса 2.5pt: в пути растёт по акценту, на стоянке идёт назад серым.
 ///
 /// Когда событие прошло больше минуты назад, цифры сменяются на «—»: считать
 /// в плюс нечего, станция на экране уже не текущая.
@@ -764,7 +773,7 @@ struct TripLiveActivityLockView: View {
                 content(at: timeline.date)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -864,15 +873,16 @@ struct TripLiveActivityLockView: View {
                 Spacer(minLength: 0)
             }
 
-            // Полоса 3pt: в пути — акцент, на стоянке — обратный отсчёт до
+            // Полоса 2.5pt: в пути — акцент, на стоянке — обратный отсчёт до
             // отправления серым, на финише — полная серая.
             QuietProgressBar(
                 value: state.progressBarValue(at: date),
-                height: 3,
+                height: 2.5,
+                cornerRadius: 1.25,
                 track: QuietCards.track,
                 accent: state.progressBarPaused ? QuietCards.textTertiary : accent
             )
-            .padding(.top, 2)
+            .padding(.top, 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

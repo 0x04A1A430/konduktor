@@ -22,6 +22,8 @@ private enum ChecksMetrics {
     static let disclosure: Double = 0.2
     static let emptyMinHeight: CGFloat = 120
     static let iconSize: CGFloat = 22
+    /// Значок незаполненного обязательного пункта.
+    static let requiredMarkerSize: CGFloat = 12
 }
 
 // MARK: - Screen
@@ -302,7 +304,7 @@ struct ChecksScreen: View {
 
         return HStack(alignment: .center, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: Theme.Space.inline) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
                     Text(LocalizedStringKey(item.title))
                         .font(ChecksMetrics.titleFont)
                         .foregroundStyle(
@@ -310,7 +312,12 @@ struct ChecksScreen: View {
                         )
                         .fixedSize(horizontal: false, vertical: true)
 
-
+                    if isRequiredMarkerShown(item) {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.system(size: ChecksMetrics.requiredMarkerSize, weight: .regular))
+                            .foregroundStyle(Theme.Color.warning)
+                            .accessibilityLabel(Text("обязательная отметка"))
+                    }
                 }
 
                 if item.hint?.isEmpty == false || item.minimum != nil {
@@ -357,6 +364,13 @@ struct ChecksScreen: View {
     private func isBelowMinimum(_ item: CheckItem) -> Bool {
         guard let minimum = item.minimum else { return false }
         return checks.number(for: item.id) < minimum
+    }
+
+    /// Обязательный и ещё не заполненный пункт: значок «!» после заголовка.
+    /// Готовность считается по модели (`number >= minimum` тоже готово), поэтому
+    /// значок исчезает сразу, как только значение дотянуло до нормы.
+    private func isRequiredMarkerShown(_ item: CheckItem) -> Bool {
+        item.isRequired && !checks.isComplete(item)
     }
 
     private func minimumLabel(_ value: Double) -> String {

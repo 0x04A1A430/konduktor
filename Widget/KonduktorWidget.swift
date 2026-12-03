@@ -80,13 +80,14 @@ struct TripLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     QuietProgressBar(
                         value: context.state.progressBarValue(at: Date.now),
-                        height: 3,
+                        height: 2.5,
+                        cornerRadius: 1.25,
                         track: QuietCards.track,
                         accent: context.state.progressBarPaused
                             ? QuietCards.textTertiary
                             : Color(hex: context.state.accentHex)
                     )
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 8)
                     .padding(.top, 4)
                 }
             } compactLeading: {

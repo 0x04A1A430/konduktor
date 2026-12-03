@@ -194,19 +194,20 @@ struct HeroCard: View {
     private var progressBar: some View {
         GeometryReader { geo in
             let width = geo.size.width
-            let fraction = min(max(runtime.progress, 0), 1)
+            let fraction = TripProgress.barValue(runtime)
             let fillWidth = width * CGFloat(fraction)
             let dotX = min(max(fillWidth - Metrics.dot / 2, 0), max(width - Metrics.dot, 0))
+            let barColor = TripProgress.isPaused(runtime) ? Theme.Color.textTertiary : Theme.Color.accent
 
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(Theme.Color.line)
                     .frame(width: width, height: Metrics.barHeight)
                 Capsule()
-                    .fill(Theme.Color.accent)
+                    .fill(barColor)
                     .frame(width: fillWidth, height: Metrics.barHeight)
                 Circle()
-                    .fill(Theme.Color.accent)
+                    .fill(barColor)
                     .frame(width: Metrics.dot, height: Metrics.dot)
                     .offset(x: dotX)
             }
