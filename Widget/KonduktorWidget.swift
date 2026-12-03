@@ -64,13 +64,7 @@ struct TripLiveActivityWidget: Widget {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Color(hex: context.state.accentHex))
 
-                        if let trainNumber = context.state.trainNumber, !trainNumber.isEmpty {
-                            Text(trainNumber)
-                                .font(.system(size: 15, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(QuietCards.textSecondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
+
                     }
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
@@ -108,7 +102,7 @@ struct TripLiveActivityWidget: Widget {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color(hex: context.state.accentHex))
 
-                    if let trainNumber = context.state.trainNumber, !trainNumber.isEmpty {
+                    if let trainNumber = context.state.trainNumber, !trainNumber.isEmpty, false {
                         Text(trainNumber)
                             .font(.system(size: 13, weight: .semibold).monospacedDigit())
                             .foregroundStyle(QuietCards.textSecondary)
@@ -155,7 +149,7 @@ struct TripLiveActivityWidget: Widget {
                     .lineLimit(1)
                     .frame(width: 96, alignment: .trailing)
             } else {
-                Text(state.eventDate, style: .timer)
+                Text(timerInterval: date...max(date, state.eventDate), countsDown: true)
                     .font(.system(size: 26, weight: .semibold).monospacedDigit())
                     .foregroundStyle(accent)
                     .lineLimit(1)
@@ -197,7 +191,7 @@ struct TripLiveActivityWidget: Widget {
                 .lineLimit(1)
                 .fixedSize()
         } else {
-            Text(state.eventDate, style: .timer)
+            Text(timerInterval: date...max(date, state.eventDate), countsDown: true)
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
                 .foregroundStyle(Color(hex: state.accentHex))
                 .lineLimit(1)

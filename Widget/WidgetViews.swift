@@ -166,7 +166,7 @@ struct DigitText: View {
     var body: some View {
         Group {
             if let date {
-                Text(date, style: .timer)
+                Text(timerInterval: Date.now...max(Date.now, date), countsDown: true)
                     .foregroundStyle(color)
             } else {
                 Text("—")
@@ -838,7 +838,7 @@ struct TripLiveActivityLockView: View {
                         .frame(width: 118, alignment: .leading)
                         .layoutPriority(2)
                 } else {
-                    Text(state.eventDate, style: .timer)
+                    Text(timerInterval: Date.now...max(Date.now, state.eventDate), countsDown: true)
                         .font(.system(size: 26, weight: .semibold).monospacedDigit())
                         .foregroundStyle(accent)
                         .lineLimit(1)
