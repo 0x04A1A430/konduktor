@@ -1,7 +1,16 @@
+import Foundation
 import WidgetKit
 import SwiftUI
 import ActivityKit
 import Core
+
+// MARK: - Deep link
+
+/// `widgetURL` нужен, чтобы тап по виджету открывал приложение, а не только
+/// расширял виджет. Схема `konduktor` объявлена в App/Info.plist (CFBundleURLTypes).
+private enum WidgetDeepLink {
+    static let trip = URL(string: "konduktor://trip")
+}
 
 // MARK: - Home / Lock screen widgets
 
@@ -11,6 +20,7 @@ struct KonduktorWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: KonduktorProvider()) { entry in
             KonduktorWidgetView(entry: entry)
+                .widgetURL(WidgetDeepLink.trip)
         }
         .configurationDisplayName("Konduktor")
         .description("Время до следующей станции")
@@ -24,6 +34,7 @@ struct KonduktorLockWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: KonduktorProvider()) { entry in
             KonduktorLockWidgetView(entry: entry)
+                .widgetURL(WidgetDeepLink.trip)
         }
         .configurationDisplayName("Konduktor — экран блокировки")
         .description("Обратный отсчёт до станции на экране блокировки")

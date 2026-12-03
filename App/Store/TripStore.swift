@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import Combine
 import Core
 
@@ -201,7 +202,7 @@ final class TripStore: ObservableObject {
         self.isShowingDelaySheet = false
 
         history.insert(record, at: 0)
-        disk?.saveCurrentTrip(nil)
+        persistAndReloadWidgets()
         disk?.saveHistory(history)
         notifications?.cancelAll()
 
@@ -214,6 +215,8 @@ final class TripStore: ObservableObject {
         delayMinutes = minutes
         isShowingDelaySheet = false
         recompute()
+        disk?.saveDelay(delay)
+        WidgetCenter.shared.reloadAllTimelines()
         rescheduleInBackground()
     }
 
@@ -232,6 +235,7 @@ final class TripStore: ObservableObject {
 
         self.trip = updated
         recompute()
+        persistAndReloadWidgets()
     }
 
     func addStation(_ station: Station) {
@@ -240,6 +244,7 @@ final class TripStore: ObservableObject {
         updated.stations.append(station)
         self.trip = updated
         recompute()
+        persistAndReloadWidgets()
     }
 
     func removeStation(id: UUID) {
@@ -248,6 +253,7 @@ final class TripStore: ObservableObject {
         updated.stations.removeAll { $0.id == id }
         self.trip = updated
         recompute()
+        persistAndReloadWidgets()
     }
 
     func moveStation(from: IndexSet, to: Int) {
@@ -256,6 +262,7 @@ final class TripStore: ObservableObject {
         updated.stations.move(fromOffsets: from, toOffset: to)
         self.trip = updated
         recompute()
+        persistAndReloadWidgets()
     }
 
     // MARK: History
@@ -275,7 +282,7 @@ final class TripStore: ObservableObject {
         self.delayMinutes = 12
         self.selectedStationID = nil
         recompute()
-        disk?.saveCurrentTrip(trip)
+        persistAndReloadWidgets()
     }
 
     // MARK: Engine
@@ -283,9 +290,19 @@ final class TripStore: ObservableObject {
     private func recompute() {
         guard let trip else {
             runtime = nil
+            LiveActivityBridge.sync(runtime: nil, delayMinutes: 0)
             return
         }
-        runtime = TripEngine.evaluate(trip: trip, now: now, delay: delay)
+        let evaluated = TripEngine.evaluate(trip: trip, now: now, delay: delay)
+        runtime = evaluated
+        LiveActivityBridge.sync(runtime: evaluated, delayMinutes: delayMinutes)
+    }
+
+    /// Сохраняет текущее состояние на диск и просит виджеты перечитаться.
+    private func persistAndReloadWidgets() {
+        disk?.saveCurrentTrip(trip)
+        disk?.saveDelay(delay)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func startTimer() {

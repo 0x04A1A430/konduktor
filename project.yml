@@ -43,6 +43,10 @@ targets:
           - UIInterfaceOrientationPortrait
         UIUserInterfaceStyle: Dark
         NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.example.konduktor
+            CFBundleURLSchemes:
+              - konduktor
         NSLocationWhenInUseUsageDescription: "Скорость поезда нужна, чтобы посчитать отставание от графика."
         ITSAppUsesNonExemptEncryption: false
     entitlements:
@@ -53,6 +57,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.konduktor
+        # Target is named App, but the shipped product (and module) must be Konduktor:
+        # CI packages Konduktor.app and AppTests does `@testable import Konduktor`.
+        PRODUCT_NAME: Konduktor
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO
@@ -101,6 +108,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.konduktor.tests
         GENERATE_INFOPLIST_FILE: YES
+        # App product is Konduktor (see App target), so pin the host explicitly
+        # instead of relying on the target name.
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Konduktor.app/Konduktor"
+        BUNDLE_LOADER: "$(TEST_HOST)"
     dependencies:
       - target: App
       - package: Core
