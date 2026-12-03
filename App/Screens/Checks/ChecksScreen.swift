@@ -34,6 +34,7 @@ struct ChecksScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isShowingHandoverDone = false
+    @FocusState private var focusedItem: String?
     @State private var shareURL: URL?
     @State private var isShareFailed = false
 
@@ -65,7 +66,14 @@ struct ChecksScreen: View {
                 .padding(.bottom, Theme.Space.xxxl)
             }
             .screenBackground()
+            .scrollDismissesKeyboard(.interactively)
             .toolbar(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Готово") { focusedItem = nil }
+                }
+            }
             .alert("Учёт закрыт. Отметки сохранены в рейсе.", isPresented: $isShowingHandoverDone) {
                 Button("ОК") { }
             }
@@ -290,23 +298,22 @@ struct ChecksScreen: View {
     // MARK: - Row
 
     private func row(_ item: CheckItem) -> some View {
-        HStack(alignment: .center, spacing: Theme.Space.m) {
+        let belowMinimum = isBelowMinimum(item)
+
+        return HStack(alignment: .center, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Theme.Space.inline) {
                     Text(LocalizedStringKey(item.title))
                         .font(ChecksMetrics.titleFont)
-                        .foregroundStyle(Theme.Color.textPrimary)
+                        .foregroundStyle(
+                            belowMinimum ? Theme.Color.textSecondary : Theme.Color.textPrimary
+                        )
                         .fixedSize(horizontal: false, vertical: true)
 
 
                 }
 
-                if let hint = item.hint, !hint.isEmpty {
-                    Text(LocalizedStringKey(hint))
-                        .font(Theme.Typo.caption)
-                        .foregroundStyle(Theme.Color.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                hintLine(item, belowMinimum: belowMinimum)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -315,6 +322,46 @@ struct ChecksScreen: View {
         .padding(.horizontal, Theme.Space.card)
         .padding(.vertical, Theme.Space.xs)
         .frame(minHeight: ChecksMetrics.rowHeight)
+    }
+
+    /// Подсказка пункта и норма: «1 на место + резерв · минимум 1».
+    /// Пока значение ниже нормы, минимум подсвечен акцентом.
+    @ViewBuilder
+    private func hintLine(_ item: CheckItem, belowMinimum: Bool) -> some View {
+        let hint = item.hint?.isEmpty == false ? item.hint : nil
+
+        if hint != nil || item.minimum != nil {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if let hint {
+                    Text(LocalizedStringKey(hint))
+                        .foregroundStyle(Theme.Color.textTertiary)
+
+                    if item.minimum != nil {
+                        Text(verbatim: "·")
+                            .foregroundStyle(Theme.Color.textTertiary)
+                    }
+                }
+
+                if let minimum = item.minimum {
+                    Text("минимум \(minimumLabel(minimum))")
+                        .foregroundStyle(
+                            belowMinimum ? Theme.Color.accent : Theme.Color.textTertiary
+                        )
+                }
+            }
+            .font(Theme.Typo.caption)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Числовое значение ниже нормы — пункт ещё не выполнен.
+    private func isBelowMinimum(_ item: CheckItem) -> Bool {
+        guard let minimum = item.minimum else { return false }
+        return checks.number(for: item.id) < minimum
+    }
+
+    private func minimumLabel(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...1)))
     }
 
     @ViewBuilder
@@ -407,6 +454,9 @@ struct ChecksScreen: View {
             .frame(width: ChecksMetrics.textFieldWidth, height: ChecksMetrics.textFieldHeight)
             .background(shape.fill(Theme.Color.field))
             .overlay(shape.strokeBorder(Theme.Color.outlineVariant, lineWidth: 1))
+            .focused($focusedItem, equals: item.id)
+            .submitLabel(.done)
+            .onSubmit { focusedItem = nil }
             .accessibilityLabel(Text(LocalizedStringKey(item.title)))
     }
 

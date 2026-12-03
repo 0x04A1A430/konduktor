@@ -6189,6 +6189,23 @@
         }
       }
     },
+    "минимум %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "minimum %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "минимум %@"
+          }
+        }
+      }
+    },
     "обяз.": {
       "extractionState": "manual",
       "localizations": {
