@@ -122,7 +122,7 @@ final class ChecklistStore: ObservableObject {
     /// Отметка заполнена: включённый тумблер, введённое число, непустой текст
     /// или выбранный вариант — правила те же, что у модели.
     func isComplete(_ item: CheckItem) -> Bool {
-        ChecklistProgress.isComplete(value(for: item.id))
+        ChecklistProgress.isComplete(value(for: item.id), item: item)
     }
 
     func value(for itemID: String) -> CheckValue? {

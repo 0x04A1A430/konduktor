@@ -328,33 +328,29 @@ struct ChecksScreen: View {
 
     /// Подсказка пункта и норма: «1 на место + резерв · минимум 1».
     /// Пока значение ниже нормы, минимум подсвечен акцентом.
-    @ViewBuilder
     private func hintLine(_ item: CheckItem, belowMinimum: Bool) -> some View {
         let hint = item.hint?.isEmpty == false ? item.hint : nil
 
-        if hint != nil || item.minimum != nil {
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if let hint {
+                Text(LocalizedStringKey(hint))
+                    .foregroundStyle(Theme.Color.textTertiary)
 
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                if let hint {
-                    Text(LocalizedStringKey(hint))
+                if item.minimum != nil {
+                    Text(verbatim: "·")
                         .foregroundStyle(Theme.Color.textTertiary)
-
-                    if item.minimum != nil {
-                        Text(verbatim: "·")
-                            .foregroundStyle(Theme.Color.textTertiary)
-                    }
-                }
-
-                if let minimum = item.minimum {
-                    Text("минимум \(minimumLabel(minimum))")
-                        .foregroundStyle(
-                            belowMinimum ? Theme.Color.accent : Theme.Color.textTertiary
-                        )
                 }
             }
-            .font(Theme.Typo.caption)
-            .fixedSize(horizontal: false, vertical: true)
+
+            if let minimum = item.minimum {
+                Text("минимум \(minimumLabel(minimum))")
+                    .foregroundStyle(
+                        belowMinimum ? Theme.Color.accent : Theme.Color.textTertiary
+                    )
+            }
         }
+        .font(Theme.Typo.caption)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Числовое значение ниже нормы — пункт ещё не выполнен.
