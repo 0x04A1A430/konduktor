@@ -1779,6 +1779,23 @@
         }
       }
     },
+    "Завтра": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завтра"
+          }
+        }
+      }
+    },
     "Загружаем маршрут…": {
       "extractionState": "manual",
       "localizations": {
@@ -2512,6 +2529,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Местное"
+          }
+        }
+      }
+    },
+    "Местное — время каждой остановки по её поясу; МСК — везде по Москве; Телефон — по поясу устройства": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Station — each stop in its own time zone; MSK — everywhere Moscow; Device — your phone's time zone"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Местное — время каждой остановки по её поясу; МСК — везде по Москве; Телефон — по поясу устройства"
           }
         }
       }
@@ -4029,23 +4063,6 @@
         }
       }
     },
-    "По Москве — везде МСК; Местное — по часовому поясу станции; Авто — местное, если оно близко к вашему": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Moscow shows MSK everywhere; Local follows the station's time zone; Auto uses local time when it is close to yours"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "По Москве — везде МСК; Местное — по часовому поясу станции; Авто — местное, если оно близко к вашему"
-          }
-        }
-      }
-    },
     "По графику": {
       "extractionState": "manual",
       "localizations": {
@@ -4481,6 +4498,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Последняя очистка: ещё не было"
+          }
+        }
+      }
+    },
+    "Послезавтра": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In two days"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Послезавтра"
           }
         }
       }
@@ -5249,6 +5283,23 @@
         }
       }
     },
+    "Сегодня": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сегодня"
+          }
+        }
+      }
+    },
     "Секунды в таймере": {
       "extractionState": "manual",
       "localizations": {
@@ -5598,6 +5649,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Estimated from train speed, GPS signal required"
+          }
+        }
+      }
+    },
+    "Телефон": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон"
           }
         }
       }

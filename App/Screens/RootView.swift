@@ -91,7 +91,7 @@ struct RootView: View {
             .sheetBackground()
         }
         .sheet(isPresented: $isShowingHistory) {
-            HistorySheet()
+            HistoryScreen(presentation: .sheet)
                 .presentationDetents([.large])
                 .sheetBackground()
         }
@@ -146,42 +146,7 @@ struct RootView: View {
     }
 }
 
-// MARK: - History sheet
-
-/// Шторка истории без внешнего `NavigationStack`: свой заголовок и «Готово».
-private struct HistorySheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: Theme.Space.s) {
-                Text("История")
-                    .font(Theme.Typo.title1)
-                    .foregroundStyle(Theme.Color.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-
-                Spacer(minLength: Theme.Space.s)
-
-                Button("Готово") {
-                    dismiss()
-                }
-                .buttonStyle(SecondaryButton())
-            }
-            .padding(.horizontal, Theme.Space.screen)
-            .padding(.top, Theme.Space.xl)
-            .padding(.bottom, Theme.Space.m)
-
-            Rule(
-                color: Theme.Color.borderSubtle,
-                height: Theme.Metric.hairline
-            )
-
-            HistoryScreen()
-                .toolbar(.hidden, for: .navigationBar)
-        }
-        .background(Theme.Color.sheet.ignoresSafeArea())
-    }
-}
+// MARK: - Preview
 
 @available(iOS 17.0, *)
 #Preview {

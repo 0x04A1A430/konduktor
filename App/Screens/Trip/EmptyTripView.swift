@@ -1,6 +1,8 @@
 import SwiftUI
 
 /// Пустое состояние экрана рейса: центрированная композиция с тихим кругом.
+/// Демо-рейс живёт в Настройках → Поведение; `onDemo` остаётся в вызове
+/// с экрана рейса, но кнопки здесь больше нет.
 struct EmptyTripView: View {
     let onStart: () -> Void
     let onDemo: () -> Void
@@ -38,17 +40,6 @@ struct EmptyTripView: View {
             .buttonStyle(PrimaryButton())
             .frame(maxWidth: .infinity)
             .padding(.top, Theme.Space.xxl)
-
-            Button {
-                Haptics.selection()
-                onDemo()
-            } label: {
-                Text("Открыть демо-рейс")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(QuietButton())
-            .frame(maxWidth: .infinity)
-            .padding(.top, Theme.Space.s)
 
             // Обратный рейс — сразу после завершения предыдущего.
             if store.canStartReverseTrip {

@@ -150,9 +150,12 @@ struct TripScreen: View {
 
     // MARK: - Header
 
-    /// Минимальная шапка: номер поезда h2, маршрут с датой, меню справа.
+    /// Минимальная шапка: знак приложения, номер поезда h2, маршрут с датой, меню справа.
     private func header(_ runtime: TripRuntime) -> some View {
-        HStack(alignment: .center, spacing: Theme.Space.s) {
+        HStack(alignment: .top, spacing: Theme.Space.s) {
+            AppMark(size: Metrics.markSize)
+                .padding(.top, Metrics.markTop)
+
             VStack(alignment: .leading, spacing: Metrics.headerTextGap) {
                 Text(runtime.trip.trainNumber)
                     .font(Theme.Typo.title1)
@@ -536,6 +539,9 @@ private enum Metrics {
 
     static let trainScale: CGFloat = 0.7
     static let headerTextGap: CGFloat = 2
+    /// Знак приложения в шапке: тайл 22, на 1 pt ниже — по центру строки номера.
+    static let markSize: CGFloat = 22
+    static let markTop: CGFloat = 1
     static let captionScale: CGFloat = 0.85
     static let mapHeight: CGFloat = 240
 

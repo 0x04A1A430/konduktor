@@ -34,6 +34,8 @@ private enum NTMetrics {
     static let skeletonRadius: CGFloat = 4
     /// Пауза перед сетевым поиском tutu.ru.
     static let searchDebounce: UInt64 = 400_000_000
+    /// Шеврон строки даты.
+    static let chevronSize: CGFloat = 12
 }
 
 // MARK: - tutu state
@@ -59,11 +61,13 @@ private struct TutuQuery: Equatable {
 
 // MARK: - Screen
 
-/// Новый рейс: Откуда → Куда → Поезд → Дата отправления.
+/// Новый рейс: Поезд → Откуда → Куда → Дата отправления.
 ///
 /// Время берётся только из графика (`TripBuilder.makeTrip(template:departureDay:)`),
 /// ручного выбора времени нет. Поиск станций и поездов идёт по офлайн-каталогу
 /// (`ScheduleCatalog`, `StationCatalog`) с подсказками с первого символа.
+/// Номер поезда можно ввести первым: точное совпадение с графиком сразу
+/// подставляет конечные станции и показывает расписание.
 @MainActor
 struct NewTripScreen: View {
     let now: Date
@@ -77,8 +81,12 @@ struct NewTripScreen: View {
     @State private var fromQuery: String = ""
     @State private var toQuery: String = ""
     @State private var trainQuery: String = ""
+    /// Номер введён вручную (а не выбран из списка): правка станций его не стирает.
+    @State private var typedTrainNumber = false
     @State private var selectedTemplate: ScheduleTemplate?
     @State private var departureDay: Date
+    /// Шторка с графическим календарём.
+    @State private var isDateSheetPresented = false
 
     // Живой график tutu.ru.
     @State private var tutuState: TutuState = .idle
@@ -129,12 +137,18 @@ struct NewTripScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             footer
         }
+        .sheet(isPresented: $isDateSheetPresented) {
+            dateSheet
+        }
         .onChangeCompat(of: fromQuery) { _ in reconcileStations() }
         .onChangeCompat(of: toQuery) { _ in reconcileStations() }
         .onChangeCompat(of: trainQuery) { value in
             if let selected = selectedTemplate, value != selected.trainNumber {
                 selectedTemplate = nil
             }
+            typedTrainNumber = !trimmed(value).isEmpty && value != selectedTemplate?.trainNumber
+            // Номер введён первым: точное совпадение сразу даёт маршрут и график.
+            predictRoute(for: value)
         }
         // Один запрос на ключ: смена откуда/куда/даты отменяет предыдущий.
         .task(id: query) {
@@ -234,9 +248,9 @@ struct NewTripScreen: View {
 
     private var fieldsBlock: some View {
         VStack(alignment: .leading, spacing: NTMetrics.blockSpacing) {
+            trainField
             stationField(.from, title: "Откуда")
             stationField(.to, title: "Куда")
-            trainField
             dateField
         }
     }
@@ -328,29 +342,107 @@ struct NewTripScreen: View {
         .zIndex(isActive ? 2 : 0)
     }
 
+    /// Дата отправления: компактная строка «ср, 4 декабря» с шевроном открывает
+    /// шторку с календарём; под строкой — быстрые дни. Времени нет, оно из графика.
     private var dateField: some View {
         VStack(alignment: .leading, spacing: NTMetrics.labelSpacing) {
             fieldLabel("Дата отправления")
 
-            HStack(spacing: 8) {
+            Button {
+                focus = nil
+                isDateSheetPresented = true
+            } label: {
+                HStack(spacing: 8) {
+                    Text(verbatim: dayTitle(departureDay))
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.Color.textPrimary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 0)
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: NTMetrics.chevronSize, weight: .semibold))
+                        .foregroundStyle(Theme.Color.textTertiary)
+                }
+                .padding(.horizontal, NTMetrics.fieldPadding)
+                .frame(height: NTMetrics.fieldHeight)
+                .background(fieldShape.fill(Theme.Color.field))
+                .overlay(
+                    fieldShape.strokeBorder(Theme.Color.outlineVariant, lineWidth: 1)
+                )
+                .contentShape(fieldShape)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Дата отправления"))
+            .accessibilityValue(Text(verbatim: dayTitle(departureDay)))
+
+            quickDateChips
+                .padding(.top, 2)
+        }
+    }
+
+    /// Быстрые дни от `now`: сегодня, завтра, послезавтра. Выбранный — accentSoft.
+    private var quickDateChips: some View {
+        let days = quickDays
+
+        return HStack(spacing: Theme.Space.s) {
+            ForEach(Array(days.indices), id: \.self) { index in
+                Chip(
+                    text: days[index].title,
+                    tone: isSameDay(departureDay, days[index].day) ? .accent : .neutral,
+                    onTap: { selectDay(days[index].day) }
+                )
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: Date sheet
+
+    /// Шторка даты: заголовок с «Готово» и графический календарь на пол-экрана.
+    private var dateSheet: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text("Дата отправления")
+                    .font(Theme.Typo.title)
+                    .foregroundStyle(Theme.Color.textPrimary)
+
+                Spacer(minLength: 0)
+
+                Button {
+                    isDateSheetPresented = false
+                } label: {
+                    Text("Готово")
+                        .font(Theme.Typo.button)
+                        .foregroundStyle(Theme.Color.primary)
+                        .frame(height: NTMetrics.fieldHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Готово"))
+            }
+            .padding(.horizontal, NTMetrics.screenPadding)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+
+            ScrollView {
                 DatePicker(
                     "",
                     selection: $departureDay,
                     displayedComponents: .date
                 )
+                .datePickerStyle(.graphical)
                 .labelsHidden()
-                .datePickerStyle(.compact)
-                .font(Theme.Typo.body)
-
-                Spacer(minLength: 0)
+                .tint(Theme.Color.primary)
+                .padding(.horizontal, NTMetrics.screenPadding)
+                .padding(.bottom, NTMetrics.screenPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, NTMetrics.fieldPadding)
-            .frame(height: NTMetrics.fieldHeight)
-            .background(fieldShape.fill(Theme.Color.field))
-            .overlay(
-                fieldShape.strokeBorder(Theme.Color.outlineVariant, lineWidth: 1)
-            )
+            .scrollIndicators(.hidden)
         }
+        .presentationDetents([.medium])
+        .sheetBackground()
     }
 
     private func fieldLabel(_ title: String) -> some View {
@@ -1052,6 +1144,35 @@ struct NewTripScreen: View {
         selectedTemplate = template
         trainQuery = template.trainNumber
 
+        adoptEndpoints(template)
+
+        Haptics.selection()
+        focus = nil
+    }
+
+    /// Номер введён первым: точное совпадение с графиком сразу подставляет
+    /// конечные станции и показывает расписание. Выбранные вручную станции
+    /// не трогаются — маршрут уважается.
+    private func predictRoute(for number: String) {
+        let text = trimmed(number)
+        guard !text.isEmpty, selectedTemplate == nil else { return }
+
+        let match = ScheduleCatalog
+            .suggestTrains(text, limit: NTMetrics.trainLimit)
+            .first { folded($0.trainNumber) == folded(text) }
+        guard let template = match else { return }
+
+        // Станции уже выбраны: поезд подходит, только если он их обслуживает.
+        if let from = fromStation, let to = toStation, !serves(template, from: from, to: to) {
+            return
+        }
+
+        selectedTemplate = template
+        adoptEndpoints(template)
+    }
+
+    /// Пустые «Откуда»/«Куда» заполняются конечными станциями поезда.
+    private func adoptEndpoints(_ template: ScheduleTemplate) {
         if fromStation == nil, let first = template.stops.first {
             fromStation = first.name
             fromQuery = first.name
@@ -1060,9 +1181,6 @@ struct NewTripScreen: View {
             toStation = last.name
             toQuery = last.name
         }
-
-        Haptics.selection()
-        focus = nil
     }
 
     private func apply(_ route: SavedRoute) {
@@ -1126,11 +1244,48 @@ struct NewTripScreen: View {
 
         if !stillServes {
             selectedTemplate = nil
-            trainQuery = ""
+            // Введённый вручную номер остаётся: маршрут ещё может подойти.
+            if !typedTrainNumber {
+                trainQuery = ""
+            }
+        }
+
+        // Станции снова сложились — введённый номер пробуем сопоставить заново.
+        if selectedTemplate == nil, typedTrainNumber {
+            predictRoute(for: trainQuery)
         }
     }
 
     // MARK: Helpers
+
+    /// Быстрые дни от `now`: сегодня, завтра, послезавтра — без `Date()`.
+    private var quickDays: [(title: String, day: Date)] {
+        let calendar = Calendar.current
+        let base = calendar.startOfDay(for: now)
+        let titles = ["Сегодня", "Завтра", "Послезавтра"]
+
+        return titles.enumerated().map { offset, title in
+            let day = calendar.date(byAdding: .day, value: offset, to: base) ?? base
+            return (title, day)
+        }
+    }
+
+    /// «ср, 4 декабря» — день недели и полная дата в текущем поясе.
+    private func dayTitle(_ date: Date) -> String {
+        let zone = TimeZone.current
+        return DayBoundaries.weekdayShort(date, in: zone)
+            + ", "
+            + DayBoundaries.fullDate(date, in: zone)
+    }
+
+    private func isSameDay(_ lhs: Date, _ rhs: Date) -> Bool {
+        Calendar.current.isDate(lhs, inSameDayAs: rhs)
+    }
+
+    private func selectDay(_ day: Date) {
+        departureDay = Calendar.current.startOfDay(for: day)
+        focus = nil
+    }
 
     private func serves(_ template: ScheduleTemplate, from: String, to: String) -> Bool {
         let names = template.stops.map { folded($0.name) }

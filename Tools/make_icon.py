@@ -11,26 +11,32 @@ Geometry on the 1024 px canvas:
 
     tile             flat graphite #141518 with a smooth radial lift to
                      #1A1C21 toward the centre (max delta 6/255 = 2.4 %)
-    body             420 x 470 rounded rect, r 110, centred on (512, 512 + 40)
-                     so the car sits slightly low like rolling stock, fill
-                     #2A2C33, 1 px #3B3D45 rim (a detail, not a silhouette)
-    windscreen       300 x 150 rounded rect, r 64, 54 px below the body top,
+    body             760 x 851 rounded rect, r 199, centred on (512, 512), fill
+                     #2A2C33, 2 px #3B3D45 rim (a detail, not a silhouette)
+    windscreen       543 x 272 rounded rect, r 116, 98 px below the body top,
                      fill #0F1013
-    accent stripe    capsule 300 long, 12 thick, 22 px under the glass,
+    accent stripe    capsule 543 long, 22 thick, 40 px under the glass,
                      painted in the set's accent colour
-    headlights       diameter 46 at the body's lower corners, #EFEDE6 at 90 %
-                     over the body, 2 px #43454D ring
-    wheels           two 60 x 18 rounded rects, r 9, #3B3D45, 90 px either side
-                     of the centre so both sit inside the body's bottom corners
+    headlights       diameter 84 at the body's lower corners, #EFEDE6 at 90 %
+                     over the body, 4 px #43454D ring
+    wheels           two 109 x 33 rounded rects, r 16, #3B3D45, 163 px either
+                     side of the centre so both sit inside the body's bottom
+                     corners
+
+The whole mark is a uniform 1.81x scale of the original 420 px car (see
+``SCALE``), so the silhouette keeps its proportions: the body fills 74 % of the
+tile width and leaves 132 px of margin at the sides, 87 px at the top and
+bottom. Nothing comes within 60 px of an edge, which is what the system mask
+needs before it rounds the corners.
 
 Why the mark reads at 40 pt (a 1024 px icon is ~40-60 pt on the springboard):
 the silhouette carries #2A2C33 against #141518 and the windscreen carries
 #0F1013 — both are fill-to-fill contrasts, not strokes, so they survive
-downscaling. The stripe (12 px) and the wheels (18 px) are the thinnest marks
-worth keeping; the optional 6 px destination-board tick is deliberately
-dropped because it turns into dirt below ~80 px and the brief's own rule says
-nothing thinner than 10 px. The 1 px rim and the 2 px headlight ring are
-texture at 1024 and vanish cleanly at icon sizes; they never define an edge.
+downscaling. The stripe (22 px) and the wheels (33 px) are the thinnest marks
+worth keeping; the optional destination-board tick is deliberately dropped
+because it turns into dirt below ~80 px and the brief's own rule says nothing
+thinner than 10 px. The 2 px rim and the 4 px headlight ring are texture at
+1024 and vanish cleanly at icon sizes; they never define an edge.
 
 Rendering is pure Pillow. Rounded shapes use ``ImageDraw.rounded_rectangle``;
 the stripe is a true capsule (quad plus an ellipse at each cap). Translucent
@@ -141,39 +147,48 @@ GREY_PALETTE = {
 # --- geometry ------------------------------------------------------------
 
 CX = 512.0
-BODY_CY = 552.0  # 512 + 40: the car sits slightly low
 
-BODY_W = 420.0
-BODY_H = 470.0
-BODY_R = 110.0
-BODY_TOP = BODY_CY - BODY_H / 2.0  # 317
-BODY_BOTTOM = BODY_CY + BODY_H / 2.0  # 787
-BODY_LEFT = CX - BODY_W / 2.0  # 302
-BODY_RIGHT = CX + BODY_W / 2.0  # 722
+# One factor for the whole mark: the original car was 420 px wide, so 1.81
+# takes the body to 760 px and carries every offset, radius and detail with it
+# (windscreen 543x272, headlights 84, stripe 22, wheels 109x33).
+SCALE = 1.81
 
-GLASS_W = 300.0
-GLASS_H = 150.0
-GLASS_R = 64.0
-GLASS_TOP = BODY_TOP + 54.0  # 371
-GLASS_BOTTOM = GLASS_TOP + GLASS_H  # 521
+# Dead centre rather than the old "+40 so it sits low like rolling stock": at
+# this size the body is 851 px tall, and a 40 px drop would leave 47 px of
+# margin at the bottom — inside the 60 px the system mask eats.
+BODY_CY = 512.0
 
-STRIPE_LENGTH = 300.0
-STRIPE_WIDTH = 12.0
-STRIPE_CY = GLASS_BOTTOM + 22.0 + STRIPE_WIDTH / 2.0  # 549
-STRIPE_LEFT = CX - STRIPE_LENGTH / 2.0  # 362
+BODY_W = 420.0 * SCALE
+BODY_H = 470.0 * SCALE
+BODY_R = 110.0 * SCALE
+BODY_TOP = BODY_CY - BODY_H / 2.0
+BODY_BOTTOM = BODY_CY + BODY_H / 2.0
+BODY_LEFT = CX - BODY_W / 2.0
+BODY_RIGHT = CX + BODY_W / 2.0
 
-HEADLIGHT_R = 23.0  # diameter 46
-HEADLIGHT_INSET = 56.0  # from the body side
-HEADLIGHT_CY = 700.0
-HEADLIGHT_RING_WIDTH = 2.0
+GLASS_W = 300.0 * SCALE
+GLASS_H = 150.0 * SCALE
+GLASS_R = 64.0 * SCALE
+GLASS_TOP = BODY_TOP + 54.0 * SCALE
+GLASS_BOTTOM = GLASS_TOP + GLASS_H
 
-WHEEL_W = 60.0
-WHEEL_H = 18.0
-WHEEL_R = 9.0
-WHEEL_TOP = BODY_BOTTOM - 40.0  # 747, i.e. 18 px of tyre above the sill
-WHEEL_OFFSET = 90.0  # keeps both tyres inside the 110 px bottom corners
+STRIPE_LENGTH = 300.0 * SCALE
+STRIPE_WIDTH = 12.0 * SCALE
+STRIPE_CY = GLASS_BOTTOM + 22.0 * SCALE + STRIPE_WIDTH / 2.0
+STRIPE_LEFT = CX - STRIPE_LENGTH / 2.0
 
-BODY_STROKE = 1.0
+HEADLIGHT_R = 23.0 * SCALE  # diameter 84
+HEADLIGHT_INSET = 56.0 * SCALE  # from the body side
+HEADLIGHT_CY = BODY_CY + 148.0 * SCALE
+HEADLIGHT_RING_WIDTH = 2.0 * SCALE
+
+WHEEL_W = 60.0 * SCALE
+WHEEL_H = 18.0 * SCALE
+WHEEL_R = 9.0 * SCALE
+WHEEL_TOP = BODY_BOTTOM - 40.0 * SCALE  # 33 px of tyre above the sill
+WHEEL_OFFSET = 90.0 * SCALE  # keeps both tyres inside the 199 px bottom corners
+
+BODY_STROKE = 1.0 * SCALE
 
 # --- helpers -------------------------------------------------------------
 
@@ -460,21 +475,22 @@ def _blend(over, under, alpha):
 
 
 # Geometry spot checks on the primary tile: (x, y, expected colour, tolerance).
+# Points are derived from the geometry so they follow any change to SCALE.
 PROBES = (
-    (512, 340, BODY, 6),  # body, between the roof and the windscreen
-    (512, 445, GLASS, 6),  # windscreen band
-    (512, 549, AMBER, 10),  # accent stripe
+    (CX, (BODY_TOP + GLASS_TOP) / 2.0, BODY, 6),  # body, roof to windscreen
+    (CX, (GLASS_TOP + GLASS_BOTTOM) / 2.0, GLASS, 6),  # windscreen band
+    (CX, STRIPE_CY, AMBER, 10),  # accent stripe
     (_headlight_x(0), HEADLIGHT_CY, _blend(HEADLIGHT, BODY, HEADLIGHT_ALPHA), 10),
     (_wheel_x(0), WHEEL_TOP + WHEEL_H / 2.0, WHEEL, 8),  # wheel
-    (150, 150, TILE_EDGE, 6),  # open tile, outside the mark
+    (60, 60, TILE_EDGE, 6),  # open tile, outside the mark
 )
 
 # Greyscale spot checks on AppIconGrey: body, windscreen, stripe, plate.
 GREY_PROBES = (
-    (512, 340, GREY_RING, 6),
-    (512, 445, GREY_TILE, 6),
-    (512, 549, GREY_MINUTE, 10),
-    (150, 150, GREY_TILE, 6),
+    (CX, (BODY_TOP + GLASS_TOP) / 2.0, GREY_RING, 6),
+    (CX, (GLASS_TOP + GLASS_BOTTOM) / 2.0, GREY_TILE, 6),
+    (CX, STRIPE_CY, GREY_MINUTE, 10),
+    (60, 60, GREY_TILE, 6),
 )
 
 

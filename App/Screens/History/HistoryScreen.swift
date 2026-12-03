@@ -21,43 +21,123 @@ private enum HistoryMetrics {
 /// История — компактный список завершённых рейсов: по тихой карточке на рейс,
 /// сгруппированных по месяцам. Сверху — тихий блок задержек.
 struct HistoryScreen: View {
+    /// Как показана история: вкладкой корня или шторкой из настроек.
+    enum Presentation {
+        /// Полный экран: свой `NavigationStack` и крупный заголовок.
+        case tab
+        /// Шторка: без навигации, компактная строка с «Готово».
+        case sheet
+    }
+
     @EnvironmentObject private var store: TripStore
+    @Environment(\.dismiss) private var dismiss
+
+    private let presentation: Presentation
 
     @State private var query = ""
     @State private var delayFilter: HistoryDelayFilter = .all
     @State private var shareURL: URL?
     @State private var isShareFailed = false
 
+    init(presentation: Presentation = .tab) {
+        self.presentation = presentation
+    }
+
     var body: some View {
+        Group {
+            switch presentation {
+            case .tab:
+                tabLayout
+            case .sheet:
+                sheetLayout
+            }
+        }
+    }
+
+    // MARK: Layouts
+
+    /// Вкладка: крупный заголовок навигации, контент под ним — как было.
+    private var tabLayout: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.Space.xxl) {
-                    if store.history.isEmpty {
-                        emptyState
+            scroller(topPadding: Theme.Space.s)
+                .screenBackground()
+                .navigationTitle("История")
+                .navigationBarTitleDisplayMode(.large)
+                .appNavBarBackground()
+                .task(id: store.history.count) {
+                    await prepareShareFile()
+                }
+        }
+    }
+
+    /// Шторка: закреплённая строка «История» / «Готово» над прокруткой.
+    private var sheetLayout: some View {
+        VStack(spacing: 0) {
+            sheetHeader
+
+            Rule(color: Theme.Color.borderSubtle, height: Theme.Metric.hairline)
+
+            scroller(topPadding: Theme.Space.screen)
+                .scrollIndicators(.hidden)
+        }
+        .task(id: store.history.count) {
+            await prepareShareFile()
+        }
+    }
+
+    /// Компактная шапка шторки: h2 слева, акцентное «Готово» справа.
+    private var sheetHeader: some View {
+        HStack(spacing: Theme.Space.s) {
+            Text("История")
+                .font(Theme.Typo.title1)
+                .foregroundStyle(Theme.Color.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+
+            Spacer(minLength: Theme.Space.s)
+
+            Button {
+                dismiss()
+            } label: {
+                Text("Готово")
+                    .font(Theme.Typo.button)
+                    .foregroundStyle(Theme.Color.accent)
+                    .frame(
+                        minWidth: Theme.Metric.buttonHeight,
+                        minHeight: Theme.Metric.buttonHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, Theme.Space.screen)
+        .padding(.top, Theme.Space.m)
+        .padding(.bottom, Theme.Space.s)
+    }
+
+    // MARK: Scroll content
+
+    /// Общее тело прокрутки: пустое состояние либо шапка, график и месяцы.
+    private func scroller(topPadding: CGFloat) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Space.xxl) {
+                if store.history.isEmpty {
+                    emptyState
+                } else {
+                    header
+                    if filteredRecords.isEmpty {
+                        noResultsState
                     } else {
-                        header
-                        if filteredRecords.isEmpty {
-                            noResultsState
-                        } else {
-                            chartBlock
-                            ForEach(groups) { group in
-                                monthSection(group)
-                            }
+                        chartBlock
+                        ForEach(groups) { group in
+                            monthSection(group)
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Theme.Space.screen)
-                .padding(.top, Theme.Space.s)
-                .padding(.bottom, Theme.Space.xxxl)
             }
-            .screenBackground()
-            .navigationTitle("История")
-            .navigationBarTitleDisplayMode(.large)
-            .appNavBarBackground()
-            .task(id: store.history.count) {
-                await prepareShareFile()
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Space.screen)
+            .padding(.top, topPadding)
+            .padding(.bottom, Theme.Space.xxxl)
         }
     }
 

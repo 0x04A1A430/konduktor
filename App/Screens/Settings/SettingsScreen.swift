@@ -471,7 +471,7 @@ struct SettingsScreen: View {
                 title: { $0.title }
             )
 
-            Text("По Москве — везде МСК; Местное — по часовому поясу станции; Авто — местное, если оно близко к вашему")
+            Text("Местное — время каждой остановки по её поясу; МСК — везде по Москве; Телефон — по поясу устройства")
                 .font(Theme.Typo.footnote)
                 .foregroundStyle(Theme.Color.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -7,8 +7,8 @@ enum TimeMode: String, CaseIterable, Identifiable {
     case moscow
     /// По часовому поясу станции.
     case station
-    /// По поясу станции, а если устройство в соседнем поясе (< 1 ч) — по устройству.
-    case adaptive
+    /// Всегда по поясу телефона — так удобнее, когда едешь в своём регионе.
+    case device
 
     var id: String { rawValue }
 
@@ -18,7 +18,7 @@ enum TimeMode: String, CaseIterable, Identifiable {
         switch self {
         case .moscow: return "МСК"
         case .station: return "Местное"
-        case .adaptive: return "Авто"
+        case .device: return "Телефон"
         }
     }
 }
@@ -53,8 +53,8 @@ enum TimeDisplay {
             return moscowZone
         case .station:
             return stationZone
-        case .adaptive:
-            return isNearDevice(stationZone) ? TimeZone.current : stationZone
+        case .device:
+            return TimeZone.current
         }
     }
 
@@ -74,19 +74,12 @@ enum TimeDisplay {
         case .station:
             let offset = offsetLabel(timeZone)
             return String(localized: "местное \(offset)")
-        case .adaptive:
+        case .device:
             return nil
         }
     }
 
     // MARK: - Helpers
-
-    /// Пояса ближе часа: адаптивно показываем время устройства без подписи.
-    private static func isNearDevice(_ stationZone: TimeZone) -> Bool {
-        let station = stationZone.secondsFromGMT(for: Date())
-        let device = TimeZone.current.secondsFromGMT(for: Date())
-        return abs(station - device) < 3600
-    }
 
     /// «UTC+4», «UTC−3», «UTC+5:30».
     private static func offsetLabel(_ zone: TimeZone) -> String {
