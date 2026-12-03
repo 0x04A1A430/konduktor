@@ -7,8 +7,18 @@ anchors of the train that visits them (3 passes, so points placed in one pass
 become anchors for other trains). Whatever is left gets the nearest
 same-timezone known station shifted by +0.05 deg.
 
+After interpolation a topology repair pass walks the stop graph built from
+schedules.json: every non-anchored station is pulled towards the
+distance-weighted centroid of its graph neighbours, so a stop that the
+interpolation put on the wrong side of the map snaps back onto its route.
+Anchors never move and the pass iterates to a fixed point, which keeps the
+output idempotent.
+
 The run also reports:
   * diff of every curated anchor against the file value (old vs new, km);
+  * the topology repair: stations moved, max movement, worst offenders with
+    the neighbours that pulled them, and an implied-speed check on every leg
+    of every train (> 200 km/h or < 10 km/h means the polyline is lying);
   * a route sanity check: adjacent-stop distances > 120 km and the implied
     average speed of each train's polyline (reported only, never fatal).
 
@@ -35,6 +45,18 @@ FALLBACK_SHIFT = 0.05    # deg, offset applied to fallback copies
 DUPE_EPS = 0.002         # deg, min allowed distance between two stations
 SEG_MAX = 5.0            # deg, max allowed distance from anchor segment
 DECIMALS = 4
+
+# ---- topology repair (runs after interpolation, before writing) ----------
+SPEED_KMH = 55.0         # nominal average turning stop offsets into km
+REPAIR_ERR_KM = 60.0     # implied-vs-current error that triggers a move
+REPAIR_ALPHA = 0.6       # damping per pass: keeps the iteration contracting
+REPAIR_PASSES = 12       # hard cap, the loop normally settles in 3-5 passes
+REPAIR_LEG_KM = 120.0    # a stop this far from both neighbours bulges the line
+REPAIR_LEG_MIN = 250.0   # ...when the timetable leg across it is shorter
+CONSIST_FACTOR = 4.0     # an edge is credible if dist <= max(FLOOR, F*leg);
+CONSIST_FLOOR_KM = 150.0 # beyond that it is one of the endpoints lying
+MIN_SEP_DEG = 0.004      # deg, no two stations may end up closer than this
+NUDGE_DEG = 0.006        # deg, separation pushed to when they do
 
 # Real coordinates (lat, lon, 4 decimals). Applied before interpolation and
 # never overwritten by it. Hubs + every station of the Saratov node.
@@ -446,6 +468,292 @@ def route_sanity_report(trains, coords):
     return worst
 
 
+# ---------------------------------------------------------------------------
+# Topology repair
+# ---------------------------------------------------------------------------
+def sched_km(minutes):
+    """Scheduled leg length, from the stop offsets at the nominal speed."""
+    return max(1.0, float(minutes) * SPEED_KMH / 60.0)
+
+
+def build_topology(trains, anchors):
+    """Adjacency from consecutive stop pairs plus the 'sandwiched' table.
+
+    adj[station][neighbour] = scheduled minutes of the shortest leg seen.
+    sandwich[station] = (leg_km, km_to_prev, km_to_next, prev, next) of the
+    template leg that passes through the station with the shortest span, used
+    when a stop was placed off its own route.
+    """
+    adj = {}
+    sandwich = {}
+    for train in trains:
+        stops = train.get("s") or []
+        if len(stops) < 2:
+            continue
+        offs = stop_offsets(stops)
+        names = [s.get("n") for s in stops]
+        for i in range(1, len(names)):
+            a, b = names[i - 1], names[i]
+            if not a or not b or a == b:
+                continue
+            minutes = max(1.0, offs[i] - offs[i - 1])
+            for x, y in ((a, b), (b, a)):
+                row = adj.setdefault(x, {})
+                if y not in row or minutes < row[y]:
+                    row[y] = minutes
+        for i in range(1, len(names) - 1):
+            a, b, c = names[i - 1], names[i], names[i + 1]
+            if not a or not b or not c or b in anchors or a == b or b == c:
+                continue
+            leg = sched_km(offs[i + 1] - offs[i - 1])
+            rec = (leg, sched_km(offs[i] - offs[i - 1]),
+                   sched_km(offs[i + 1] - offs[i]), a, c)
+            cur = sandwich.get(b)
+            if cur is None or leg < cur[0]:
+                sandwich[b] = rec
+    return adj, sandwich
+
+
+def station_edges(coords, adj, name):
+    """Neighbours of one station with scheduled km and current km."""
+    rows = []
+    for nb, minutes in adj.get(name, {}).items():
+        if nb not in coords:
+            continue
+        sched = sched_km(minutes)
+        dist = haversine_km(coords[name], coords[nb])
+        rows.append({"nb": nb, "sched": sched, "dist": dist,
+                     "ok": dist <= max(CONSIST_FLOOR_KM,
+                                       CONSIST_FACTOR * sched)})
+    return rows
+
+
+def repair_target(coords, adj, sandwich, name, good, anchors):
+    """Implied coordinate for one station: (point, neighbours, kind)."""
+    rows = station_edges(coords, adj, name)
+    consistent = [r for r in rows if r["ok"]]
+    if len(consistent) >= 2:
+        use, kind = consistent, "consistent"
+    elif name in sandwich and len(adj.get(name, {})) == 2:
+        leg, to_prev, to_next, a, b = sandwich[name]
+        if a not in coords or b not in coords:
+            return None, [], None
+        span = haversine_km(coords[a], coords[b])
+        da = haversine_km(coords[name], coords[a])
+        db = haversine_km(coords[name], coords[b])
+        # Both neighbours are close to each other on the ground and far from
+        # the stop: the stop itself is off the line, not the pair.
+        if not (span >= 0.3 * leg and span < 0.5 * min(da, db)):
+            return None, [], None
+        t = to_prev / (to_prev + to_next)
+        p = (coords[a][0] + (coords[b][0] - coords[a][0]) * t,
+             coords[a][1] + (coords[b][1] - coords[a][1]) * t)
+        return p, [{"nb": a, "sched": to_prev},
+                   {"nb": b, "sched": to_next}], "sandwich"
+    else:
+        return None, [], None
+
+    def status(nb):
+        if nb in anchors:
+            return 3.0
+        return 2.0 if nb in good else 1.0
+
+    if len(use) == 2:
+        e1, e2 = use
+        t = e1["sched"] / (e1["sched"] + e2["sched"])
+        a, b = coords[e1["nb"]], coords[e2["nb"]]
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), use, kind
+    weight = sum(status(r["nb"]) / r["sched"] for r in use)
+    lat = sum(status(r["nb"]) / r["sched"] * coords[r["nb"]][0]
+              for r in use) / weight
+    lon = sum(status(r["nb"]) / r["sched"] * coords[r["nb"]][1]
+              for r in use) / weight
+    return (lat, lon), use, kind
+
+
+def local_energy(coords, adj, name, point):
+    """Squared leg-length misfit of one station at a candidate point."""
+    rows = station_edges(coords, adj, name)
+    use = [r for r in rows if r["ok"]] or rows
+    return sum((haversine_km(point, coords[r["nb"]]) - r["sched"]) ** 2
+               for r in use)
+
+
+def topology_repair(coords, trains, anchors):
+    """Pull misplaced stops onto their route. Anchors never move.
+
+    Returns (records, adj, passes) where records is one dict per station that
+    ended up somewhere else, carrying the original point, the final point and
+    the neighbours that pulled it.
+    """
+    adj, sandwich = build_topology(trains, set(anchors))
+    original = dict(coords)
+    total_move = {}
+    pulled_by = {}
+    passes = []
+
+    for _ in range(REPAIR_PASSES):
+        good = set(anchors)
+        for name in coords:
+            if name in anchors:
+                continue
+            point, _, _ = repair_target(coords, adj, sandwich, name, good,
+                                        anchors)
+            if point is not None and \
+                    haversine_km(coords[name], point) <= REPAIR_ERR_KM:
+                good.add(name)
+
+        step = {}
+        for name in coords:
+            if name in anchors:
+                continue
+            point, use, kind = repair_target(coords, adj, sandwich, name,
+                                             good, anchors)
+            if point is None:
+                continue
+            if haversine_km(coords[name], point) <= REPAIR_ERR_KM:
+                continue
+            # Only trust neighbours that are themselves anchored or verified.
+            if kind == "consistent" and \
+                    not any(r["nb"] in good for r in use):
+                continue
+            if local_energy(coords, adj, name, point) >= \
+                    local_energy(coords, adj, name, coords[name]):
+                continue
+            step[name] = (point, use)
+
+        if not step:
+            passes.append((0, 0.0))
+            break
+
+        biggest = 0.0
+        for name, (point, use) in step.items():
+            old = coords[name]
+            new = (old[0] + REPAIR_ALPHA * (point[0] - old[0]),
+                   old[1] + REPAIR_ALPHA * (point[1] - old[1]))
+            moved = haversine_km(old, new)
+            biggest = max(biggest, moved)
+            total_move[name] = total_move.get(name, 0.0) + moved
+            pulled_by[name] = use
+            coords[name] = new
+        passes.append((len(step), biggest))
+        if biggest < 1e-6:
+            break
+
+    records = []
+    for name, moved in total_move.items():
+        if moved < 0.05:
+            continue
+        nbs = [(r["nb"], round(r["sched"], 1)) for r in pulled_by.get(name, [])]
+        records.append({"name": name, "from": original[name],
+                        "to": coords[name], "km": moved, "neighbours": nbs})
+    records.sort(key=lambda r: (-r["km"], r["name"]))
+    return records, adj, passes
+
+
+def nudge_close_stations(coords, station_names, anchors):
+    """Push non-anchored stations apart until none is closer than MIN_SEP_DEG.
+
+    The nudge is deterministic (later name moves away from the earlier one),
+    so the pass is a no-op on an already repaired file.
+    """
+    names = sorted(n for n in station_names if n in coords)
+    moved = []
+    for _ in range(64):
+        collision = False
+        for i, first in enumerate(names):
+            if first in anchors:
+                continue
+            pa = coords[first]
+            for second in names[i + 1:]:
+                if second in anchors:
+                    continue
+                pb = coords[second]
+                if deg_dist(pa, pb) >= MIN_SEP_DEG:
+                    continue
+                dx, dy = pb[1] - pa[1], pb[0] - pa[0]
+                length = (dx * dx + dy * dy) ** 0.5
+                if length < 1e-9:
+                    angle = (zlib.crc32(second.encode("utf-8")) % 360) \
+                        * math.pi / 180.0
+                    dx, dy, length = math.cos(angle), math.sin(angle), 1.0
+                scale = NUDGE_DEG / length
+                coords[second] = (pa[0] + dy * scale, pa[1] + dx * scale)
+                moved.append(second)
+                collision = True
+        if not collision:
+            break
+    return moved
+
+
+def leg_speed_report(trains, coords, label):
+    """Flag every leg whose haversine length implies > 200 or < 10 km/h."""
+    fast = []
+    slow = []
+    for t in trains:
+        stops = t.get("s") or []
+        if len(stops) < 2:
+            continue
+        offs = stop_offsets(stops)
+        for i in range(1, len(stops)):
+            a, b = stops[i - 1].get("n"), stops[i].get("n")
+            pa, pb = coords.get(a), coords.get(b)
+            if pa is None or pb is None:
+                continue
+            minutes = offs[i] - offs[i - 1]
+            if minutes <= 0:
+                continue
+            dist = haversine_km(pa, pb)
+            kph = dist / (minutes / 60.0)
+            row = (kph, a, b, dist, minutes, t.get("n"))
+            if kph > 200.0:
+                fast.append(row)
+            elif kph < 10.0:
+                slow.append(row)
+    fast.sort(key=lambda r: -r[0])
+    slow.sort(key=lambda r: r[0])
+    print("legs %-21s > 200 km/h: %4d   < 10 km/h: %4d"
+          % (label, len(fast), len(slow)))
+    for kph, a, b, dist, minutes, train in fast[:5]:
+        print("  %7.0f km/h  %5.0f km / %4.0f min  %s -> %s  (%s)"
+              % (kph, dist, minutes, a, b, train))
+    for kph, a, b, dist, minutes, train in slow[:5]:
+        print("  %7.1f km/h  %5.1f km / %4.0f min  %s -> %s  (%s)"
+              % (kph, dist, minutes, a, b, train))
+    return len(fast), len(slow), fast, slow
+
+
+def repair_is_fixed(passes):
+    """True when the last pass found nothing left to move."""
+    return not passes or passes[-1][0] == 0 or passes[-1][1] < 1e-6
+
+
+def topology_report(records, coords, station_names, trains, anchors, passes,
+                    before, adj):
+    """Print the repair outcome: counts, worst offenders, speed flags."""
+    moved = len(records)
+    biggest = max((r["km"] for r in records), default=0.0)
+    print("topology repair       : moved %d stations, max %.1f km, passes %s"
+          % (moved, biggest,
+             ", ".join("%d/%.1f" % (n, km) for n, km in passes)))
+    if records:
+        print("worst offenders (old -> new, pulling neighbours):")
+        for r in records[:15]:
+            nbs = ", ".join("%s %.0f" % (nb, km) for nb, km in r["neighbours"][:4])
+            print("  %8.1f km  %-26s (%.4f,%.4f) -> (%.4f,%.4f)  [%s]"
+                  % (r["km"], r["name"], r["from"][0], r["from"][1],
+                     r["to"][0], r["to"][1], nbs or "-"))
+    isolated = [n for n in station_names if n not in adj]
+    print("stations unreachable  : %d in the stop graph%s"
+          % (len(isolated),
+             (", e.g. " + ", ".join(isolated[:8])) if isolated else ""))
+    leg_speed_report(trains, before, "before repair")
+    leg_speed_report(trains, coords, "after repair")
+    fixed = repair_is_fixed(passes)
+    print("repair fixed point    : %s" % ("yes" if fixed else "NO"))
+    return fixed
+
+
 def main():
     stations = load(STATIONS_PATH)
     coords_raw = load(COORDS_PATH)
@@ -520,6 +828,11 @@ def main():
         coords[name] = p
         provenance[name] = ("fallback", src, src, p)
         fallback.append((name, src_name))
+
+    # ---- topology repair: pull misplaced stops back onto their route --------
+    before_repair = dict(coords)
+    repaired, adj, repair_passes = topology_repair(coords, trains, ANCHORS)
+    nudged = nudge_close_stations(coords, station_names, set(ANCHORS))
 
     # ---- coincident interpolated points: nudge apart ------------------------
     separated = separate_duplicates(coords, station_names)
@@ -606,6 +919,12 @@ def main():
     if anchor_twins:
         print("anchor twins (ok)     : %d %s"
               % (len(anchor_twins), anchor_twins[:5]))
+    anchor_shift = max((haversine_km(out[n], ANCHORS[n])
+                        for n in ANCHORS if n in out), default=0.0)
+    fixed = repair_is_fixed(repair_passes)
+    print("nudged < %.3f deg     : %d %s"
+          % (MIN_SEP_DEG, len(nudged), nudged[:5] if nudged else ""))
+    print("anchors moved         : %.4f km" % anchor_shift)
     print("keys sorted           : %s" % ("yes" if in_order else "NO"))
     print("rounding 4 decimals   : %s"
           % ("yes" if not bad_round else "NO %s" % bad_round[:5]))
@@ -620,12 +939,16 @@ def main():
 
     print("md5                   : %s" % md5(COORDS_PATH))
 
+    topology_report(repaired, coords, station_names, trains, ANCHORS,
+                    repair_passes, before_repair, adj)
+
     # Informational only: never affects the exit status.
     route_sanity_report(trains, coords)
 
     ok = (not missing and not dupes and not bad_round and in_order
           and max_seg < SEG_MAX and max_from_anchor <= MAX_EXTRAP
-          and len(fallback) < 30 and size < 120 * 1024)
+          and len(fallback) < 30 and size < 120 * 1024
+          and fixed and anchor_shift < 1e-6)
     print("checks                : %s" % ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
