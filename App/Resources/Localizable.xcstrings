@@ -1425,6 +1425,38 @@
         }
       }
     },
+    "ОТПРАВЛЕНИЕ ПО ГРАФИКУ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SCHEDULED DEPARTURE"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ОТПРАВЛЕНИЕ ПО ГРАФИКУ"
+          }
+        }
+      }
+    },
+    "из графика РЖД": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from the RZD timetable"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "из графика РЖД"
+          }
+        }
+      }
+    },
     "График не найден — времена вводятся вручную": {
       "localizations": {
         "en": {

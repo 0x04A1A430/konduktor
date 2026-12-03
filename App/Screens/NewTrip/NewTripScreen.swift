@@ -67,6 +67,8 @@ struct NewTripScreen: View {
     @State private var trainNumber: String = ""
     @State private var pickedTrain: ScheduleTemplate?
     @State private var date: Date
+    /// Выбранный день отправления (без времени) для случая, когда поезд берётся из графика.
+    @State private var departureDay: Date
     @State private var fromQuery: String = ""
     @State private var toQuery: String = ""
     @State private var fromStation: StationEntry?
@@ -82,6 +84,7 @@ struct NewTripScreen: View {
         self.onStart = onStart
         let base = NewTripScreen.roundedTime(now)
         _date = State(initialValue: base)
+        _departureDay = State(initialValue: Calendar.current.startOfDay(for: base))
         _manualStops = State(initialValue: NewTripScreen.initialManualStops(base: base))
     }
 
@@ -96,6 +99,12 @@ struct NewTripScreen: View {
         .background(Theme.Color.bgBottom.ignoresSafeArea())
         .onChangeCompat(of: date) { _ in
             clearTimeEdits()
+        }
+        .onChangeCompat(of: departureDay) { _ in
+            syncScheduledDate()
+        }
+        .onChangeCompat(of: selectedTrain) { _ in
+            syncScheduledDate()
         }
         .onChangeCompat(of: routeKey) { _ in
             clearTimeEdits()
@@ -223,17 +232,62 @@ struct NewTripScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("ДАТА ОТПРАВЛЕНИЯ")
 
-            inputChrome {
-                DatePicker(
-                    "",
-                    selection: $date,
-                    displayedComponents: [.date, .hourAndMinute]
-                )
-                .labelsHidden()
-                .datePickerStyle(.compact)
-                .environment(\.locale, Locale(identifier: "ru_RU"))
+            if scheduleTimeText != nil {
+                inputChrome {
+                    DatePicker(
+                        "",
+                        selection: $departureDay,
+                        displayedComponents: [.date]
+                    )
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+                    .environment(\.locale, Locale(identifier: "ru_RU"))
+                }
+
+                scheduledTimeRow
+                    .padding(.top, Theme.Space.s)
+            } else {
+                inputChrome {
+                    DatePicker(
+                        "",
+                        selection: $date,
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+                    .environment(\.locale, Locale(identifier: "ru_RU"))
+                }
             }
         }
+    }
+
+    private var scheduledTimeRow: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            Text("ОТПРАВЛЕНИЕ ПО ГРАФИКУ")
+                .font(Theme.Typo.caption)
+                .textCase(.uppercase)
+                .tracking(0.6)
+                .foregroundStyle(Theme.Color.textTertiary)
+
+            Text(scheduleTimeText ?? "—")
+                .font(Theme.Typo.time)
+                .foregroundStyle(Theme.Color.textPrimary)
+
+            Text("из графика РЖД")
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textTertiary)
+        }
+        .padding(.horizontal, Theme.Space.l)
+        .padding(.vertical, Theme.Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                .fill(Theme.Color.surface2)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
+        )
     }
 
     // MARK: Route
@@ -547,9 +601,29 @@ struct NewTripScreen: View {
         !trainSuggestions.isEmpty
     }
 
+    /// Поезд из графика: выбранный в подсказках или разрешённый по введённому номеру.
     private var selectedTrain: ScheduleTemplate? {
-        guard let pickedTrain, pickedTrain.trainNumber == trimmedTrain else { return nil }
-        return pickedTrain
+        if let pickedTrain, pickedTrain.trainNumber == trimmedTrain {
+            return pickedTrain
+        }
+        guard trimmedTrain.count >= 2 else { return nil }
+        return ScheduleCatalog.template(for: trimmedTrain)
+    }
+
+    /// Время отправления из графика в виде «ЧЧ:ММ» по часовому поясу первой станции.
+    private var scheduleTimeText: String? {
+        guard let template = selectedTrain else { return nil }
+        let normalized = ((template.departureMinutes % 1440) + 1440) % 1440
+        return String(format: "%02d:%02d", normalized / 60, normalized % 60)
+    }
+
+    /// Держит `date` равным моменту отправления по выбранному дню и времени графика.
+    private func syncScheduledDate() {
+        guard let template = selectedTrain else { return }
+        let trip = TripBuilder.makeTrip(template: template, departureDay: departureDay)
+        if date != trip.startDate {
+            date = trip.startDate
+        }
     }
 
     private var showsTrainFootnote: Bool {
@@ -598,9 +672,11 @@ struct NewTripScreen: View {
     }
 
     private var matchedTemplate: ScheduleTemplate? {
-        guard trimmedTrain.count >= 2 else { return nil }
+        guard let template = selectedTrain else { return nil }
         let from = resolvedFrom?.name ?? fromQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let to = resolvedTo?.name ?? toQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Пока маршрут не введён, показываем весь график найденного поезда.
+        if from.isEmpty && to.isEmpty { return template }
         guard !from.isEmpty, !to.isEmpty else { return nil }
         return ScheduleCatalog.match(trainNumber: trimmedTrain, from: from, to: to)
     }
@@ -614,7 +690,7 @@ struct NewTripScreen: View {
 
     private var scheduleTrip: Trip? {
         guard let template = matchedTemplate else { return nil }
-        return TripBuilder.makeTrip(template: template, departure: date)
+        return TripBuilder.makeTrip(template: template, departureDay: departureDay)
     }
 
     private var scheduleStationCount: Int {
@@ -656,12 +732,8 @@ struct NewTripScreen: View {
             toStation = StationCatalog.exact(last.name)
         }
 
-        let minutes = template.stops.first?.departureOffset
-            ?? template.stops.first?.arrivalOffset
-            ?? 0
-        if minutes > 0 {
-            date = ntDate(minutesAfterMidnight: minutes, on: date)
-        }
+        // День остаётся тем, что выбрал пользователь; время берётся из графика.
+        syncScheduledDate()
 
         focus = nil
         Haptics.selection()
@@ -767,7 +839,7 @@ struct NewTripScreen: View {
             if isEditingTimes {
                 return editedTrip()
             }
-            return TripBuilder.makeTrip(template: template, departure: date)
+            return TripBuilder.makeTrip(template: template, departureDay: departureDay)
         }
         return manualDraftTrip()
     }
@@ -1162,12 +1234,6 @@ private func ntCombine(day: Date, time: Date) -> Date {
     parts.hour = timeParts.hour
     parts.minute = timeParts.minute
     return calendar.date(from: parts) ?? day
-}
-
-private func ntDate(minutesAfterMidnight minutes: Int, on day: Date) -> Date {
-    let calendar = Calendar.current
-    let start = calendar.startOfDay(for: day)
-    return calendar.date(byAdding: .minute, value: minutes, to: start) ?? day
 }
 
 private extension Date {

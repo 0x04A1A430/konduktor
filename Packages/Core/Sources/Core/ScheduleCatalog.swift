@@ -39,11 +39,20 @@ public struct ScheduleStop: Codable, Hashable, Sendable {
 public struct ScheduleTemplate: Codable, Hashable, Sendable {
     public let trainNumber: String
     public let routeName: String
+    /// Wall-clock departure time of the first stop, minutes from midnight in
+    /// that stop's time zone (0...1439).
+    public let departureMinutes: Int
     public let stops: [ScheduleStop]
 
-    public init(trainNumber: String, routeName: String, stops: [ScheduleStop]) {
+    public init(
+        trainNumber: String,
+        routeName: String,
+        departureMinutes: Int = 0,
+        stops: [ScheduleStop]
+    ) {
         self.trainNumber = trainNumber
         self.routeName = routeName
+        self.departureMinutes = departureMinutes
         self.stops = stops
     }
 }
@@ -51,90 +60,141 @@ public struct ScheduleTemplate: Codable, Hashable, Sendable {
 // MARK: - Catalog
 
 /// Offline schedule templates decoded once from `Resources/schedules.json`.
+///
+/// The catalog covers the whole long-distance number space (001–899), so any
+/// number a conductor types resolves to a template. Lookups are tolerant:
+/// «47», «047» and «047А» all find train 047, «16а» and «016A» find 016А.
 public enum ScheduleCatalog {
 
+    /// Every template, sorted by numeric part and letter suffix.
     public static var all: [ScheduleTemplate] { stored }
 
-    /// Suggestions by train number or route name (prefix first, then substring).
+    // MARK: Normalisation
+
+    /// Canonical train number: uppercase letters/digits only, numeric part
+    /// zero-padded to three digits, trailing letter suffix uppercased.
+    ///
+    /// - "47"    → "047"
+    /// - "016"   → "016"
+    /// - "16а"   → "016А"
+    /// - " 102 " → "102"
+    public static func normalizeTrainNumber(_ raw: String) -> String {
+        parts(raw).normalized
+    }
+
+    // MARK: Lookup
+
+    /// Suggestions by train number or route/stop words (exact first, then
+    /// numeric prefix, then route prefix and words, then substring).
     public static func suggestTrains(_ query: String, limit: Int = 6) -> [ScheduleTemplate] {
         let cap = max(0, limit)
         guard cap > 0 else { return [] }
 
         let text = folded(query)
-        guard !text.isEmpty else { return Array(stored.prefix(cap)) }
-        let number = trainKey(query)
+        let wanted = parts(query)
+        let hasDigits = !wanted.digits.isEmpty
+        guard !text.isEmpty || hasDigits else { return Array(stored.prefix(cap)) }
 
         var matches: [Match] = []
-        for template in stored {
-            let templateNumber = trainKey(template.trainNumber)
-            let route = folded(template.routeName)
+        matches.reserveCapacity(16)
 
+        for entry in index {
             let rank: Int
-            if !number.isEmpty && templateNumber.hasPrefix(number) {
+            if hasDigits, entry.normalized == wanted.normalized {
                 rank = 0
-            } else if route.hasPrefix(text) {
+            } else if hasDigits, entry.digits.hasPrefix(wanted.digits) {
                 rank = 1
-            } else if !number.isEmpty && templateNumber.contains(number) {
+            } else if !text.isEmpty, entry.route.hasPrefix(text) {
                 rank = 2
-            } else if route.contains(text) {
+            } else if !text.isEmpty, entry.words.contains(where: { $0.hasPrefix(text) }) {
                 rank = 3
+            } else if hasDigits, entry.digits.contains(wanted.digits) {
+                rank = 4
+            } else if !text.isEmpty, entry.search.contains(text) {
+                rank = 5
             } else {
                 continue
             }
-
-            matches.append(Match(template: template, rank: rank, key: templateNumber))
+            matches.append(Match(entry: entry, rank: rank))
         }
 
         matches.sort { lhs, rhs in
             if lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
-            if lhs.key != rhs.key { return lhs.key < rhs.key }
-            return lhs.template.trainNumber < rhs.template.trainNumber
+            if lhs.entry.digits != rhs.entry.digits { return lhs.entry.digits < rhs.entry.digits }
+            return lhs.entry.template.trainNumber < rhs.entry.template.trainNumber
         }
 
-        return matches.prefix(cap).map { $0.template }
+        return matches.prefix(cap).map { $0.entry.template }
     }
 
     /// The template for a train number whose stops contain `from` before `to`.
+    ///
+    /// The train's own template wins; when it does not serve that pair of
+    /// stations the rest of the catalog is searched.
     public static func match(trainNumber: String, from: String, to: String) -> ScheduleTemplate? {
-        let key = trainKey(trainNumber)
+        let wanted = parts(trainNumber)
         let fromKey = folded(from)
         let toKey = folded(to)
         guard !fromKey.isEmpty, !toKey.isEmpty else { return nil }
 
-        let sameTrain = stored.filter { trainKey($0.trainNumber) == key }
-        let pool = sameTrain.isEmpty ? stored : sameTrain
-
-        for template in pool {
-            let names = template.stops.map { folded($0.name) }
-            guard
-                let fromIndex = stopIndex(of: fromKey, in: names),
-                let toIndex = stopIndex(of: toKey, in: names),
-                fromIndex < toIndex
-            else {
-                continue
-            }
+        if !wanted.digits.isEmpty,
+           let template = firstServing(from: fromKey, to: toKey, in: index.filter {
+               $0.digitsNumber == wanted.digitsNumber
+           }) {
             return template
+        }
+
+        return firstServing(from: fromKey, to: toKey, in: index)
+    }
+
+    /// Template by train number ("016А", "016", "016A", "16а", "47" all match).
+    public static func template(for trainNumber: String) -> ScheduleTemplate? {
+        let wanted = parts(trainNumber)
+        guard !wanted.digits.isEmpty else { return nil }
+
+        // 1. Exact normalised match.
+        if let exact = index.first(where: { $0.normalized == wanted.normalized }) {
+            return exact.template
+        }
+
+        // 2. Same numeric part: «012А» matches «012Б», «016» matches «016А».
+        if let numeric = index.first(where: { $0.digitsNumber == wanted.digitsNumber }) {
+            return numeric.template
+        }
+
+        // 3. Numeric prefix.
+        if let prefixed = index.first(where: { $0.digits.hasPrefix(wanted.digits) }) {
+            return prefixed.template
         }
 
         return nil
     }
 
-    /// Template by train number ("016А", "016A", "16а" all match).
-    public static func template(for trainNumber: String) -> ScheduleTemplate? {
-        let key = trainKey(trainNumber)
-        guard !key.isEmpty else { return nil }
-        return stored.first { trainKey($0.trainNumber) == key }
-    }
-
     // MARK: Storage
 
     private struct Match {
-        let template: ScheduleTemplate
+        let entry: Entry
         let rank: Int
-        let key: String
+    }
+
+    private struct Entry {
+        let template: ScheduleTemplate
+        let normalized: String
+        let digits: String
+        let digitsNumber: Int?
+        let route: String
+        let search: String
+        let words: [String]
+    }
+
+    private struct TrainNumberParts {
+        let normalized: String
+        let digits: String
+        var digitsNumber: Int? { Int(digits) }
     }
 
     private static let stored: [ScheduleTemplate] = load()
+    private static let index: [Entry] = makeIndex(stored)
 
     private static func load() -> [ScheduleTemplate] {
         guard
@@ -144,7 +204,57 @@ public enum ScheduleCatalog {
         else {
             return []
         }
-        return decoded
+        return decoded.sorted { lhs, rhs in
+            let left = parts(lhs.trainNumber)
+            let right = parts(rhs.trainNumber)
+            if left.digits != right.digits { return left.digits < right.digits }
+            return left.normalized < right.normalized
+        }
+    }
+
+    private static func makeIndex(_ templates: [ScheduleTemplate]) -> [Entry] {
+        templates.map { template in
+            let number = parts(template.trainNumber)
+            let route = folded(template.routeName)
+            let stopNames = template.stops.map { folded($0.name) }
+            let search = ([route] + stopNames).joined(separator: " ")
+            var words: [String] = []
+            words.reserveCapacity(16)
+            for name in [template.routeName] + template.stops.map({ $0.name }) {
+                for word in name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
+                    let foldedWord = folded(String(word))
+                    if !foldedWord.isEmpty { words.append(foldedWord) }
+                }
+            }
+            return Entry(
+                template: template,
+                normalized: number.normalized,
+                digits: number.digits,
+                digitsNumber: Int(number.digits),
+                route: route,
+                search: search,
+                words: words
+            )
+        }
+    }
+
+    private static func firstServing(
+        from fromKey: String,
+        to toKey: String,
+        in entries: [Entry]
+    ) -> ScheduleTemplate? {
+        for entry in entries {
+            let names = entry.template.stops.map { folded($0.name) }
+            guard
+                let fromIndex = stopIndex(of: fromKey, in: names),
+                let toIndex = stopIndex(of: toKey, in: names),
+                fromIndex < toIndex
+            else {
+                continue
+            }
+            return entry.template
+        }
+        return nil
     }
 
     // MARK: Text handling
@@ -156,28 +266,37 @@ public enum ScheduleCatalog {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
-    private static let latinLookalikes: [Character: Character] = [
-        "A": "А", "B": "В", "C": "С", "E": "Е", "H": "Н",
-        "K": "К", "M": "М", "O": "О", "P": "Р", "T": "Т",
-        "X": "Х", "Y": "У",
-    ]
+    /// Splits a raw train number into its canonical form and numeric key.
+    ///
+    /// Digits are collected first; any letters typed before the first digit
+    /// (a prefix like «поезд») are ignored, letters after it form the suffix.
+    private static func parts(_ raw: String) -> TrainNumberParts {
+        var digits = ""
+        var suffix = ""
+        var sawDigit = false
 
-    /// Normalised train number: uppercase, Latin lookalikes mapped to Cyrillic,
-    /// separators dropped, leading zeros of the numeric part removed.
-    /// "016А" / "016a" / "16 А" all become "16А".
-    private static func trainKey(_ raw: String) -> String {
-        let characters: [Character] = raw.uppercased().compactMap { character in
-            guard character.isLetter || character.isNumber else { return nil }
-            return latinLookalikes[character] ?? character
+        for character in raw.uppercased() {
+            if character.isNumber {
+                digits.append(character)
+                sawDigit = true
+            } else if character.isLetter, sawDigit, suffix.count < 3 {
+                suffix.append(character)
+            }
         }
-        guard !characters.isEmpty else { return "" }
 
-        var stripped = characters
-        while let first = stripped.first, first == "0" {
-            stripped.removeFirst()
+        guard !digits.isEmpty else {
+            return TrainNumberParts(normalized: "", digits: "")
         }
-        if stripped.isEmpty { stripped = characters }
-        return String(stripped)
+
+        // Trim extra leading zeros, keeping at least three digits.
+        while digits.count > 3, digits.first == "0" {
+            digits.removeFirst()
+        }
+        for _ in digits.count..<3 {
+            digits = "0" + digits
+        }
+
+        return TrainNumberParts(normalized: digits + suffix, digits: digits)
     }
 
     /// Index of the first stop whose folded name equals `key` (or starts with it
@@ -245,6 +364,33 @@ public enum TripBuilder {
         }
 
         return Trip(trainNumber: template.trainNumber, startDate: departure, stations: stations)
+    }
+
+    /// Builds a trip anchored at the template's own departure time of day.
+    ///
+    /// `departureDay` is any instant on the chosen calendar day (device
+    /// calendar); the result starts at that day's `template.departureMinutes`
+    /// wall clock in the first stop's time zone.
+    public static func makeTrip(template: ScheduleTemplate, departureDay: Date) -> Trip {
+        guard let first = template.stops.first else {
+            return Trip(trainNumber: template.trainNumber, startDate: departureDay, stations: [])
+        }
+
+        let minutes = min(1439, max(0, template.departureMinutes))
+        var dayComponents = Calendar.current.dateComponents(
+            [.year, .month, .day],
+            from: departureDay
+        )
+        dayComponents.hour = minutes / 60
+        dayComponents.minute = minutes % 60
+        dayComponents.second = 0
+
+        var zoneCalendar = Calendar(identifier: .gregorian)
+        zoneCalendar.timeZone = first.timeZone
+        zoneCalendar.locale = Locale(identifier: "en_US_POSIX")
+
+        let departure = zoneCalendar.date(from: dayComponents) ?? departureDay
+        return makeTrip(template: template, departure: departure)
     }
 
     /// Fallback trip when no template exists: two stations, a naive four-hour run.

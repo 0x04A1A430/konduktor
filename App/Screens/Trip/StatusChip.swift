@@ -93,7 +93,8 @@ private struct StatusChipSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         if Platform.isGlass {
-            content.glassSurface(in: Capsule(), tint: tone.color, interactive: true)
+            // Тинт тем же цветом, что и текст, делал подпись невидимой на стекле iOS 26.
+            content.glassSurface(in: Capsule(), tint: nil, interactive: true)
         } else {
             content
                 .background(Capsule().fill(tone.background))

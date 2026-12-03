@@ -1,5 +1,6 @@
 import XCTest
 @testable import Core
+import Foundation
 
 final class CatalogTests: XCTestCase {
 
@@ -45,7 +46,7 @@ final class CatalogTests: XCTestCase {
 
     func testCatalogIsLargeEnough() {
         XCTAssertGreaterThanOrEqual(StationCatalog.all.count, 250)
-        XCTAssertEqual(ScheduleCatalog.all.count, 8)
+        XCTAssertGreaterThan(ScheduleCatalog.all.count, 400)
     }
 
     // MARK: Schedule catalog
@@ -135,5 +136,133 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(arr.timeIntervalSince(dep), 4 * 60 * 60, accuracy: 0.5)
         XCTAssertNil(trip.stations[0].arrival)
         XCTAssertNil(trip.stations[1].departure)
+    }
+
+    // MARK: Tolerant number lookup
+
+    func testNormalizeTrainNumber() {
+        XCTAssertEqual(ScheduleCatalog.normalizeTrainNumber("47"), "047")
+        XCTAssertEqual(ScheduleCatalog.normalizeTrainNumber("016"), "016")
+        XCTAssertEqual(ScheduleCatalog.normalizeTrainNumber("16а"), "016А")
+        XCTAssertEqual(ScheduleCatalog.normalizeTrainNumber("016 а"), "016А")
+        XCTAssertEqual(ScheduleCatalog.normalizeTrainNumber("№ 102 "), "102")
+        XCTAssertEqual(ScheduleCatalog.normalizeTrainNumber("7"), "007")
+        XCTAssertEqual(ScheduleCatalog.normalizeTrainNumber("поезд 47"), "047")
+        XCTAssertEqual(ScheduleCatalog.normalizeTrainNumber("   "), "")
+    }
+
+    func testTemplateLookupIsTolerant() {
+        XCTAssertNotNil(ScheduleCatalog.template(for: "47"))
+        XCTAssertEqual(ScheduleCatalog.template(for: "47")?.trainNumber, "047")
+        XCTAssertEqual(ScheduleCatalog.template(for: "016")?.trainNumber, "016А")
+        XCTAssertEqual(ScheduleCatalog.template(for: "16а")?.trainNumber, "016А")
+        XCTAssertEqual(ScheduleCatalog.template(for: "016A")?.trainNumber, "016А")
+        XCTAssertEqual(ScheduleCatalog.template(for: "001")?.trainNumber, "001А")
+        XCTAssertEqual(ScheduleCatalog.template(for: "392")?.trainNumber, "392")
+        XCTAssertNil(ScheduleCatalog.template(for: ""))
+    }
+
+    func testEveryNumberOneTo899Resolves() {
+        for number in 1...899 {
+            let request = String(format: "%03d", number)
+            XCTAssertNotNil(
+                ScheduleCatalog.template(for: request),
+                "no template for train \(request)"
+            )
+        }
+    }
+
+    func testEveryTemplateStopExistsInStationCatalog() {
+        let known = Set(StationCatalog.all.map(\.name))
+        for template in ScheduleCatalog.all {
+            for stop in template.stops {
+                XCTAssertTrue(
+                    known.contains(stop.name),
+                    "\(template.trainNumber): unknown stop \(stop.name)"
+                )
+            }
+        }
+    }
+
+    func testTemplatesAreSortedByNumber() {
+        let numbers = ScheduleCatalog.all.map(\.trainNumber)
+        XCTAssertEqual(numbers, numbers.sorted())
+    }
+
+    func testTemplateOffsetsAreMonotonic() {
+        for template in ScheduleCatalog.all {
+            let stops = template.stops
+            XCTAssertGreaterThanOrEqual(stops.count, 2, template.trainNumber)
+            guard stops.count >= 2 else { continue }
+
+            XCTAssertNil(stops[0].arrivalOffset, template.trainNumber)
+            XCTAssertEqual(stops[0].departureOffset, 0, template.trainNumber)
+            XCTAssertNotNil(stops[stops.count - 1].arrivalOffset, template.trainNumber)
+            XCTAssertNil(stops[stops.count - 1].departureOffset, template.trainNumber)
+
+            var previous = 0
+            for (index, stop) in stops.enumerated() {
+                guard index > 0 else { continue }
+                let arrival = stop.arrivalOffset ?? stop.departureOffset ?? -1
+                XCTAssertGreaterThan(arrival, previous, "\(template.trainNumber) stop \(index)")
+
+                if index < stops.count - 1 {
+                    let departure = stop.departureOffset ?? arrival
+                    XCTAssertGreaterThanOrEqual(departure, arrival, "\(template.trainNumber) \(index)")
+                    previous = departure
+                } else {
+                    previous = arrival
+                }
+            }
+        }
+    }
+
+    func testSuggestFindsTemplatesByRouteWords() {
+        let saratov = ScheduleCatalog.suggestTrains("саратов", limit: 10)
+            .map(\.trainNumber)
+        XCTAssertTrue(saratov.contains("016А"))
+
+        let volgograd = ScheduleCatalog.suggestTrains("волгоград", limit: 100)
+            .map(\.trainNumber)
+        XCTAssertTrue(volgograd.contains("392"))
+
+        XCTAssertEqual(ScheduleCatalog.suggestTrains("102").first?.trainNumber, "102")
+        XCTAssertEqual(ScheduleCatalog.suggestTrains("47").first?.trainNumber, "047")
+    }
+
+    // MARK: Departure time of day
+
+    func testCuratedDepartureMinutes() {
+        XCTAssertEqual(ScheduleCatalog.template(for: "016А")?.departureMinutes, 700)
+        XCTAssertEqual(ScheduleCatalog.template(for: "001А")?.departureMinutes, 1410)
+        XCTAssertEqual(ScheduleCatalog.template(for: "102")?.departureMinutes, 1120)
+
+        for template in ScheduleCatalog.all {
+            XCTAssertTrue(
+                (0...1439).contains(template.departureMinutes),
+                "\(template.trainNumber) departureMinutes out of range"
+            )
+        }
+    }
+
+    func testMakeTripUsesTemplateDepartureTimeOfDay() throws {
+        let day = try XCTUnwrap(
+            moscow.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 0, minute: 0))
+        )
+        let template = try XCTUnwrap(ScheduleCatalog.template(for: "016А"))
+        let trip = TripBuilder.makeTrip(template: template, departureDay: day)
+
+        XCTAssertEqual(trip.stations.count, 9)
+        let firstDeparture = try XCTUnwrap(trip.stations[0].departure)
+        let first = moscow.dateComponents([.hour, .minute], from: firstDeparture)
+        XCTAssertEqual(first.hour, 11)
+        XCTAssertEqual(first.minute, 40)
+        XCTAssertNil(trip.stations[0].arrival)
+
+        let rtishchevo = try XCTUnwrap(trip.stations[4].arrival)
+        let rtishchevoTime = moscow.dateComponents([.hour, .minute], from: rtishchevo)
+        XCTAssertEqual(rtishchevoTime.hour, 21)
+        XCTAssertEqual(rtishchevoTime.minute, 19)
+        XCTAssertNil(trip.stations[8].departure)
     }
 }
