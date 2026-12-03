@@ -58,10 +58,19 @@ private enum NewTripMetrics {
     static let scopeMatchLimit: Int = 200
     /// Сколько поездов из «Откуда» просматриваем для списка «Куда».
     static let reachableTrainLimit: Int = 200
-    static let suggestionRowHeight: CGFloat = 56
-    static let suggestionMaxHeight: CGFloat = 320
+    static let suggestionRowHeight: CGFloat = Theme.Metric.rowHeight
+    /// Сколько строк показываем без прокрутки; дальше список фиксируется по высоте.
+    static let suggestionVisibleRows: Int = 8
+    static let suggestionCardPadding: CGFloat = 4
+    static let suggestionSeparatorInset: CGFloat = 16
+    static let separatorHeight: CGFloat = 1
     static let trainNumberColumn: CGFloat = 64
     static let border: CGFloat = 1
+
+    /// Внутренняя высота списка без полей карточки: строки, но не больше восьми.
+    static func suggestionListHeight(count: Int) -> CGFloat {
+        CGFloat(min(count, suggestionVisibleRows)) * suggestionRowHeight
+    }
 }
 
 // MARK: - Screen
@@ -216,22 +225,31 @@ struct NewTripScreen: View {
         .overlay(alignment: .top) {
             if hasTrainSuggestions {
                 ntSuggestionCard {
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(trainSuggestions.indices, id: \.self) { index in
-                                let template = trainSuggestions[index]
-                                Button {
-                                    pickTrain(template)
-                                } label: {
-                                    trainSuggestionRow(template)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
+                    ntSuggestionList(count: trainSuggestions.count) {
+                        trainSuggestionRows
                     }
-                    .frame(height: trainSuggestionListHeight)
                 }
                 .padding(.top, NewTripMetrics.inputHeight + NewTripMetrics.dropdownGap)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .animation(.easeOut(duration: NewTripMetrics.animation), value: trainSuggestions.count)
+    }
+
+    @ViewBuilder
+    private var trainSuggestionRows: some View {
+        ForEach(trainSuggestions.indices, id: \.self) { index in
+            let template = trainSuggestions[index]
+            Button {
+                pickTrain(template)
+            } label: {
+                trainSuggestionRow(template)
+            }
+            .buttonStyle(SuggestionRowStyle())
+            .overlay(alignment: .bottom) {
+                if index < trainSuggestions.count - 1 {
+                    ntSuggestionSeparator()
+                }
             }
         }
     }
@@ -252,10 +270,10 @@ struct NewTripScreen: View {
             Spacer(minLength: 0)
 
             Text(ntClockText(template.departureMinutes))
-                .font(Theme.Typo.time)
-                .foregroundStyle(Theme.Color.textSecondary)
+                .font(Theme.Typo.footnote.monospacedDigit())
+                .foregroundStyle(Theme.Color.textTertiary)
         }
-        .padding(.horizontal, Theme.Space.l)
+        .padding(.horizontal, NewTripMetrics.suggestionSeparatorInset)
         .frame(height: NewTripMetrics.suggestionRowHeight)
         .contentShape(Rectangle())
     }
@@ -415,19 +433,28 @@ struct NewTripScreen: View {
             .overlay(alignment: .top) {
                 if !suggestions.isEmpty {
                     ntSuggestionCard {
-                        ForEach(suggestions.indices, id: \.self) { index in
-                            let entry = suggestions[index]
-                            Button {
-                                pickStation(entry, target: target)
-                            } label: {
-                                ntStationSuggestionRow(entry)
+                        ntSuggestionList(count: suggestions.count) {
+                            ForEach(suggestions.indices, id: \.self) { index in
+                                let entry = suggestions[index]
+                                Button {
+                                    pickStation(entry, target: target)
+                                } label: {
+                                    ntStationSuggestionRow(entry)
+                                }
+                                .buttonStyle(SuggestionRowStyle())
+                                .overlay(alignment: .bottom) {
+                                    if index < suggestions.count - 1 {
+                                        ntSuggestionSeparator()
+                                    }
+                                }
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.top, NewTripMetrics.inputHeight + NewTripMetrics.dropdownGap)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
+            .animation(.easeOut(duration: NewTripMetrics.animation), value: suggestions.count)
         }
     }
 
@@ -715,12 +742,6 @@ struct NewTripScreen: View {
 
     private var hasTrainSuggestions: Bool {
         !trainSuggestions.isEmpty
-    }
-
-    /// Список подсказок прокручивается: до 8 строк и не выше 320 pt.
-    private var trainSuggestionListHeight: CGFloat {
-        let rows = CGFloat(trainSuggestions.count) * NewTripMetrics.suggestionRowHeight
-        return min(rows, NewTripMetrics.suggestionMaxHeight)
     }
 
     private var showsTrainScopeEmpty: Bool {
@@ -1264,22 +1285,31 @@ private struct ManualStopRow: View {
         .overlay(alignment: .top) {
             if !suggestions.isEmpty {
                 ntSuggestionCard {
-                    ForEach(suggestions.indices, id: \.self) { index in
-                        let entry = suggestions[index]
-                        Button {
-                            stop.name = entry.name
-                            stop.timeZoneID = entry.timeZoneID
-                            focus.wrappedValue = nil
-                            Haptics.selection()
-                        } label: {
-                            ntStationSuggestionRow(entry)
+                    ntSuggestionList(count: suggestions.count) {
+                        ForEach(suggestions.indices, id: \.self) { index in
+                            let entry = suggestions[index]
+                            Button {
+                                stop.name = entry.name
+                                stop.timeZoneID = entry.timeZoneID
+                                focus.wrappedValue = nil
+                                Haptics.selection()
+                            } label: {
+                                ntStationSuggestionRow(entry)
+                            }
+                            .buttonStyle(SuggestionRowStyle())
+                            .overlay(alignment: .bottom) {
+                                if index < suggestions.count - 1 {
+                                    ntSuggestionSeparator()
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.top, NewTripMetrics.manualInputHeight + NewTripMetrics.dropdownGap)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .animation(.easeOut(duration: NewTripMetrics.animation), value: suggestions.count)
     }
 }
 
@@ -1317,32 +1347,72 @@ private func ntSuggestionCard<Content: View>(@ViewBuilder content: () -> Content
     VStack(spacing: 0) {
         content()
     }
+    .padding(.vertical, NewTripMetrics.suggestionCardPadding)
     .background(
-        RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
-            .fill(Theme.Color.surface)
+        RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+            .fill(Theme.Color.surface2)
     )
+    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
     .overlay(
-        RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+        RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
             .strokeBorder(Theme.Color.stroke, lineWidth: NewTripMetrics.border)
     )
-    .shadow(color: Theme.Color.bgBottom.opacity(0.55), radius: 18, x: 0, y: 8)
+    .shadow(color: Theme.Color.heroShadow, radius: 16, x: 0, y: 8)
+}
+
+/// Список подсказок: до восьми строк высота «по содержимому», дальше — прокрутка.
+@ViewBuilder
+private func ntSuggestionList<Content: View>(
+    count: Int,
+    @ViewBuilder content: () -> Content
+) -> some View {
+    if count > NewTripMetrics.suggestionVisibleRows {
+        ScrollView {
+            VStack(spacing: 0) {
+                content()
+            }
+        }
+        .frame(height: NewTripMetrics.suggestionListHeight(count: count))
+    } else {
+        VStack(spacing: 0) {
+            content()
+        }
+    }
+}
+
+private func ntSuggestionSeparator() -> some View {
+    Rectangle()
+        .fill(Theme.Color.separator)
+        .frame(height: NewTripMetrics.separatorHeight)
+        .padding(.leading, NewTripMetrics.suggestionSeparatorInset)
+}
+
+private struct SuggestionRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                Theme.Color.surface3.opacity(configuration.isPressed ? 1 : 0)
+            )
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
 }
 
 private func ntStationSuggestionRow(_ entry: StationEntry) -> some View {
     HStack(spacing: Theme.Space.m) {
         Text(entry.name)
-            .font(Theme.Typo.body)
+            .font(Theme.Typo.subhead.weight(.medium))
             .foregroundStyle(Theme.Color.textPrimary)
             .lineLimit(1)
 
         Spacer(minLength: 0)
 
         Text("\(ntCityName(entry.timeZoneID)) \(ntZoneLabel(entry.timeZoneID))")
-            .font(Theme.Typo.footnote)
+            .font(Theme.Typo.caption2)
             .foregroundStyle(Theme.Color.textTertiary)
+            .lineLimit(1)
     }
-    .padding(.horizontal, Theme.Space.l)
-    .padding(.vertical, Theme.Space.m)
+    .padding(.horizontal, NewTripMetrics.suggestionSeparatorInset)
+    .frame(height: NewTripMetrics.suggestionRowHeight)
     .contentShape(Rectangle())
 }
 
