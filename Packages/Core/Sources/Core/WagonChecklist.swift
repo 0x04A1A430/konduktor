@@ -41,6 +41,9 @@ public struct CheckItem: Codable, Hashable, Identifiable, Sendable {
     public let isRequired: Bool
     /// Варианты для `.choice`.
     public let choices: [String]
+    /// Минимум для числовых пунктов, где норма — нижняя граница
+    /// («≥2 огнетушителя»). `nil` — норма не задана, любое конечное число годится.
+    public let minimum: Double?
 
     public init(
         id: String,
@@ -50,7 +53,8 @@ public struct CheckItem: Codable, Hashable, Identifiable, Sendable {
         unit: String? = nil,
         hint: String? = nil,
         isRequired: Bool = false,
-        choices: [String] = []
+        choices: [String] = [],
+        minimum: Double? = nil
     ) {
         self.id = id
         self.section = section
@@ -60,6 +64,47 @@ public struct CheckItem: Codable, Hashable, Identifiable, Sendable {
         self.hint = hint
         self.isRequired = isRequired
         self.choices = choices
+        self.minimum = minimum
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case section
+        case title
+        case kind
+        case unit
+        case hint
+        case isRequired
+        case choices
+        case minimum
+    }
+
+    // `minimum` читаем через `decodeIfPresent`: старые сохранённые шаблоны
+    // без этого поля остаются валидными (норма не задана).
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        section = try container.decode(CheckSection.self, forKey: .section)
+        title = try container.decode(String.self, forKey: .title)
+        kind = try container.decode(CheckItemKind.self, forKey: .kind)
+        unit = try container.decodeIfPresent(String.self, forKey: .unit)
+        hint = try container.decodeIfPresent(String.self, forKey: .hint)
+        isRequired = try container.decodeIfPresent(Bool.self, forKey: .isRequired) ?? false
+        choices = try container.decodeIfPresent([String].self, forKey: .choices) ?? []
+        minimum = try container.decodeIfPresent(Double.self, forKey: .minimum)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(section, forKey: .section)
+        try container.encode(title, forKey: .title)
+        try container.encode(kind, forKey: .kind)
+        try container.encodeIfPresent(unit, forKey: .unit)
+        try container.encodeIfPresent(hint, forKey: .hint)
+        try container.encode(isRequired, forKey: .isRequired)
+        try container.encode(choices, forKey: .choices)
+        try container.encodeIfPresent(minimum, forKey: .minimum)
     }
 }
 
@@ -132,7 +177,8 @@ public enum ChecklistTemplate {
             title: "Пломбы на стоп-кранах",
             kind: .number,
             unit: "шт.",
-            isRequired: true
+            isRequired: true,
+            minimum: 1
         ),
         CheckItem(
             id: "acceptance.emergencySeals",
@@ -140,7 +186,8 @@ public enum ChecklistTemplate {
             title: "Пломбы на аварийных выходах",
             kind: .number,
             unit: "шт.",
-            isRequired: true
+            isRequired: true,
+            minimum: 1
         ),
         CheckItem(
             id: "acceptance.extinguishers",
@@ -149,7 +196,8 @@ public enum ChecklistTemplate {
             kind: .number,
             unit: "шт.",
             hint: "ОУ-5/ОП-5, ≥2 на вагон",
-            isRequired: true
+            isRequired: true,
+            minimum: 2
         ),
         CheckItem(
             id: "acceptance.firstAid",
@@ -165,7 +213,8 @@ public enum ChecklistTemplate {
             kind: .number,
             unit: "компл.",
             hint: "1 на спальное место + резерв",
-            isRequired: true
+            isRequired: true,
+            minimum: 1
         ),
         CheckItem(
             id: "acceptance.pillowsBlankets",

@@ -184,6 +184,7 @@ struct StationSheet: View {
                     planned: station?.arrival,
                     actual: stationRuntime?.arrival
                 )
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 Rectangle()
                     .fill(Theme.Color.borderSubtle)
@@ -196,6 +197,8 @@ struct StationSheet: View {
                     planned: station?.departure,
                     actual: stationRuntime?.departure
                 )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, Theme.Space.m)
             }
         }
     }
@@ -212,6 +215,8 @@ struct StationSheet: View {
                 .font(Theme.Typo.caption)
                 .foregroundStyle(Theme.Color.textTertiary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(height: StationSheetMetrics.captionHeight, alignment: .leading)
 
             // Слот планового времени есть всегда, иначе колонки разъезжаются по базовой линии.

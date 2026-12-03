@@ -30,7 +30,7 @@ final class LocationService: NSObject, ObservableObject {
 
     private enum Limits {
         static let maxSamples = 12
-        static let maxHorizontalAccuracy: Double = 50
+        static let maxHorizontalAccuracy: Double = 120
         static let distanceFilter: CLLocationDistance = 20
     }
 

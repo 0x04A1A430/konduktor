@@ -66,6 +66,9 @@ struct DelayGPSPanel: View {
         .onReceive(refreshTimer) { now = $0 }
         .onAppear {
             now = Date()
+            // Включили GPS-вкладку — сразу поднимаем трекинг, а не ждём,
+            // пока пользователь найдёт тумблер в настройках.
+            if location.authorization == .authorized { gpsEnabled = true }
             syncTracking()
         }
         .onDisappear {
@@ -73,6 +76,7 @@ struct DelayGPSPanel: View {
         }
         .onChange(of: gpsEnabled) { _ in syncTracking() }
         .onChange(of: location.authorization) { _ in syncTracking() }
+        .onChange(of: location.samples.count) { _ in now = Date() }
     }
 
     // MARK: Permission states
@@ -159,7 +163,7 @@ struct DelayGPSPanel: View {
     ///    где `plannedLegMinutes` — расписание от отправления текущей станции
     ///    до прибытия следующей.
     private func estimate(at now: Date) -> Int? {
-        guard gpsEnabled, location.isTracking else { return nil }
+        guard gpsEnabled, !location.samples.isEmpty else { return nil }
 
         let remainingMetres = remainingKilometres * 1000
         if remainingMetres > 0,
