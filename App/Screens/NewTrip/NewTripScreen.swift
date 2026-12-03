@@ -405,7 +405,7 @@ struct NewTripScreen: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text("Дата отправления")
-                    .font(Theme.Typo.title)
+                    .font(Theme.Typo.title1)
                     .foregroundStyle(Theme.Color.textPrimary)
 
                 Spacer(minLength: 0)
@@ -1157,6 +1157,10 @@ struct NewTripScreen: View {
         let text = trimmed(number)
         guard !text.isEmpty, selectedTemplate == nil else { return }
 
+        // Поле с текстом, но без выбранной станции: пользователь ещё печатает.
+        guard !(fromStation == nil && !trimmed(fromQuery).isEmpty),
+              !(toStation == nil && !trimmed(toQuery).isEmpty) else { return }
+
         let match = ScheduleCatalog
             .suggestTrains(text, limit: NTMetrics.trainLimit)
             .first { folded($0.trainNumber) == folded(text) }
@@ -1171,13 +1175,14 @@ struct NewTripScreen: View {
         adoptEndpoints(template)
     }
 
-    /// Пустые «Откуда»/«Куда» заполняются конечными станциями поезда.
+    /// Пустые «Откуда»/«Куда» заполняются конечными станциями поезда;
+    /// поле, которое пользователь в этот момент печатает, не перезаписывается.
     private func adoptEndpoints(_ template: ScheduleTemplate) {
-        if fromStation == nil, let first = template.stops.first {
+        if fromStation == nil, trimmed(fromQuery).isEmpty, let first = template.stops.first {
             fromStation = first.name
             fromQuery = first.name
         }
-        if toStation == nil, let last = template.stops.last {
+        if toStation == nil, trimmed(toQuery).isEmpty, let last = template.stops.last {
             toStation = last.name
             toQuery = last.name
         }
@@ -1233,7 +1238,13 @@ struct NewTripScreen: View {
             toStation = nil
         }
 
-        guard let template = selectedTemplate else { return }
+        guard let template = selectedTemplate else {
+            // Номер введён, поезд ещё не выбран: маршрут мог сложиться заново.
+            if typedTrainNumber, hasRoute {
+                predictRoute(for: trainQuery)
+            }
+            return
+        }
 
         let stillServes: Bool
         if let from = fromStation, let to = toStation {
@@ -1242,17 +1253,14 @@ struct NewTripScreen: View {
             stillServes = false
         }
 
-        if !stillServes {
-            selectedTemplate = nil
-            // Введённый вручную номер остаётся: маршрут ещё может подойти.
-            if !typedTrainNumber {
-                trainQuery = ""
-            }
-        }
+        guard !stillServes else { return }
 
-        // Станции снова сложились — введённый номер пробуем сопоставить заново.
-        if selectedTemplate == nil, typedTrainNumber {
-            predictRoute(for: trainQuery)
+        selectedTemplate = nil
+        // Введённый вручную номер остаётся: маршрут ещё может подойти.
+        if typedTrainNumber {
+            if hasRoute { predictRoute(for: trainQuery) }
+        } else {
+            trainQuery = ""
         }
     }
 

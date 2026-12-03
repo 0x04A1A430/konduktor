@@ -11,7 +11,7 @@ Geometry on the 1024 px canvas:
 
     tile             flat graphite #141518 with a smooth radial lift to
                      #1A1C21 toward the centre (max delta 6/255 = 2.4 %)
-    body             760 x 851 rounded rect, r 199, centred on (512, 512), fill
+    body             760 x 850 rounded rect, r 199, centred on (512, 512), fill
                      #2A2C33, 2 px #3B3D45 rim (a detail, not a silhouette)
     windscreen       543 x 272 rounded rect, r 116, 98 px below the body top,
                      fill #0F1013
@@ -154,12 +154,12 @@ CX = 512.0
 SCALE = 1.81
 
 # Dead centre rather than the old "+40 so it sits low like rolling stock": at
-# this size the body is 851 px tall, and a 40 px drop would leave 47 px of
+# this size the body is 850 px tall, and a 40 px drop would leave 47 px of
 # margin at the bottom — inside the 60 px the system mask eats.
 BODY_CY = 512.0
 
-BODY_W = 420.0 * SCALE
-BODY_H = 470.0 * SCALE
+BODY_W = 760.0  # 420 * SCALE, snapped to whole pixels so both edges land on
+BODY_H = 850.0  # the pixel grid and the silhouette mirrors exactly
 BODY_R = 110.0 * SCALE
 BODY_TOP = BODY_CY - BODY_H / 2.0
 BODY_BOTTOM = BODY_CY + BODY_H / 2.0

@@ -1,11 +1,9 @@
 import SwiftUI
 
 /// Пустое состояние экрана рейса: центрированная композиция с тихим кругом.
-/// Демо-рейс живёт в Настройках → Поведение; `onDemo` остаётся в вызове
-/// с экрана рейса, но кнопки здесь больше нет.
+/// Демо-рейс живёт в Настройках → Поведение.
 struct EmptyTripView: View {
     let onStart: () -> Void
-    let onDemo: () -> Void
 
     @EnvironmentObject private var store: TripStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

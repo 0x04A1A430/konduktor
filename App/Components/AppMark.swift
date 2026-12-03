@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// Два литерала знака: графит тайла и янтарь вагона.
+private enum MarkInk {
+    static let graphite = Color(hex: 0x1A1C21)
+    static let amber = Color(hex: 0xE3B267)
+}
+
 // MARK: - AppMark
 
 /// Знак приложения: графитовый тайл 20×20 (r5) с янтарным вагоном анфас.
@@ -10,13 +16,7 @@ struct AppMark: View {
     /// Сторона тайла: 20 — базовый размер, 22 — шапка рейса.
     var size: CGFloat = 20
     /// Цвет вагона; тайл всегда графитовый.
-    var tint: Color = Ink.amber
-
-    /// Два литерала знака: графит тайла и янтарь вагона.
-    private enum Ink {
-        static let graphite = Color(hex: 0x1A1C21)
-        static let amber = Color(hex: 0xE3B267)
-    }
+    var tint: Color = MarkInk.amber
 
     /// Всё в координатах тайла 20 pt.
     private enum Metrics {
@@ -32,22 +32,22 @@ struct AppMark: View {
 
         /// Лобовое стекло: по центру кабины, под кромкой крыши.
         static let windWidth: CGFloat = 7.6
-        static let windHeight: CGFloat = 2.2
+        static let windHeight: CGFloat = 2
         static let windRadius: CGFloat = 1
-        static let windOffset: CGFloat = -3.1
+        static let windOffset: CGFloat = -2.9
 
         /// Полоса ливреи под стеклом: 3 pt, почти на всю ширину корпуса.
         static let stripeWidth: CGFloat = 9.4
         static let stripeHeight: CGFloat = 3
         static let stripeRadius: CGFloat = 0.6
-        static let stripeOffset: CGFloat = 0.9
+        static let stripeOffset: CGFloat = 0.5
 
         /// Две фары 2.5 pt внизу, над нижней кромкой корпуса.
         static let lampWidth: CGFloat = 2.5
-        static let lampHeight: CGFloat = 1.6
+        static let lampHeight: CGFloat = 1.3
         static let lampRadius: CGFloat = 0.8
         static let lampGap: CGFloat = 1.9
-        static let lampOffset: CGFloat = 3.5
+        static let lampOffset: CGFloat = 3.25
     }
 
     private var unit: CGFloat { size / Metrics.tile }
@@ -55,7 +55,7 @@ struct AppMark: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Metrics.tileRadius * unit, style: .continuous)
-                .fill(Ink.graphite)
+                .fill(MarkInk.graphite)
 
             railcar
         }

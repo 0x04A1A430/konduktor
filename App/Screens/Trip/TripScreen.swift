@@ -35,8 +35,7 @@ struct TripScreen: View {
                 timetable(runtime)
             } else {
                 EmptyTripView(
-                    onStart: { store.isShowingNewTrip = true },
-                    onDemo: { store.loadDemoTrip() }
+                    onStart: { store.isShowingNewTrip = true }
                 )
             }
         }
