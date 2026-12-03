@@ -91,7 +91,8 @@ struct TripLiveActivityWidget: Widget {
                         // Единый DigitText: ширина 96 зафиксирована под «1:02:33».
                         DigitText(
                             date: context.state.eventDate,
-                            slot: .islandExpanded
+                            slot: .islandExpanded,
+                            color: QuietCards.accent
                         )
 
                         QuietProgressBar(

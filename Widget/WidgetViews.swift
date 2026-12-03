@@ -24,8 +24,14 @@ enum QuietCards {
     /// «Утопленная» плашка внутри карточки.
     static let inset = Theme.Color.surface3
 
-    static let accent = Theme.Color.accent
-    static let accentSubtle = Theme.Color.accentSoft
+    // Семейство акцента — `var`, а не `let`: значение читается из App Group в
+    // момент рендера. `static let` вычислился бы один раз за жизнь процесса
+    // расширения и после смены палитры в приложении остался бы старым цветом.
+    static var accent: Color { Theme.Color.accent }
+    static var accentText: Color { Theme.Color.accentText }
+    static var onAccent: Color { Theme.Color.onAccent }
+    static var accentSubtle: Color { Theme.Color.accentSoft }
+
     static let ok = Theme.Color.ok
     static let okSubtle = Theme.Color.okSoft
     static let error = Theme.Color.error
@@ -488,7 +494,8 @@ struct WidgetChip: View {
     private var foreground: Color {
         switch tone {
         case .neutral: return QuietCards.textSecondary
-        case .accent: return QuietCards.accent
+        // Текст на `accentSoft` — «чернильный» акцент, а не заливка.
+        case .accent: return QuietCards.accentText
         case .ok: return QuietCards.ok
         case .late: return QuietCards.error
         }
@@ -625,7 +632,7 @@ struct DelayText: View {
         if minutes != 0 {
             Text(minutes > 0 ? "+\(minutes)" : "\u{2212}\(abs(minutes))")
                 .font(.system(size: size, weight: .semibold).monospacedDigit())
-                .foregroundStyle(minutes > 0 ? QuietCards.error : QuietCards.accent)
+                .foregroundStyle(minutes > 0 ? QuietCards.error : QuietCards.accentText)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityLabel(
@@ -673,7 +680,7 @@ struct TripLiveActivityLockView: View {
 
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     // Ширина 104 под «1:02:33»: цифры не переезжают между обновлениями.
-                    DigitText(date: state.eventDate, slot: .banner)
+                    DigitText(date: state.eventDate, slot: .banner, color: QuietCards.accent)
 
                     Text("прибытие \(TripFormat.clock(state.eventDate, in: .current))")
                         .font(.system(size: 11, weight: .regular).monospacedDigit())

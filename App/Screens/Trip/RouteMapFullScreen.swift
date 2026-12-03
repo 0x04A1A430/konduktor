@@ -78,11 +78,6 @@ struct RouteMapFullScreen: View {
                 )
                 Spacer(minLength: 0)
 
-                RouteMapAttribution()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Theme.Space.screen)
-                    .padding(.bottom, 6)
-
                 if let snapshot, let station = panelStation(snapshot) {
                     bottomPanel(station, at: date)
                 }

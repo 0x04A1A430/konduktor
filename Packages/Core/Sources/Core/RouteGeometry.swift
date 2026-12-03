@@ -458,6 +458,125 @@ public enum RouteGeometry {
         return result
     }
 
+    // MARK: Repair
+
+    /// A path whose out-of-place stations were moved back between their
+    /// neighbours, plus the indices that were touched.
+    public struct SanitizedPath: Sendable {
+        public let points: [Coordinate]
+        public let repairedIndices: [Int]
+
+        public init(points: [Coordinate], repairedIndices: [Int]) {
+            self.points = points
+            self.repairedIndices = repairedIndices
+        }
+
+        /// `true` when at least one station was moved.
+        public var isRepaired: Bool { !repairedIndices.isEmpty }
+    }
+
+    /// Puts stations that landed in the wrong region back in place, so the
+    /// drawn line stays one continuous path instead of jumping.
+    ///
+    /// A station is out of place when it is farther than `maxHopKilometres`
+    /// from the station before it AND from the station after it: a real hop is
+    /// never absurd on both sides. Every run of such stations is replaced by
+    /// points spread between its nearest good neighbours — weighted by
+    /// `weights` (schedule minutes) so the repaired line keeps the pace of the
+    /// timetable. A run of three or more is spread straight from end to end
+    /// rather than chained through already-repaired points, so the error cannot
+    /// compound. The first and the last vertex have only one neighbour and are
+    /// never repaired.
+    ///
+    /// Paths of 0–2 points come back unchanged.
+    public static func sanitize(
+        _ points: [Coordinate],
+        weights: [Double]? = nil,
+        maxHopKilometres: Double = 200
+    ) -> SanitizedPath {
+        guard points.count > 2 else {
+            return SanitizedPath(points: points, repairedIndices: [])
+        }
+        let limit = max(1, maxHopKilometres)
+        let schedule = weights?.count == points.count ? weights : nil
+
+        var outOfPlace = [Bool](repeating: false, count: points.count)
+        for index in 1..<(points.count - 1) {
+            let toPrevious = distanceKilometres(points[index - 1], points[index])
+            let toNext = distanceKilometres(points[index], points[index + 1])
+            outOfPlace[index] = toPrevious > limit && toNext > limit
+        }
+
+        var result = points
+        var repaired: [Int] = []
+        var index = 1
+
+        while index < points.count - 1 {
+            guard outOfPlace[index] else {
+                index += 1
+                continue
+            }
+
+            let start = index
+            while index < points.count - 1 && outOfPlace[index] {
+                index += 1
+            }
+            let end = index - 1
+            let left = start - 1
+            let right = end + 1
+
+            for position in start...end {
+                let offset: Double
+                let span: Double
+                if let schedule, schedule[right] > schedule[left] {
+                    offset = schedule[position] - schedule[left]
+                    span = schedule[right] - schedule[left]
+                } else {
+                    offset = Double(position - left)
+                    span = Double(right - left)
+                }
+                let fraction = span > 0 ? min(1, max(0, offset / span)) : 0.5
+                result[position] = interpolate(result[left], result[right], fraction: fraction)
+                repaired.append(position)
+            }
+        }
+
+        #if DEBUG
+        validate(result, maxHopKilometres: limit)
+        #endif
+
+        return SanitizedPath(points: result, repairedIndices: repaired)
+    }
+
+    #if DEBUG
+    /// Debug-only guard: after the repair no two adjacent drawn points may be
+    /// farther apart than `maxHopKilometres`. Survivors are logged (worst first)
+    /// — an unrepaired endpoint or a run that could not be closed.
+    public static func validate(
+        _ points: [Coordinate],
+        maxHopKilometres: Double = 200
+    ) {
+        guard points.count > 1 else { return }
+        var count = 0
+        var worst = 0.0
+        var worstIndex = -1
+        for index in 1..<points.count {
+            let kilometres = distanceKilometres(points[index - 1], points[index])
+            guard kilometres > maxHopKilometres else { continue }
+            count += 1
+            if kilometres > worst {
+                worst = kilometres
+                worstIndex = index
+            }
+        }
+        guard count > 0 else { return }
+        print(
+            "[RouteGeometry] \(count) hop(s) over \(Int(maxHopKilometres)) km after repair, "
+                + "worst \(Int(worst.rounded())) km before point \(worstIndex)"
+        )
+    }
+    #endif
+
     // MARK: Projection
 
     /// Nearest point of `path` to `point`.

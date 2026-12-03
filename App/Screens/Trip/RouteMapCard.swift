@@ -106,8 +106,8 @@ struct RouteMapSnapshot {
     let stationFractions: [Double?]
     let countdown: TimeInterval?
     let isSimplified: Bool
-    /// Сколько перегонов выкинуто из рисунка: одноимённая станция из другого
-    /// региона даёт скачок на сотни километров, такой перегон — не путь.
+    /// Сколько перегонов выкинуто из рисунка. Разрывов больше нет — поле
+    /// осталось ради полноэкранной шапки и всегда 0.
     let gapCount: Int
 
     var isUsable: Bool { path.count >= 2 }
@@ -115,7 +115,7 @@ struct RouteMapSnapshot {
     /// Камера по умолчанию: текущий перегон, а не весь маршрут.
     var cameraRect: MKMapRect? { segmentRect ?? wholeRect }
 
-    /// Линия приблизительная: прямые между станциями или выкинутые перегоны.
+    /// Линия приблизительная: прямые между станциями или переставленные точки.
     var isApproximate: Bool { isSimplified || gapCount > 0 }
 }
 
@@ -124,8 +124,9 @@ struct RouteMapSnapshot {
 /// Снимок строится одинаково для карточки и для полноэкранного режима.
 enum RouteMapComposer {
 
-    /// Перегон длиннее этого не рисуем: почти всегда это одноимённая станция
-    /// из другого региона, а не реальный путь. Лучше разрыв, чем прямая на 1000 км.
+    /// Перегон длиннее этого почти наверняка означает одноимённую станцию из
+    /// другого региона, а не реальный путь. Такие точки не вырезаем, а
+    /// переставляем между соседями — линия остаётся непрерывной.
     static let maxHopKilometres: Double = 200
 
     static func snapshot(
@@ -134,17 +135,19 @@ enum RouteMapComposer {
         scope: RouteMapPinScope = .all
     ) -> RouteMapSnapshot? {
         guard let route = path, route.points.count >= 2 else { return nil }
-        let points = route.points
-        let fractions = RouteGeometry.fractions(of: runtime.trip.stations, on: points)
-        let layout = drawnSpans(runtime: runtime, fractions: fractions)
+        let geometry = repairedRoute(runtime: runtime, route: route)
+        let points = geometry.points
+        let fractions = geometry.fractions
+
+        // Линия непрерывна: битые точки переставлены в `repairedRoute`,
+        // поэтому весь путь рисуется одним куском и разрывов нет.
+        let layout = Layout.whole
 
         // Позиция считается по нынешнему перегону, а не по прогрессу всего
         // маршрута: иначе задержка и перегоны разной длины уводят точку.
-        let fix = trainFraction(runtime: runtime, fractions: fractions)
-        let travelled = fix.fraction
+        let travelled = trainFraction(runtime: runtime, fractions: fractions)
 
-        var train = coordinate(at: fix.fraction, on: points)
-        train = keptInsideSpans(train, spans: layout, on: points)
+        let train = coordinate(at: travelled, on: points)
 
         let segments: [RouteMapSegment] = layout.spans.compactMap { span in
             let segmentPath = slice(points, from: span.lower, to: span.upper)
@@ -209,9 +212,106 @@ enum RouteMapComposer {
             nextStationName: runtime.nextStation?.name,
             stationFractions: fractions,
             countdown: runtime.countdown,
-            isSimplified: route.isSimplified,
+            isSimplified: route.isSimplified || geometry.repairedCount > 0,
             gapCount: layout.gapCount
         )
+    }
+
+    // MARK: Repair
+
+    /// Линия после починки: точки для рисования и доли станций.
+    /// `repairedCount` — сколько станций пришлось переставить.
+    private struct RepairedRoute {
+        let points: [Coordinate]
+        let fractions: [Double?]
+        let repairedCount: Int
+    }
+
+    /// Одноимённая станция из другого региона даёт скачок на тысячи километров.
+    /// Такую точку не выкидываем (линия разорвётся), а ставим между соседями
+    /// по расписанию — `RouteGeometry.sanitize` делает это для пути и для
+    /// станций, поэтому пины и линия говорят об одном и том же месте.
+    private static func repairedRoute(runtime: TripRuntime, route: RoutePath) -> RepairedRoute {
+        let stations = runtime.trip.stations
+        let resolved: [Coordinate?] = stations.map { CoordinateResolver.coordinate(for: $0) }
+        let weights = scheduleWeights(runtime: runtime)
+
+        var resolvedWeights: [Double] = []
+        resolvedWeights.reserveCapacity(resolved.count)
+        for (index, coordinate) in resolved.enumerated() where coordinate != nil {
+            resolvedWeights.append(weights.indices.contains(index) ? weights[index] : Double(index))
+        }
+
+        let compact = resolved.compactMap { $0 }
+        let fixedStations = RouteGeometry.sanitize(
+            compact,
+            weights: resolvedWeights,
+            maxHopKilometres: maxHopKilometres
+        )
+
+        var stationCoordinates = resolved
+        var cursor = 0
+        for index in stations.indices where resolved[index] != nil {
+            if fixedStations.points.indices.contains(cursor) {
+                stationCoordinates[index] = fixedStations.points[cursor]
+            }
+            cursor += 1
+        }
+
+        // Прямая по станциям: вершины пути — это и есть станции, второй проход
+        // не нужен. Готовая геометрия (бандл, сеть) чинится по своим вершинам.
+        let fixedPath: RouteGeometry.SanitizedPath
+        if route.isSimplified, compact.count == route.points.count {
+            fixedPath = fixedStations
+        } else {
+            fixedPath = RouteGeometry.sanitize(
+                route.points,
+                maxHopKilometres: maxHopKilometres
+            )
+        }
+
+        let points = fixedPath.points
+        let repairedCount = max(fixedStations.repairedIndices.count, fixedPath.repairedIndices.count)
+
+        let fractions: [Double?]
+        if repairedCount > 0 {
+            // Доли считаем по переставленным координатам: проекция битой точки
+            // на путь увела бы пин в чужой конец маршрута.
+            let total = RouteGeometry.totalKilometres(points)
+            fractions = stationCoordinates.map { coordinate -> Double? in
+                guard let coordinate else { return nil }
+                return fraction(of: coordinate, on: points, totalKilometres: total)
+            }
+        } else {
+            fractions = RouteGeometry.fractions(of: stations, on: points)
+        }
+
+        return RepairedRoute(
+            points: points,
+            fractions: fractions,
+            repairedCount: repairedCount
+        )
+    }
+
+    /// Минуты от начала поездки — вес точки при починке. Без времени шагаем на
+    /// минуту вперёд, чтобы порядок остался монотонным.
+    private static func scheduleWeights(runtime: TripRuntime) -> [Double] {
+        var weights: [Double] = []
+        weights.reserveCapacity(runtime.trip.stations.count)
+        var previous = 0.0
+
+        for index in runtime.trip.stations.indices {
+            let runtimeDate = runtime.stations.indices.contains(index)
+                ? (runtime.stations[index].arrival ?? runtime.stations[index].departure)
+                : nil
+            let tripDate = runtime.trip.stations[index].arrival
+                ?? runtime.trip.stations[index].departure
+            let value = (runtimeDate ?? tripDate).map { $0.timeIntervalSince1970 / 60 }
+                ?? (previous + 1)
+            previous = max(previous, value)
+            weights.append(previous)
+        }
+        return weights
     }
 
     // MARK: Helpers
@@ -222,24 +322,23 @@ enum RouteMapComposer {
     /// Прогресс по всему маршруту для этого не годится: он не знает ни про
     /// перегоны разной длины, ни про сдвиг из-за задержки.
     ///
-    /// Перегон, выкинутый из рисунка (скачок больше `maxHopKilometres`),
-    /// не растягиваем — поезд стоит в его начале, и по карте видно, что
-    /// позиция приблизительная.
+    /// Разрывов в линии больше нет: битые точки переставлены на место, поэтому
+    /// перегон всегда есть по чему провести — честное время работает везде.
     static func trainFraction(
         runtime: TripRuntime,
         fractions: [Double?]
-    ) -> (fraction: Double, isInsideGap: Bool) {
+    ) -> Double {
         let stations = runtime.trip.stations
 
         if case .finished = runtime.phase {
-            return (fractions.compactMap { $0 }.last ?? 1, false)
+            return fractions.compactMap { $0 }.last ?? 1
         }
 
         guard let current = runtime.currentIndex,
               stations.indices.contains(current),
               fractions.indices.contains(current),
               let from = fractions[current] else {
-            return (0, false)
+            return 0
         }
 
         // Стоянка: nextIndex указывает на ту же станцию, поезд у её точки.
@@ -248,23 +347,19 @@ enum RouteMapComposer {
               stations.indices.contains(next),
               fractions.indices.contains(next),
               let to = fractions[next] else {
-            return (from, false)
-        }
-
-        if isDroppedHop(from: current, to: next, runtime: runtime) {
-            return (from, true)
+            return from
         }
 
         guard let departedAt = departureTime(runtime, at: current),
               let arrivesAt = arrivalTime(runtime, at: next),
               arrivesAt > departedAt else {
-            return (from, false)
+            return from
         }
 
         let elapsed = runtime.now.timeIntervalSince(departedAt)
         let duration = arrivesAt.timeIntervalSince(departedAt)
         let time = min(max(elapsed / duration, 0), 1)
-        return (from + (to - from) * time, false)
+        return from + (to - from) * time
     }
 
     /// Времена уже со сдвигом задержки — берём их из runtime, не из расписания.
@@ -288,18 +383,8 @@ enum RouteMapComposer {
         return station.arrival ?? station.departure
     }
 
-    /// Скачок между соседними станциями — это не путь, а одноимённая станция
-    /// из другого региона: такой перегон не рисуем и поезд по нему не ведём.
-    private static func isDroppedHop(from: Int, to: Int, runtime: TripRuntime) -> Bool {
-        guard let a = CoordinateResolver.coordinate(for: runtime.trip.stations[from]),
-              let b = CoordinateResolver.coordinate(for: runtime.trip.stations[to]) else {
-            return false
-        }
-        return RouteGeometry.distanceKilometres(a, b) > maxHopKilometres
-    }
-
     static func travelledFraction(runtime: TripRuntime, fractions: [Double?]) -> Double {
-        trainFraction(runtime: runtime, fractions: fractions).fraction
+        trainFraction(runtime: runtime, fractions: fractions)
     }
 
     private static func kind(index: Int, runtime: TripRuntime, isTechnical: Bool) -> RouteMapPin.Kind {
@@ -314,64 +399,14 @@ enum RouteMapComposer {
 
     // MARK: Drawn geometry
 
-    /// Непрерывные куски пути и число выкинутых разрывов.
+    /// Линия целиком, одним куском. Разрывов нет: битые станции переставлены
+    /// `RouteGeometry.sanitize`, поэтому `gapCount` всегда 0, а поле осталось
+    /// ради полноэкранной шапки и старого API.
     private struct Layout {
         let spans: [(lower: Double, upper: Double)]
         let gapCount: Int
-    }
 
-    /// Идём по станциям, у которых есть координата. Скачок длиннее
-    /// `maxHopKilometres` закрывает текущий кусок: через него линию не тянем.
-    private static func drawnSpans(runtime: TripRuntime, fractions: [Double?]) -> Layout {
-        var cuts: [(lower: Double, upper: Double)] = []
-        var previous: (fraction: Double, coordinate: Coordinate)?
-
-        for index in runtime.trip.stations.indices {
-            guard fractions.indices.contains(index), let fraction = fractions[index] else { continue }
-            guard let coordinate = CoordinateResolver.coordinate(for: runtime.trip.stations[index]) else {
-                continue
-            }
-
-            if let previous {
-                let kilometres = RouteGeometry.distanceKilometres(previous.coordinate, coordinate)
-                if kilometres > maxHopKilometres {
-                    let lower = min(previous.fraction, fraction)
-                    let upper = max(previous.fraction, fraction)
-                    if upper - lower > 1e-6 {
-                        cuts.append((lower, upper))
-                    }
-                }
-            }
-            previous = (fraction, coordinate)
-        }
-
-        guard !cuts.isEmpty else {
-            return Layout(spans: [(0, 1)], gapCount: 0)
-        }
-
-        let sorted = cuts.sorted { $0.lower < $1.lower }
-        var merged: [(lower: Double, upper: Double)] = []
-        for cut in sorted {
-            if let last = merged.last, cut.lower <= last.upper {
-                merged[merged.count - 1] = (last.lower, max(last.upper, cut.upper))
-            } else {
-                merged.append(cut)
-            }
-        }
-
-        var spans: [(lower: Double, upper: Double)] = []
-        var cursor = 0.0
-        for cut in merged {
-            if cut.lower > cursor + 1e-6 {
-                spans.append((cursor, cut.lower))
-            }
-            cursor = max(cursor, cut.upper)
-        }
-        if cursor < 1 - 1e-6 {
-            spans.append((cursor, 1))
-        }
-
-        return Layout(spans: spans, gapCount: merged.count)
+        static let whole = Layout(spans: [(0, 1)], gapCount: 0)
     }
 
     /// Кусок пути между двумя долями: сохраняет реальные вершины полилинии.
@@ -437,32 +472,6 @@ enum RouteMapComposer {
         )
         travelled += segment * min(max(projection.fraction, 0), 1)
         return min(1, max(0, travelled / totalKilometres))
-    }
-
-    /// Поезд не должен висеть над выкинутым перегоном: подтягиваем его
-    /// к концу предыдущего нарисованного куска.
-    private static func keptInsideSpans(
-        _ train: Coordinate?,
-        spans: Layout,
-        on path: [Coordinate]
-    ) -> Coordinate? {
-        guard let train else { return nil }
-        let total = RouteGeometry.totalKilometres(path)
-        guard total > 0 else { return nil }
-
-        guard let fraction = fraction(of: train, on: path, totalKilometres: total) else {
-            return train
-        }
-        if spans.spans.contains(where: { fraction >= $0.lower - 1e-6 && fraction <= $0.upper + 1e-6 }) {
-            return train
-        }
-        if let before = spans.spans.last(where: { $0.upper < fraction }) {
-            return coordinate(at: before.upper, on: path)
-        }
-        if let first = spans.spans.first {
-            return coordinate(at: first.lower, on: path)
-        }
-        return nil
     }
 
     /// Координата на доле пути: интерполяция по накопленным километрам.
@@ -701,10 +710,6 @@ struct RouteMapCard: View {
                     .padding(Theme.Space.m)
             }
 
-            RouteMapAttribution()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(.leading, Theme.Space.m)
-                .padding(.bottom, Theme.Space.s)
         }
     }
 
@@ -804,44 +809,6 @@ struct RouteMapPlaceholder: View {
     }
 }
 
-// MARK: - Attribution
-
-/// Обязательная подпись к тайлам: мелко, тихо, но всегда на виду.
-/// Плашка плоская — стекло поверх карты только мешает читать линию.
-/// Текст меняется вместе с источником тайлов, чтобы подпись не врала.
-struct RouteMapAttribution: View {
-    @ObservedObject private var state = OSMDarkTileState.shared
-
-    private var caption: LocalizedStringKey {
-        switch state.source {
-        case .esri:
-            return "Esri, HERE, Garmin, © OpenStreetMap contributors"
-        case .carto:
-            return "© OpenStreetMap contributors · © CARTO"
-        }
-    }
-
-    var body: some View {
-        Text(caption)
-            .font(.system(size: 9, weight: .regular))
-            .foregroundStyle(Theme.Color.textTertiary.opacity(0.7))
-            .lineLimit(1)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(Theme.Color.bgSecondary.opacity(0.7))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(Theme.Color.borderSubtle, lineWidth: 1)
-            )
-            .fixedSize()
-            .allowsHitTesting(false)
-            .accessibilityLabel(Text(caption))
-    }
-}
-
 // MARK: - Surface
 
 /// Обёртка MapKit: линия, станции и поезд. Карточка и полный экран
@@ -908,16 +875,12 @@ struct RouteMapSurface: UIViewRepresentable {
         // видна тёмная карта Apple, а не белая пустота.
         map.backgroundColor = RouteMapPalette(style: .dark).bgSecondary
 
-        // Стандартный тип остаётся: тайлы ложатся сверху, карта Apple — запас.
+        // Базовая карта Apple в тёмном оформлении: без сторонних тайлов.
         map.mapType = .standard
         let configuration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         configuration.pointOfInterestFilter = .excludingAll
         configuration.showsTraffic = false
         map.preferredConfiguration = configuration
-
-        let tiles = OSMDarkTileOverlay()
-        context.coordinator.tileOverlay = tiles
-        map.addOverlay(tiles, level: .aboveLabels)
 
         map.pointOfInterestFilter = .excludingAll
         map.showsCompass = false
@@ -967,7 +930,6 @@ struct RouteMapSurface: UIViewRepresentable {
         map.removeAnnotations(map.annotations)
         map.removeOverlays(map.overlays)
         coordinator.map = nil
-        coordinator.tileOverlay = nil
         coordinator.onSelectStation = nil
         coordinator.onOpenStation = nil
         coordinator.onClearSelection = nil
@@ -993,7 +955,6 @@ extension RouteMapSurface {
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         weak var map: MKMapView?
         /// Тёмные тайлы подложки: живут весь срок карты, не пересоздаются.
-        var tileOverlay: MKTileOverlay?
         var onSelectStation: ((UUID) -> Void)?
         var onOpenStation: ((UUID) -> Void)?
         var onClearSelection: (() -> Void)?
@@ -1022,7 +983,6 @@ extension RouteMapSurface {
         /// true, пока не придёт колбэк от нашей же смены камеры.
         private var ignoreNextRegionChange = false
         /// Один раз: тайлы не дошли — уходим на запасной источник.
-        private var didFallBack = false
 
         // MARK: Attach
 
@@ -1354,14 +1314,6 @@ extension RouteMapSurface {
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            if let tile = overlay as? MKTileOverlay {
-                let renderer = MKTileOverlayRenderer(tileOverlay: tile)
-                // Тайлы не прозрачные: пока их нет, под ними видна карта Apple.
-                renderer.alpha = 1
-                OSMDarkTileOverlay.register(renderer)
-                return renderer
-            }
-
             guard let line = overlay as? MKPolyline else {
                 return MKOverlayRenderer(overlay: overlay)
             }
@@ -1400,14 +1352,6 @@ extension RouteMapSurface {
             guard interactive else { return }
             Haptics.selection()
             onSelectStation?(station.pin.id)
-        }
-
-        /// Карта не смогла загрузить подложку: один раз меняем источник на запасной.
-        /// Дальше подпись и тайлы живут на CARTO, а снизу всё равно карта Apple.
-        func mapViewDidFailLoadingMap(_ mapView: MKMapView, withError error: Error) {
-            guard !didFallBack else { return }
-            didFallBack = true
-            OSMDarkTileOverlay.useFallback()
         }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {

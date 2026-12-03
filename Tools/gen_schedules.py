@@ -497,17 +497,35 @@ GROUP_ZONE = {
 }
 
 # ---------------------------------------------------------------------------
-# Regional (пригородные / местные) corridors of Saratov oblast.
+# Regional (пригородные / местные) corridors of Saratov oblast and its edge.
 #
 # These are authored separately from the 30 federal lines above: every entry is
 # an explicit ordered station list with cumulative km, and every train runs the
 # whole corridor (first stop = origin, last stop = destination).  Numbers come
 # from the suburban block 6001..6999; three departures per direction per day.
-# All stations lie in Saratov oblast, so they share Europe/Saratov.
+#
+# `REGIONAL_ROUTES` is the original 19-corridor block (6001..6114).  The
+# corridors below add the rest of the oblast node and the neighbour branches
+# (Тамбов/Пенза, Самара/Ульяновск, Камышин, Астрахань); `REGIONAL_SERVICES`
+# cuts sub-segments out of those corridors so every local station is a real
+# origin or destination, not only a pass-through stop.
 # ---------------------------------------------------------------------------
 
 REGIONAL_ZONE = SARATOV
-REGIONAL_ZONE_OVERRIDES = {}
+REGIONAL_ZONE_OVERRIDES = {
+    # Тамбовская / Пензенская / Москва-время
+    "Кирсанов": MOSCOW, "Тамбов-1": MOSCOW, "Тамала": MOSCOW, "Умёт": MOSCOW,
+    "Беково": MOSCOW, "Сердобск": MOSCOW, "Колышлей": MOSCOW, "Пенза-1": MOSCOW,
+    # Волгоградская
+    "Камышин": VOLGOGRAD, "Котово": VOLGOGRAD,
+    # Самарская
+    "Большая Черниговка": SAMARA, "Чапаевск": SAMARA, "Сызрань-1": SAMARA,
+    "Самара": SAMARA,
+    # Ульяновская
+    "Новоспасское": ULYANOVSK, "Ульяновск-Центральный": ULYANOVSK,
+    # Астраханская
+    "Енотаевка": ASTRAKHAN, "Харабалинская": ASTRAKHAN, "Астрахань-1": ASTRAKHAN,
+}
 
 REGIONAL_ROUTES = [
     {
@@ -668,6 +686,188 @@ REGIONAL_ROUTES = [
     },
 ]
 
+# Physical regional corridors (ordered station, cumulative km).  Every station
+# of the oblast node appears on at least one corridor; `REGIONAL_SERVICES`
+# below cuts the served pairs out of these chains.
+REGIONAL_LINES = {
+    "balakovo": [
+        ("Саратов-1", 0), ("Саратов-2", 4), ("Трофимовский-1", 9),
+        ("Примыкание", 14), ("Нефтяная", 21), ("Зоринский", 30),
+        ("Сенная", 46), ("Вольск-2", 78), ("Вольск-1", 84),
+        ("Балаковская АЭС", 120), ("Балаково", 128),
+    ],
+    "marks": [
+        ("Саратов-1", 0), ("Саратов-2", 4), ("Трофимовский-1", 9),
+        ("Примыкание", 15), ("Нефтяная", 22), ("Маркс", 66),
+        ("Балаковская АЭС", 100), ("Балаково", 108),
+    ],
+    "engels_balakovo": [
+        ("Энгельс-1", 0), ("Анисовка", 13), ("Маркс", 59),
+        ("Балаковская АЭС", 93), ("Балаково", 101),
+    ],
+    "atkarsk": [
+        ("Саратов-1", 0), ("Трофимовский-2", 8), ("Тарханы", 26),
+        ("Татищево", 40), ("Курдюм", 52), ("Аткарск", 76),
+        ("Екатериновка", 110), ("Озёрки", 130), ("Вертуновка", 140),
+        ("Ртищево-1", 164), ("Турки", 184), ("Аркадак", 200),
+        ("Балашов-1", 232), ("Балашов-Пассажирский", 238),
+        ("Романовка", 268),
+    ],
+    "kalininsk": [
+        ("Саратов-1", 0), ("Саратов-3", 5), ("Трофимовский-2", 10),
+        ("Лысые Горы", 44), ("Калининск-Саратовский", 92),
+        ("Самойловка", 128), ("Балашов-1", 200),
+        ("Балашов-Пассажирский", 206),
+    ],
+    "petrovsk": [
+        ("Саратов-1", 0), ("Саратов-3", 5), ("Трофимовский-2", 10),
+        ("Лысые Горы", 44), ("Новые Бурасы", 70),
+        ("Петровск-Саратовский", 95),
+    ],
+    "khvalynsk": [
+        ("Саратов-1", 0), ("Трофимовский-1", 9), ("Примыкание", 14),
+        ("Нефтяная", 21), ("Зоринский", 30), ("Сенная", 46),
+        ("Хвалынск", 88), ("Духовницкое", 128),
+    ],
+    "ozinki": [
+        ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+        ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+        ("Степное", 112), ("Советское", 126), ("Дергачи", 145),
+        ("Мокроус", 172), ("Фёдоровка", 192), ("Озинки", 206),
+    ],
+    "east": [
+        ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+        ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+        ("Красный Кут", 122), ("Питерка", 150), ("Новоузенск", 182),
+        ("Александров Гай", 216),
+    ],
+    "pugachevsk": [
+        ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+        ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+        ("Рукополь", 115), ("Пугачёвск", 148),
+    ],
+    "ivan": [
+        ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+        ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+        ("Рукополь", 115), ("Пугачёвск", 148), ("Ивантеевка-Саратовская", 193),
+        ("Перелюб", 233),
+    ],
+    "duhov": [
+        ("Балаково", 0), ("Балаковская АЭС", 8), ("Духовницкое", 48),
+        ("Пугачёвск", 93),
+    ],
+    "rovnoye": [
+        ("Саратов-1", 0), ("Саратов-2", 4), ("Энгельс-1", 12),
+        ("Анисовка", 25), ("Ровное", 77),
+    ],
+    "krasnoarmeysk": [
+        ("Саратов-1", 0), ("Саратов-2", 5), ("Увек", 12),
+        ("Красноармейск", 46), ("Котово", 115), ("Камышин", 192),
+    ],
+    "tambov": [
+        ("Ртищево-1", 0), ("Тамала", 55), ("Умёт", 75),
+        ("Кирсанов", 130), ("Тамбов-1", 225),
+    ],
+    "penza": [
+        ("Ртищево-1", 0), ("Беково", 30), ("Сердобск", 55),
+        ("Колышлей", 90), ("Пенза-1", 140),
+    ],
+    "samara": [
+        ("Саратов-1", 0), ("Энгельс-1", 7), ("Анисовка", 20),
+        ("Урбах", 64), ("Титоренко", 82), ("Ершов", 96),
+        ("Рукополь", 115), ("Пугачёвск", 148),
+        ("Большая Черниговка", 224), ("Чапаевск", 312), ("Самара", 368),
+    ],
+    "ulyanovsk": [
+        ("Балаково", 0), ("Вольск-1", 44), ("Сызрань-1", 118),
+        ("Новоспасское", 168), ("Ульяновск-Центральный", 240),
+    ],
+    "astrahan": [
+        ("Александров Гай", 0), ("Енотаевка", 90),
+        ("Харабалинская", 190), ("Астрахань-1", 258),
+    ],
+}
+
+# Served pairs: (corridor key, origin, destination).  Three departures run each
+# way, so both endpoints of every service get three origins and three
+# destinations.  Together with REGIONAL_ROUTES these give every Saratov-oblast
+# station a real terminus role.
+REGIONAL_SERVICES = [
+    # Саратов node — Volga right bank
+    ("balakovo", "Саратов-1", "Сенная"),
+    ("balakovo", "Саратов-2", "Нефтяная"),
+    ("balakovo", "Трофимовский-1", "Зоринский"),
+    ("balakovo", "Примыкание", "Сенная"),
+    ("balakovo", "Саратов-1", "Вольск-2"),
+    ("balakovo", "Балаково", "Вольск-1"),
+    # Балаково — Маркс / Энгельс / Духовницкое / Пугачёвск
+    ("marks", "Маркс", "Балаково"),
+    ("engels_balakovo", "Энгельс-1", "Маркс"),
+    ("engels_balakovo", "Энгельс-1", "Балаково"),
+    ("duhov", "Балаковская АЭС", "Пугачёвск"),
+    ("duhov", "Духовницкое", "Балаково"),
+    ("duhov", "Балаково", "Пугачёвск"),
+    # Хвалынск — Духовницкое
+    ("khvalynsk", "Саратов-1", "Духовницкое"),
+    # Аткарск — Ртищево — Балашов corridor
+    ("atkarsk", "Трофимовский-2", "Курдюм"),
+    ("atkarsk", "Тарханы", "Аткарск"),
+    ("atkarsk", "Татищево", "Екатериновка"),
+    ("atkarsk", "Озёрки", "Ртищево-1"),
+    ("atkarsk", "Вертуновка", "Турки"),
+    ("atkarsk", "Аркадак", "Балашов-Пассажирский"),
+    ("atkarsk", "Балашов-1", "Романовка"),
+    ("atkarsk", "Саратов-1", "Аркадак"),
+    ("atkarsk", "Ртищево-1", "Балашов-Пассажирский"),
+    # Калининск / Петровск
+    ("kalininsk", "Саратов-3", "Калининск-Саратовский"),
+    ("kalininsk", "Лысые Горы", "Самойловка"),
+    ("petrovsk", "Саратов-1", "Петровск-Саратовский"),
+    ("petrovsk", "Саратов-1", "Новые Бурасы"),
+    # Ершов — Озинки branch
+    ("ozinki", "Саратов-1", "Степное"),
+    ("ozinki", "Саратов-1", "Дергачи"),
+    ("ozinki", "Саратов-1", "Мокроус"),
+    ("ozinki", "Советское", "Ершов"),
+    ("ozinki", "Дергачи", "Ершов"),
+    ("ozinki", "Мокроус", "Ершов"),
+    ("ozinki", "Фёдоровка", "Ершов"),
+    ("ozinki", "Фёдоровка", "Саратов-1"),
+    ("ozinki", "Анисовка", "Ершов"),
+    ("ozinki", "Урбах", "Ершов"),
+    ("ozinki", "Энгельс-1", "Ершов"),
+    # Ершов — Красный Кут — Александров Гай
+    ("east", "Саратов-1", "Питерка"),
+    ("east", "Питерка", "Александров Гай"),
+    # Пугачёвск — Рукополь — Ивантеевка — Перелюб
+    ("pugachevsk", "Титоренко", "Рукополь"),
+    ("ivan", "Саратов-1", "Ивантеевка-Саратовская"),
+    ("ivan", "Пугачёвск", "Перелюб"),
+    # Ровное / Увек / Камышин
+    ("rovnoye", "Ровное", "Саратов-1"),
+    ("krasnoarmeysk", "Увек", "Саратов-1"),
+    ("krasnoarmeysk", "Котово", "Саратов-1"),
+    ("krasnoarmeysk", "Саратов-1", "Камышин"),
+    # Neighbour branches: Тамбов, Пенза, Самара, Ульяновск, Астрахань
+    ("tambov", "Ртищево-1", "Тамбов-1"),
+    ("tambov", "Кирсанов", "Ртищево-1"),
+    ("tambov", "Тамала", "Тамбов-1"),
+    ("tambov", "Умёт", "Ртищево-1"),
+    ("penza", "Ртищево-1", "Пенза-1"),
+    ("penza", "Сердобск", "Пенза-1"),
+    ("penza", "Беково", "Пенза-1"),
+    ("penza", "Колышлей", "Ртищево-1"),
+    ("samara", "Саратов-1", "Самара"),
+    ("samara", "Большая Черниговка", "Саратов-1"),
+    ("samara", "Чапаевск", "Пугачёвск"),
+    ("ulyanovsk", "Балаково", "Ульяновск-Центральный"),
+    ("ulyanovsk", "Сызрань-1", "Балаково"),
+    ("ulyanovsk", "Новоспасское", "Балаково"),
+    ("astrahan", "Александров Гай", "Астрахань-1"),
+    ("astrahan", "Харабалинская", "Александров Гай"),
+    ("astrahan", "Енотаевка", "Астрахань-1"),
+]
+
 REGIONAL_FIRST_NUMBER = 6001
 REGIONAL_LAST_NUMBER = 6999
 REGIONAL_TRAINS_PER_DIRECTION = 3
@@ -676,7 +876,8 @@ REGIONAL_BACKWARD_SUFFIX = "Б"
 # Departure windows, local time: morning 05:40–08:30, midday 12:00–14:30,
 # evening 18:00–21:00.
 REGIONAL_SLOTS = ((340, 145), (720, 145), (1080, 150))
-REGIONAL_COUNT = len(REGIONAL_ROUTES) * 2 * REGIONAL_TRAINS_PER_DIRECTION
+REGIONAL_COUNT = ((len(REGIONAL_ROUTES) + len(REGIONAL_SERVICES))
+                  * 2 * REGIONAL_TRAINS_PER_DIRECTION)
 
 # ---------------------------------------------------------------------------
 # Lines: (human title, approximate length in km, direction class, groups).
@@ -843,16 +1044,25 @@ def build_station_zone():
                     "station %s has conflicting zones %s / %s"
                     % (name, known, zone))
             mapping.setdefault(name, zone)
+
+    regional_names = []
     for route in REGIONAL_ROUTES:
-        for name, _km in route["stops"]:
-            zone = REGIONAL_ZONE_OVERRIDES.get(name, REGIONAL_ZONE)
-            known = mapping.get(name)
-            if known is not None and known != zone:
-                raise SystemExit(
-                    "regional station %s has conflicting zones %s / %s"
-                    % (name, known, zone))
-            mapping.setdefault(name, zone)
+        regional_names.extend(name for name, _km in route["stops"])
+    for line in REGIONAL_LINES.values():
+        regional_names.extend(name for name, _km in line)
+    for name in regional_names:
+        zone = REGIONAL_ZONE_OVERRIDES.get(name, REGIONAL_ZONE)
+        known = mapping.get(name)
+        if (known is not None and known != zone
+                and name not in STATION_ZONE_OVERRIDES
+                and name not in REGIONAL_ZONE_OVERRIDES):
+            raise SystemExit(
+                "regional station %s has conflicting zones %s / %s"
+                % (name, known, zone))
+        mapping.setdefault(name, zone)
+
     mapping.update(STATION_ZONE_OVERRIDES)
+    mapping.update(REGIONAL_ZONE_OVERRIDES)
     return mapping
 
 
@@ -1017,30 +1227,68 @@ def regional_stops(stops, number):
     return built
 
 
+def slice_line(line, origin, destination):
+    """Ordered (name, km) slice of a corridor between two stations."""
+    names = [name for name, _km in line]
+    if origin not in names or destination not in names:
+        raise SystemExit(
+            "regional service %s — %s is not on its corridor" % (origin, destination))
+    start = names.index(origin)
+    end = names.index(destination)
+    if start <= end:
+        segment = line[start:end + 1]
+        base = float(segment[0][1])
+        return [(name, float(km) - base) for name, km in segment]
+    # Reversed slice: re-base against the highest km so distances stay positive.
+    segment = list(reversed(line[end:start + 1]))
+    base = float(segment[0][1])
+    return [(name, base - float(km)) for name, km in segment]
+
+
 def build_regional_templates():
-    """Three departures per direction over every authored regional corridor."""
+    """Three departures per direction over every regional corridor/service."""
     templates = []
     number = REGIONAL_FIRST_NUMBER
-    for route_index, route in enumerate(REGIONAL_ROUTES):
-        authored = [(name, float(km)) for name, km in route["stops"]]
-        if len(authored) < 2:
-            raise SystemExit("regional route %s has too few stops" % route["title"])
+
+    def emit(route_index, relative):
+        nonlocal number
         for reverse in (False, True):
-            ordered = list(reversed(authored)) if reverse else authored
-            base = ordered[0][1]
-            relative = [(name, km - base) for name, km in ordered]
+            if reverse:
+                # Re-base the reversed chain so cumulative km stay ascending.
+                ordered = list(reversed(relative))
+                top = ordered[0][1]
+                seq = [(name, top - km) for name, km in ordered]
+            else:
+                seq = list(relative)
             for slot in range(REGIONAL_TRAINS_PER_DIRECTION):
                 if number > REGIONAL_LAST_NUMBER:
                     raise SystemExit("regional number space exhausted")
                 suffix = REGIONAL_BACKWARD_SUFFIX if reverse else REGIONAL_FORWARD_SUFFIX
                 templates.append({
                     "n": "%04d%s" % (number, suffix),
-                    "r": "%s — %s" % (relative[0][0], relative[-1][0]),
+                    "r": "%s — %s" % (seq[0][0], seq[-1][0]),
                     "d": regional_departure(route_index, reverse, slot),
-                    "z": zone_of(relative[0][0]),
-                    "s": regional_stops(relative, number),
+                    "z": zone_of(seq[0][0]),
+                    "s": regional_stops(seq, number),
                 })
                 number += 1
+
+    # Original 19 corridors keep numbers 6001..6114 in their old order.
+    for route_index, route in enumerate(REGIONAL_ROUTES):
+        authored = [(name, float(km)) for name, km in route["stops"]]
+        if len(authored) < 2:
+            raise SystemExit("regional route %s has too few stops" % route["title"])
+        emit(route_index, authored)
+
+    # Additional served pairs cut from the physical corridors.
+    for service_offset, (line_key, origin, destination) in enumerate(REGIONAL_SERVICES):
+        relative = slice_line(REGIONAL_LINES[line_key], origin, destination)
+        if len(relative) < 3:
+            raise SystemExit(
+                "regional service %s — %s has only %d stops"
+                % (origin, destination, len(relative)))
+        emit(len(REGIONAL_ROUTES) + service_offset, relative)
+
     return templates
 
 
@@ -1203,6 +1451,8 @@ def write_stations(corridors):
     names = {name for corridor in corridors for name in corridor.names}
     for route in REGIONAL_ROUTES:
         names.update(name for name, _km in route["stops"])
+    for line in REGIONAL_LINES.values():
+        names.update(name for name, _km in line)
     names = sorted(names)
     payload = [
         {"name": name, "timeZoneID": zone_of(name), "esr": None}
@@ -1248,7 +1498,7 @@ def validate(station_names, templates):
     for train in templates:
         stops = train["s"]
         if is_regional_number(train["n"]):
-            assert 4 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
+            assert 3 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
         else:
             assert 20 <= len(stops) <= 70, "%s has %d stops" % (train["n"], len(stops))
         assert 0 <= train["d"] <= 1439
@@ -1281,6 +1531,42 @@ def endpoint_counts(templates, name):
     return origin, destination
 
 
+def regional_coverage_report(station_names, templates):
+    """Origin/destination counts for every regional station; assert the set."""
+    regional = sorted(name for name in station_names if zone_of(name) == SARATOV)
+    short = []
+    print("Saratov-region endpoint coverage (%d stations):" % len(regional))
+    for name in regional:
+        origin, destination = endpoint_counts(templates, name)
+        print("  %-30s origin %2d | destination %2d" % (name, origin, destination))
+        if origin < 3 or destination < 3:
+            short.append((name, origin, destination))
+    if short:
+        print("EXCEPTIONS (< 3 origin or destination):")
+        for name, origin, destination in short:
+            print("  %s: origin %d | destination %d" % (name, origin, destination))
+        raise SystemExit("regional endpoint coverage failed")
+    return regional
+
+
+def neighbour_coverage_report(station_names, templates):
+    """Informational: neighbour stations that regional services terminate at."""
+    line_names = {name for line in REGIONAL_LINES.values() for name, _km in line}
+    neighbour = sorted(name for name in station_names
+                       if name in line_names and zone_of(name) != SARATOV)
+    short = []
+    print("Neighbour endpoint coverage (%d stations):" % len(neighbour))
+    for name in neighbour:
+        origin, destination = endpoint_counts(templates, name)
+        print("  %-30s [%s] origin %2d | destination %2d"
+              % (name, zone_of(name), origin, destination))
+        if origin < 3 or destination < 3:
+            short.append(name)
+    if short:
+        print("neighbour exceptions (< 3):", ", ".join(short))
+    return neighbour, short
+
+
 def main():
     corridors = build_corridors()
     federal = build_templates(corridors)
@@ -1297,7 +1583,8 @@ def main():
     stops = [len(train["s"]) for train in templates]
     print("stations:", len(station_names))
     print("corridors:", len(corridors), "| lines:", len(LINES),
-          "| regional routes:", len(REGIONAL_ROUTES))
+          "| regional routes:", len(REGIONAL_ROUTES),
+          "| regional services:", len(REGIONAL_SERVICES))
     print("trains:", len(templates),
           "(federal %d + regional %d)" % (len(federal), len(regional)))
     for city in ("Саратов-1", "Балаково", "Москва-Казанская"):
@@ -1310,6 +1597,8 @@ def main():
     print("schedules.json bytes:", os.path.getsize(SCHEDULES_PATH))
     print("stations md5:", hashlib.md5(stations_text.encode("utf-8")).hexdigest())
     print("schedules md5:", hashlib.md5(schedules_text.encode("utf-8")).hexdigest())
+    regional_coverage_report(station_names, templates)
+    neighbour_coverage_report(station_names, templates)
     return 0
 
 

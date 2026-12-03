@@ -26,6 +26,17 @@ final class LiveActivityService {
     /// часы), чтобы не обращаться к `Date()` вне `SystemClock`.
     private var lastUpdate: Date?
 
+    /// Последний рантайм, о котором знает сервис. Нужен, чтобы перекрасить
+    /// активность после смены акцента: `AccentObserver` не держит `TripStore`,
+    /// а контент надо пересобрать заново. Обновляется при каждом `startOrUpdate`
+    /// (даже если само обновление отсекло троттлингом).
+    private var lastRuntime: TripRuntime?
+    private var lastDelayMinutes: Int = 0
+
+    /// Single-flight для перекраски: второй вызов, пока первый не завершился,
+    /// игнорируется.
+    private var isRefreshingAppearance = false
+
     private let logger = Logger(subsystem: "ru.konduktor.app", category: "LiveActivity")
 
     private init() {}
@@ -45,6 +56,8 @@ final class LiveActivityService {
             end()
             return
         }
+        lastRuntime = runtime
+        lastDelayMinutes = delayMinutes
         if let lastUpdate, runtime.now.timeIntervalSince(lastUpdate) < minimumUpdateInterval {
             return
         }
@@ -62,10 +75,40 @@ final class LiveActivityService {
         }
     }
 
+    /// Перекрашивает уже показанную активность после смены палитры акцента.
+    ///
+    /// `Theme.Color.accent*` читают App Group в момент рендера, но ActivityKit
+    /// сам вьюху не перерисовывает: запись `UserDefaults` из другого процесса
+    /// её не будит. Поэтому отправляем новое содержимое — баннер на экране
+    /// блокировки и Dynamic Island перерисуются и возьмут актуальные цвета.
+    /// Троттлинг `minimumUpdateInterval` здесь намеренно не применяется:
+    /// перекраска — реакция на действие пользователя, а не тик.
+    func refreshAppearance() {
+        guard #available(iOS 16.2, *) else { return }
+        guard !isRefreshingAppearance else { return }
+        guard let runtime = lastRuntime,
+              runtime.hasActiveTrip,
+              runtime.phase != .finished,
+              !Activity<TripActivityAttributes>.activities.isEmpty else {
+            return
+        }
+
+        isRefreshingAppearance = true
+        let state = Self.contentState(runtime: runtime, delayMinutes: lastDelayMinutes)
+        let staleDate = state.eventDate.addingTimeInterval(30 * 60)
+
+        Task {
+            defer { self.isRefreshingAppearance = false }
+            await self.repaint(state: state, staleDate: staleDate)
+        }
+    }
+
     /// Закрывает все активности рейса, оставляя финальное состояние на экране до
     /// немедленного снятия (`.immediate`).
     func end() {
         lastUpdate = nil
+        lastRuntime = nil
+        lastDelayMinutes = 0
         guard #available(iOS 16.2, *) else { return }
         let activities = Activity<TripActivityAttributes>.activities
         guard !activities.isEmpty else { return }
@@ -81,6 +124,8 @@ final class LiveActivityService {
     /// Снимает все активности сразу, без финального состояния.
     func endAllImmediately() {
         lastUpdate = nil
+        lastRuntime = nil
+        lastDelayMinutes = 0
         guard #available(iOS 16.2, *) else { return }
         let activities = Activity<TripActivityAttributes>.activities
         guard !activities.isEmpty else { return }
@@ -118,6 +163,22 @@ final class LiveActivityService {
             // Другой поезд — старую активность снимаем и просим новую.
             await current.end(nil, dismissalPolicy: .immediate)
             requestNew(attributes: attributes, content: content)
+        }
+    }
+
+    /// Отправляет свежее содержимое уже показанной активности, не трогая
+    /// её атрибуты и троттлинг. Ошибок не бросает — молча выходим.
+    @available(iOS 16.2, *)
+    private func repaint(
+        state: TripActivityAttributes.ContentState,
+        staleDate: Date
+    ) async {
+        let content = ActivityContent(state: state, staleDate: staleDate)
+        let activities = Activity<TripActivityAttributes>.activities
+        guard !activities.isEmpty else { return }
+
+        for activity in activities {
+            await activity.update(content)
         }
     }
 

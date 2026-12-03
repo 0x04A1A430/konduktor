@@ -21,8 +21,10 @@ private enum NTMetrics {
     static let panelRadius: CGFloat = 12
     /// Отступ выпадающего списка от верха поля (40 + 2).
     static let overlayGap: CGFloat = 42
-    static let stationLimit = 8
-    static let trainLimit = 8
+    static let stationLimit = 24
+    static let trainLimit = 24
+    /// Прокручиваемая высота выпадающего списка (5 строк).
+    static let suggestionListHeight: CGFloat = rowHeight * 5
     static let pinnedLimit = 4
     static let routeTrainCap = 200
     /// Колонка номера поезда в живой строке РЖД.
@@ -395,7 +397,8 @@ struct NewTripScreen: View {
         let items = stationSuggestions(field)
         let shape = RoundedRectangle(cornerRadius: NTMetrics.panelRadius, style: .continuous)
 
-        return VStack(spacing: 0) {
+        return ScrollView(.vertical, showsIndicators: true) {
+            VStack(spacing: 0) {
             if items.isEmpty {
                 emptyRow
             } else {
@@ -419,7 +422,10 @@ struct NewTripScreen: View {
                     }
                 }
             }
+            }
         }
+        .frame(maxHeight: NTMetrics.suggestionListHeight)
+        .scrollIndicators(.visible)
         .background(shape.fill(Theme.Color.elevated))
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.Color.outlineVariant, lineWidth: 1))
@@ -469,20 +475,24 @@ struct NewTripScreen: View {
         let items = ScheduleCatalog.suggestTrains(trainQuery, limit: NTMetrics.trainLimit)
         let shape = RoundedRectangle(cornerRadius: NTMetrics.panelRadius, style: .continuous)
 
-        return VStack(spacing: 0) {
-            if items.isEmpty {
-                emptyRow
-            } else {
-                ForEach(Array(items.indices), id: \.self) { index in
-                    trainRow(items[index], selected: selectedTemplate == items[index]) {
-                        pickTrain(items[index])
-                    }
-                    if index < items.count - 1 {
-                        Rule(color: Theme.Color.outlineVariant, height: 0.5)
+        return ScrollView(.vertical, showsIndicators: true) {
+            VStack(spacing: 0) {
+                if items.isEmpty {
+                    emptyRow
+                } else {
+                    ForEach(Array(items.indices), id: \.self) { index in
+                        trainRow(items[index], selected: selectedTemplate == items[index]) {
+                            pickTrain(items[index])
+                        }
+                        if index < items.count - 1 {
+                            Rule(color: Theme.Color.outlineVariant, height: 0.5)
+                        }
                     }
                 }
             }
         }
+        .frame(maxHeight: NTMetrics.suggestionListHeight)
+        .scrollIndicators(.visible)
         .background(shape.fill(Theme.Color.elevated))
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.Color.outlineVariant, lineWidth: 1))

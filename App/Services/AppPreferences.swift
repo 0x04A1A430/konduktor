@@ -128,6 +128,10 @@ final class AccentObserver: ObservableObject {
                 self.choice = next
                 // Домашний виджет перерисуется сразу, не ждём timeline.
                 WidgetCenter.shared.reloadAllTimelines()
+                // Уже показанная Live Activity сама не перерисуется: отправляем
+                // ей свежий контент, чтобы баннер и Dynamic Island взяли новый
+                // акцент. Тихий вызов: нет активности — ничего не происходит.
+                LiveActivityBridge.refreshAppearance()
             }
         }
     }

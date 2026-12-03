@@ -26,4 +26,18 @@ struct LiveActivityBridge {
         service.startOrUpdate(runtime: runtime, delayMinutes: delayMinutes)
         #endif
     }
+
+    /// Перекрашивает уже показанную Live Activity после смены палитры акцента.
+    ///
+    /// Синхронизирует тот же рантайм, что последним пришёл в `sync` (сервис
+    /// держит его у себя), пересобирает контент и отправляет его в активность —
+    /// баннер на экране блокировки и Dynamic Island перерисуются и прочитают
+    /// актуальный акцент из App Group. 30-секундный троттлинг не применяется.
+    /// Ничего не делает, если активности нет; ошибки не пробрасываются.
+    @MainActor
+    static func refreshAppearance() {
+        #if canImport(ActivityKit) && !os(watchOS)
+        LiveActivityService.shared.refreshAppearance()
+        #endif
+    }
 }

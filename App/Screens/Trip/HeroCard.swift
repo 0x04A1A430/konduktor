@@ -215,10 +215,11 @@ struct HeroCard: View {
         CountdownText.make(runtime.countdown, showSeconds: showSeconds)
     }
 
+    /// Крупный таймер — всегда акцент выбранной палитры; на завершённом
+    /// рейсе цифры становятся тихими (вторичный текст).
     private var timerColor: Color {
-        guard let countdown = runtime.countdown else { return Theme.Color.textPrimary }
-        if countdown <= Metrics.lateThreshold { return Theme.Color.late }
-        return Theme.Color.textPrimary
+        if case .finished = runtime.phase { return Theme.Color.textSecondary }
+        return Theme.Color.accent
     }
 
     private var caption: String {
@@ -294,7 +295,6 @@ private enum Metrics {
     static let timerScale: CGFloat = 0.55
     static let timerTop: CGFloat = 4
     static let timerAnimation: Double = 0.25
-    static let lateThreshold: TimeInterval = 60
 
     static let arrivalTop: CGFloat = 2
     static let progressTop: CGFloat = 14
