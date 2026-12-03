@@ -17,6 +17,16 @@ import Foundation
 public struct TripActivityAttributes: ActivityAttributes {
 
     public struct ContentState: Codable, Hashable {
+        /// Фаза рейса для подписи на экране блокировки: «ДО ПРИБЫТИЯ» /
+        /// «СТОЯНКА» / «РЕЙС ЗАВЕРШЁН». Код, а не строка: подпись локализует
+        /// вью, а не сервис.
+        public enum Phase: String, Codable, Hashable {
+            case beforeDeparture
+            case inTransit
+            case dwelling
+            case finished
+        }
+
         /// Станция, к которой едет поезд (или текущая на стоянке).
         public var stationName: String
         /// Время события (прибытие/отправление) с учётом опоздания.
@@ -29,6 +39,9 @@ public struct TripActivityAttributes: ActivityAttributes {
         public var progress: Double
         /// Подпись фазы: «В пути», «Стоянка», «До отправления», «Рейс завершён».
         public var phaseLabel: String
+        /// Фаза кодом. Опциональна: активности, сохранённые прошлой версией
+        /// приложения, декодируются без неё (`nil` → «ДО ПРИБЫТИЯ»).
+        public var phase: Phase?
 
         public init(
             stationName: String,
@@ -36,7 +49,8 @@ public struct TripActivityAttributes: ActivityAttributes {
             plannedDate: Date?,
             delayMinutes: Int,
             progress: Double,
-            phaseLabel: String
+            phaseLabel: String,
+            phase: Phase? = nil
         ) {
             self.stationName = stationName
             self.eventDate = eventDate
@@ -44,6 +58,7 @@ public struct TripActivityAttributes: ActivityAttributes {
             self.delayMinutes = delayMinutes
             self.progress = progress
             self.phaseLabel = phaseLabel
+            self.phase = phase
         }
     }
 

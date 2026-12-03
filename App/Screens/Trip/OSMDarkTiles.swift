@@ -46,8 +46,13 @@ final class OSMDarkTileOverlay: MKTileOverlay {
     /// чтобы один и тот же тайл всегда шёл с одного хоста и не плодил кэш.
     private static let hosts = ["a", "b", "c"]
 
-    /// Живые оверлеи: смена источника перезагружает все, без таймеров.
-    private static let live = NSHashTable<OSMDarkTileOverlay>.weakObjects()
+    /// Живые рендереры: смена источника перезагружает все, без таймеров.
+    private static let live = NSHashTable<MKTileOverlayRenderer>.weakObjects()
+
+    /// Регистрирует рендерер, чтобы он узнал о смене источника тайлов.
+    static func register(_ renderer: MKTileOverlayRenderer) {
+        live.add(renderer)
+    }
 
     /// Активный источник. По нему же выбирается подпись под картой.
     static var source: Source { OSMDarkTileState.shared.source }
@@ -57,8 +62,8 @@ final class OSMDarkTileOverlay: MKTileOverlay {
     static func useFallback() {
         guard source != .carto else { return }
         OSMDarkTileState.shared.activate(.carto)
-        for overlay in live.allObjects {
-            overlay.reloadData()
+        for renderer in live.allObjects {
+            renderer.reloadData()
         }
     }
 
@@ -70,7 +75,6 @@ final class OSMDarkTileOverlay: MKTileOverlay {
         tileSize = CGSize(width: 256, height: 256)
         minimumZ = 0
         maximumZ = 19
-        Self.live.add(self)
     }
 
     override func url(forTilePath path: MKTileOverlayPath) -> URL {

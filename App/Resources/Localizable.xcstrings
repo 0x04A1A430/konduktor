@@ -2280,6 +2280,23 @@
         }
       }
     },
+    "Не удалось загрузить расписание.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the timetable."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить расписание."
+          }
+        }
+      }
+    },
     "Неверный адрес сервиса.": {
       "extractionState": "manual",
       "localizations": {
@@ -3225,6 +3242,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Поезда"
+          }
+        }
+      }
+    },
+    "Поезда · онлайн": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trains · online"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поезда · онлайн"
           }
         }
       }
@@ -4980,6 +5014,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "через %lld мин"
+          }
+        }
+      }
+    },
+    "онлайн": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "online"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "онлайн"
+          }
+        }
+      }
+    },
+    "Повторить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        }
+      }
+    },
+    "Показан офлайн-график": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing the offline timetable"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показан офлайн-график"
+          }
+        }
+      }
+    },
+    "Не удалось собрать рейс — попробуйте другой поезд.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't build the trip — try another train."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось собрать рейс — попробуйте другой поезд."
+          }
+        }
+      }
+    },
+    "отпр. %@ → приб. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dep. %@ → arr. %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отпр. %@ → приб. %@"
+          }
+        }
+      }
+    },
+    "без пересадок": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no transfers"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без пересадок"
           }
         }
       }

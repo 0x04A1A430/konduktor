@@ -1,6 +1,4 @@
 import Foundation
-import SwiftUI
-import UIKit
 import UserNotifications
 import Core
 
@@ -571,9 +569,6 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
         content.interruptionLevel = kind.interruptionLevel
         content.relevanceScore = kind.relevanceScore
         content.userInfo = userInfo(tripID: trip.id, stationID: station?.id, kind: kind)
-        if let attachment = accentAttachment() {
-            content.attachments = [attachment]
-        }
         return content
     }
 
@@ -599,77 +594,6 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
     /// по умолчанию выключен.
     static func stationReminderEnabled(_ id: UUID) -> Bool {
         UserDefaults.standard.object(forKey: StorageKey.stationReminderFlag(id)) as? Bool ?? false
-    }
-
-    // MARK: Accent attachment
-
-    /// Сторона картинки-превью уведомления, pt (=px при scale 1).
-    static let accentBadgeSide: CGFloat = 64
-
-    /// Превью вложения: акцентный круг палитры + трамвайная глифа.
-    /// Файл лежит в App Group контейнере (`Library/Caches`), кэш по raw-значению
-    /// палитры: смена акцента даёт новый файл. Нет контейнера — nil, без падения.
-    static func accentAttachment() -> UNNotificationAttachment? {
-        guard let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: SharedDefaultsKey.appGroup
-        ) else { return nil }
-
-        let directory = container.appendingPathComponent("Library/Caches", isDirectory: true)
-        let fileURL = directory
-            .appendingPathComponent("notif-accent-\(Theme.AccentChoice.current.rawValue).png")
-
-        do {
-            if !FileManager.default.fileExists(atPath: fileURL.path) {
-                try FileManager.default.createDirectory(
-                    at: directory,
-                    withIntermediateDirectories: true
-                )
-                guard let data = accentBadgePNG() else { return nil }
-                try data.write(to: fileURL, options: .atomic)
-            }
-            return try UNNotificationAttachment(identifier: "accent", url: fileURL, options: nil)
-        } catch {
-            return nil
-        }
-    }
-
-    /// 64×64 PNG: круг акцента, внутри — глифа `tram.fill` в `onAccent`.
-    /// Схема фиксирована светлой: насыщенный тон + светлая глифа читаются
-    /// и в светлой, и в тёмной шторке уведомлений.
-    private static func accentBadgePNG() -> Data? {
-        let traits = UITraitCollection(userInterfaceStyle: .light)
-        let fill = UIColor(Theme.Color.accent).resolvedColor(with: traits)
-        let glyphTint = UIColor(Theme.Color.onAccent).resolvedColor(with: traits)
-
-        let side = accentBadgeSide
-        let inset: CGFloat = 2
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        format.opaque = false
-
-        let image = UIGraphicsImageRenderer(
-            size: CGSize(width: side, height: side),
-            format: format
-        ).image { _ in
-            fill.setFill()
-            UIBezierPath(
-                ovalIn: CGRect(
-                    x: inset,
-                    y: inset,
-                    width: side - inset * 2,
-                    height: side - inset * 2
-                )
-            ).fill()
-
-            guard let glyph = UIImage(systemName: "tram.fill")?
-                .withTintColor(glyphTint, renderingMode: .alwaysOriginal) else { return }
-            let glyphSide = (side - inset * 2) * 0.62
-            let origin = (side - glyphSide) / 2
-            glyph.draw(
-                in: CGRect(x: origin, y: origin, width: glyphSide, height: glyphSide)
-            )
-        }
-        return image.pngData()
     }
 
     // MARK: Remove

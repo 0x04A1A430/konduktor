@@ -1358,6 +1358,7 @@ extension RouteMapSurface {
                 let renderer = MKTileOverlayRenderer(tileOverlay: tile)
                 // Тайлы не прозрачные: пока их нет, под ними видна карта Apple.
                 renderer.alpha = 1
+                OSMDarkTileOverlay.register(renderer)
                 return renderer
             }
 

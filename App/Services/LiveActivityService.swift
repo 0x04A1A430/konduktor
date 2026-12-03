@@ -158,7 +158,8 @@ final class LiveActivityService {
             plannedDate: plannedDate,
             delayMinutes: delayMinutes,
             progress: min(max(runtime.progress, 0), 1),
-            phaseLabel: phaseLabel(for: runtime.phase)
+            phaseLabel: phaseLabel(for: runtime.phase),
+            phase: phase(for: runtime.phase)
         )
     }
 
@@ -175,6 +176,20 @@ final class LiveActivityService {
             return current.name
         }
         return runtime.trip.routeTitle
+    }
+
+    @available(iOS 16.2, *)
+    private static func phase(for phase: TripPhase) -> TripActivityAttributes.ContentState.Phase {
+        switch phase {
+        case .beforeDeparture:
+            return .beforeDeparture
+        case .inTransit:
+            return .inTransit
+        case .dwelling:
+            return .dwelling
+        case .finished:
+            return .finished
+        }
     }
 
     @available(iOS 16.2, *)
