@@ -782,8 +782,8 @@ struct TripLiveActivityLockView: View {
         VStack(alignment: .leading, spacing: 6) {
             // Строка 1: номер поезда слева, плашка опоздания справа.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if let trainNumber = state.trainNumber, !trainNumber.isEmpty {
-                    Text(trainNumber)
+                if !attributes.trainNumber.isEmpty {
+                    Text(attributes.trainNumber)
                         .font(.system(size: 10, weight: .semibold).monospacedDigit())
                         .foregroundStyle(QuietCards.textTertiary)
                         .lineLimit(1)
@@ -799,7 +799,7 @@ struct TripLiveActivityLockView: View {
             // Станция на экране могла остаться прежней, пока телефон лежал
             // заблокированным: при устаревших данных гасим её до 0.6.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(state.stationName)
+                Text(state.stationName.isEmpty ? attributes.routeTitle : state.stationName)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(QuietCards.textPrimary.opacity(stale ? 0.6 : 1))
                     .lineLimit(1)
