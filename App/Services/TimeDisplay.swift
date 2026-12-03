@@ -12,11 +12,13 @@ enum TimeMode: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// Короткая подпись сегмента: помещается в треть дорожки без сжатия.
+    /// Полное объяснение режимов — сноской под контролом в настройках.
     var title: String {
         switch self {
-        case .moscow: return "По Москве"
-        case .station: return "По местному"
-        case .adaptive: return "Адаптивно"
+        case .moscow: return "МСК"
+        case .station: return "Местное"
+        case .adaptive: return "Авто"
         }
     }
 }

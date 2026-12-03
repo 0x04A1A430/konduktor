@@ -12,6 +12,11 @@ enum SettingsMetrics {
     static let disabledOpacity: Double = 0.4
     static let minScale: CGFloat = 0.75
 
+    /// Сегмент «Режим времени»: подпись 12 pt, сжатие до 0.8 — без «…»
+    /// на узких экранах (iPhone SE) и в английской локали.
+    static let segmentLabelSize: CGFloat = 12
+    static let segmentMinScale: CGFloat = 0.8
+
     /// Палитра акцента: кружки 36 pt в строке 44 pt.
     static let swatchSize: CGFloat = 36
     static let swatchTarget: CGFloat = 44
@@ -318,7 +323,7 @@ struct SettingsScreen: View {
                     SettingsGroup("Время") {
                         timeRows
                     } footer: {
-                        groupFooter("Время на экранах: по Москве, по поясу станции или адаптивно.")
+                        groupFooter("Единый пояс применяется на всех экранах приложения.")
                     }
 
                     SettingsGroup("Рейс") {
@@ -461,10 +466,12 @@ struct SettingsScreen: View {
                 items: TimeMode.allCases,
                 selection: timeModeBinding,
                 floating: true,
+                labelSize: SettingsMetrics.segmentLabelSize,
+                minScale: SettingsMetrics.segmentMinScale,
                 title: { $0.title }
             )
 
-            Text("Адаптивно — время устройства, если разница с поясом станции меньше часа.")
+            Text("По Москве — везде МСК; Местное — по часовому поясу станции; Авто — местное, если оно близко к вашему")
                 .font(Theme.Typo.footnote)
                 .foregroundStyle(Theme.Color.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -219,6 +219,8 @@ final class LiveActivityService {
         // всегда берёт текущую палитру.
         let accent = Theme.AccentChoice.current
         let progress = min(max(runtime.progress, 0), 1)
+        let segment = progressSegment(for: runtime)
+        let dwelling = isDwelling(runtime.phase)
 
         return TripActivityAttributes.ContentState(
             stationName: stationName,
@@ -230,6 +232,10 @@ final class LiveActivityService {
             staleAfter: eventDate,
             delayMinutes: delayMinutes,
             progress: progress,
+            isDwelling: dwelling,
+            dwellProgress: dwelling ? dwellProgress(for: runtime) : nil,
+            segmentStart: segment?.start,
+            segmentEnd: segment?.end,
             phaseLabel: phaseLabel(for: runtime.phase),
             phase: phase(for: runtime.phase),
             caption: caption(for: runtime.phase),
@@ -238,6 +244,62 @@ final class LiveActivityService {
             accentHex: accent.colorHex,
             onAccentHex: accent.onColorHex
         )
+    }
+
+    /// Поезд стоит на станции.
+    private static func isDwelling(_ phase: TripPhase) -> Bool {
+        if case .dwelling = phase { return true }
+        return false
+    }
+
+    /// Окно, в котором движется полоса прогресса. В пути — те же границы, что у
+    /// `progressValue` в движке: от последнего отправления до следующего
+    /// прибытия (если прибытия впереди нет — до следующего отправления). На
+    /// стоянке — от прибытия до отправления: полоса тогда идёт назад.
+    /// Даты уезжают в контент, чтобы вьюха двигала полосу сама: в блокировке
+    /// система приложение не будит, новых состояний подолгу нет.
+    @available(iOS 16.2, *)
+    private static func progressSegment(
+        for runtime: TripRuntime
+    ) -> (start: Date, end: Date)? {
+        if case let .dwelling(at) = runtime.phase,
+           runtime.stations.indices.contains(at),
+           let arrival = runtime.stations[at].arrival,
+           let departure = runtime.stations[at].departure,
+           departure > arrival {
+            return (arrival, departure)
+        }
+
+        var start: Date?
+        var end: Date?
+        for station in runtime.stations {
+            if let departure = station.departure, departure <= runtime.now {
+                start = departure
+            }
+            if start != nil, end == nil, let arrival = station.arrival, arrival > runtime.now {
+                end = arrival
+            }
+        }
+        if end == nil {
+            end = runtime.stations.compactMap(\.departure).first { $0 > runtime.now }
+        }
+
+        guard let start, let end, end > start else { return nil }
+        return (start, end)
+    }
+
+    /// Остаток стоянки 1 → 0: сколько запланированной стоянки ещё впереди.
+    /// `nil` — стоим без расписания (прибытие = отправление).
+    @available(iOS 16.2, *)
+    private static func dwellProgress(for runtime: TripRuntime) -> Double? {
+        guard case let .dwelling(at) = runtime.phase,
+              runtime.stations.indices.contains(at),
+              let arrival = runtime.stations[at].arrival,
+              let departure = runtime.stations[at].departure,
+              departure > arrival else { return nil }
+        let total = departure.timeIntervalSince(arrival)
+        let elapsed = runtime.now.timeIntervalSince(arrival)
+        return min(max(1 - elapsed / total, 0), 1)
     }
 
     /// Остаток пути в километрах: полная длина линии маршрута × (1 − прогресс).

@@ -75,3 +75,9 @@
 ## Версия и сборка — 2026-12-04
 
 - Версия — вручную (`MARKETING_VERSION` в `project.yml`, сейчас 1.1), сборка — `github.run_number` (`CURRENT_PROJECT_VERSION` переопределяется в CI); в приложении «1.1 (N)».
+
+## Название приложения — 2026-12-04
+
+- Название приложения — Journey.
+- `CFBundleDisplayName` для App и Widget — «Journey.» (`project.yml`); `PRODUCT_NAME` (`Konduktor`), модуль и bundle id `ru.konduktor.app` не менялись.
+- Имя в пользовательских строках каталога (футер версии, экран блокировки, подсказки в настройках) заменено на «Journey.»; ключи-литералы в Swift остались прежними.

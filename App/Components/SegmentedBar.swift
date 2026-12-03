@@ -7,21 +7,29 @@ import SwiftUI
 /// `surfaceContainerLow` + 1pt `outline`, r8.
 /// `floating: true` — контрол парит над контентом и на iOS 26 получает стекло
 /// (`Theme.Glass.controls`), ниже — плоская поверхность.
+/// Размер подписи и предел сжатия задаются вызывающим экраном: у плотных
+/// контролов (режим времени) подпись 12 pt вместо 13 pt.
 struct SegmentedBar<Item: Hashable>: View {
     let items: [Item]
     @Binding var selection: Item
     var floating: Bool
+    var labelSize: CGFloat
+    var minScale: CGFloat
     private let title: (Item) -> String
 
     init(
         items: [Item],
         selection: Binding<Item>,
         floating: Bool = false,
+        labelSize: CGFloat = SegmentedBarMetrics.labelSize,
+        minScale: CGFloat = SegmentedBarMetrics.minScale,
         title: @escaping (Item) -> String
     ) {
         self.items = items
         self._selection = selection
         self.floating = floating
+        self.labelSize = labelSize
+        self.minScale = minScale
         self.title = title
     }
 
@@ -51,12 +59,13 @@ struct SegmentedBar<Item: Hashable>: View {
             selection = item
         } label: {
             Text(LocalizedStringKey(title(item)))
-                .font(Theme.Typo.subhead.weight(.semibold))
+                .font(.system(size: labelSize, weight: .semibold))
                 .foregroundStyle(
                     isSelected ? Theme.Color.textPrimary : Theme.Color.textSecondary
                 )
                 .lineLimit(1)
-                .minimumScaleFactor(SegmentedBarMetrics.minScale)
+                .minimumScaleFactor(minScale)
+                .allowsTightening(true)
                 .frame(maxWidth: .infinity)
                 .frame(height: SegmentedBarMetrics.height - SegmentedBarMetrics.inset * 2)
                 .background {
@@ -100,5 +109,7 @@ private enum SegmentedBarMetrics {
     static let radius: CGFloat = Theme.Radius.md
     static let pillRadius: CGFloat = Theme.Radius.sm
     static let animation: Double = 0.2
+    /// Подпись по умолчанию: 13 pt, как `Theme.Typo.subhead` с весом semibold.
+    static let labelSize: CGFloat = 13
     static let minScale: CGFloat = 0.75
 }

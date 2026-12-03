@@ -455,36 +455,53 @@
         }
       }
     },
+    "Journey.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journey."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journey."
+          }
+        }
+      }
+    },
+    "Journey. — экран блокировки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journey. — Lock Screen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journey. — экран блокировки"
+          }
+        }
+      }
+    },
     "Konduktor %@ (%@)": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Рейс %@ (%@)"
+            "value": "Journey. %@ (%@)"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Рейс %@ (%@)"
-          }
-        }
-      }
-    },
-    "Konduktor — экран блокировки": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Рейс — экран блокировки"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Рейс — экран блокировки"
+            "value": "Journey. %@ (%@)"
           }
         }
       }
@@ -587,6 +604,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "© OpenStreetMap contributors · © CARTO"
+          }
+        }
+      }
+    },
+    "Авто": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Авто"
           }
         }
       }
@@ -1463,13 +1497,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Long-press the lock screen → Customize → Рейс"
+            "value": "Long-press the lock screen → Customize → Journey."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Долгое нажатие на экране блокировки → Настроить → Рейс"
+            "value": "Долгое нажатие на экране блокировки → Настроить → Journey."
           }
         }
       }
@@ -1498,6 +1532,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Доступно на iOS 26"
+          }
+        }
+      }
+    },
+    "Единый пояс применяется на всех экранах приложения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One time zone is used across every screen of the app."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Единый пояс применяется на всех экранах приложения."
           }
         }
       }
@@ -2012,6 +2063,23 @@
         }
       }
     },
+    "Иконка станет серой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The icon will turn grey."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Иконка станет серой."
+          }
+        }
+      }
+    },
     "Иркутск": {
       "localizations": {
         "en": {
@@ -2380,6 +2448,23 @@
         }
       }
     },
+    "Местное": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Местное"
+          }
+        }
+      }
+    },
     "Москва": {
       "extractionState": "manual",
       "localizations": {
@@ -2459,13 +2544,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap “+” and find Рейс"
+            "value": "Tap “+” and find Journey."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Нажми «+» и найди Рейс"
+            "value": "Нажми «+» и найди Journey."
           }
         }
       }
@@ -3876,6 +3961,23 @@
         }
       }
     },
+    "По Москве — везде МСК; Местное — по часовому поясу станции; Авто — местное, если оно близко к вашему": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moscow shows MSK everywhere; Local follows the station's time zone; Auto uses local time when it is close to yours"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По Москве — везде МСК; Местное — по часовому поясу станции; Авто — местное, если оно близко к вашему"
+          }
+        }
+      }
+    },
     "По графику": {
       "extractionState": "manual",
       "localizations": {
@@ -4593,23 +4695,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Рейс уйдёт в историю, напоминания отключатся."
-          }
-        }
-      }
-    },
-    "Рейс — экран блокировки": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rejs — Lock Screen"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Рейс — экран блокировки"
           }
         }
       }
@@ -5637,6 +5722,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Хранится на устройстве."
+          }
+        }
+      }
+    },
+    "Цвет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colour"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цвет"
           }
         }
       }

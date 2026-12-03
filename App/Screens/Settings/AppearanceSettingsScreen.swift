@@ -209,7 +209,7 @@ struct AppearanceSettingsScreen: View {
 
                     Image(systemName: "checkmark")
                         .font(.system(size: SettingsMetrics.swatchCheck, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Self.ink(on: customColor))
                 }
             }
             .frame(width: SettingsMetrics.swatchSize, height: SettingsMetrics.swatchSize)
@@ -230,37 +230,134 @@ struct AppearanceSettingsScreen: View {
 
     // MARK: - Custom color sheet
 
+    /// Компактная шторка своего цвета: превью с HEX, системный пикер,
+    /// восемь быстрых оттенков и подсказка про иконку.
+    /// Цвет применяется сразу — «Готово» только закрывает шторку.
+    @ViewBuilder
     private var customColorSheet: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xl) {
-            Text("Свой цвет")
-                .font(Theme.Typo.title1)
-                .foregroundStyle(Theme.Color.textPrimary)
+        if #available(iOS 16.4, *) {
+            customColorContent
+                .presentationBackground(Theme.Color.sheet)
+                .presentationCornerRadius(Theme.Radius.sheet)
+        } else {
+            customColorContent
+        }
+    }
 
-            ColorPicker("Свой цвет", selection: $draftColor, supportsOpacity: false)
+    private var customColorContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            previewRow
+
+            ColorPicker("Цвет", selection: $draftColor, supportsOpacity: false)
                 .font(Theme.Typo.body)
                 .foregroundStyle(Theme.Color.textPrimary)
+                .padding(.top, Theme.Space.xl)
 
-            Button("Готово") {
-                commitCustomColor(draftColor)
-                isShowingColorPicker = false
-            }
-            .buttonStyle(PrimaryButton())
+            quickSwatches
+                .padding(.top, Theme.Space.xl)
+
+            Text("Иконка станет серой.")
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Theme.Space.xl)
+
+            Spacer(minLength: 0)
         }
-        .padding(Theme.Space.xxl)
+        .padding(.horizontal, Theme.Space.xxl)
+        .padding(.top, Theme.Space.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.Color.surfaceContainer)
-        .presentationDetents([.height(260)])
+        .background(Theme.Color.sheet)
+        .safeAreaInset(edge: .bottom, spacing: 0) { doneBar }
+        .onChange(of: draftColor) { newValue in
+            applyCustom(newValue)
+        }
+        .presentationDetents([.height(CustomColorMetrics.sheetHeight)])
         .presentationDragIndicator(.visible)
     }
 
-    /// HEX в стандартное хранилище, затем raw = "custom" — наблюдатель акцента
-    /// переносит выбор в App Group и перерисовывает дерево.
-    private func commitCustomColor(_ color: Color) {
-        Theme.AccentChoice.customHex = Self.hex(from: color)
+    /// Крупное превью выбранного цвета и его HEX справа.
+    private var previewRow: some View {
+        HStack(spacing: Theme.Space.xl) {
+            Circle()
+                .fill(draftColor)
+                .frame(width: CustomColorMetrics.preview, height: CustomColorMetrics.preview)
+                .overlay(
+                    Circle().strokeBorder(Theme.Color.border, lineWidth: 1)
+                )
+                .accessibilityHidden(true)
+
+            Spacer(minLength: Theme.Space.s)
+
+            Text(Self.hex(from: draftColor))
+                .font(CustomColorMetrics.hexFont)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    /// Восемь оттенков в ряд: касание сразу применяет цвет.
+    private var quickSwatches: some View {
+        HStack(spacing: 0) {
+            ForEach(CustomColorMetrics.presets, id: \.self) { hex in
+                quickSwatch(hex)
+            }
+        }
+    }
+
+    private func quickSwatch(_ hex: String) -> some View {
+        let color = Theme.AccentChoice.color(fromHex: hex) ?? Theme.Color.accent
+        let isCurrent = Self.hex(from: draftColor) == hex
+
+        return Button {
+            guard !isCurrent else { return }
+            Haptics.selection()
+            draftColor = color
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(color)
+                    .frame(
+                        width: CustomColorMetrics.quickSwatch,
+                        height: CustomColorMetrics.quickSwatch
+                    )
+
+                if isCurrent {
+                    Image(systemName: "checkmark")
+                        .font(CustomColorMetrics.checkFont)
+                        .foregroundStyle(Self.ink(on: color))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: CustomColorMetrics.quickTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(hex))
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+
+    /// Кнопка закреплена снизу: цвет уже применён, она только закрывает шторку.
+    private var doneBar: some View {
+        Button("Готово") {
+            isShowingColorPicker = false
+        }
+        .buttonStyle(PrimaryButton())
+        .padding(.horizontal, Theme.Space.xxl)
+        .padding(.vertical, Theme.Space.l)
+        .background(Theme.Color.sheet.ignoresSafeArea(edges: .bottom))
+    }
+
+    /// Цвет применяется сразу: HEX в хранилище, затем raw = "custom" —
+    /// наблюдатель акцента переносит выбор в App Group и перерисовывает дерево.
+    private func applyCustom(_ color: Color) {
+        let hex = Self.hex(from: color)
         customColor = color
+        guard hex != Theme.AccentChoice.customHex || !isCustomSelected else { return }
+        Theme.AccentChoice.customHex = hex
         accentRaw = Theme.AccentChoice.custom.rawValue
         AppIconChanger.apply(.custom)
-        Haptics.success()
     }
 
     private func loadCustomColor() {
@@ -330,4 +427,40 @@ struct AppearanceSettingsScreen: View {
         let b = Int((min(max(blue, 0), 1) * 255).rounded())
         return String(format: "#%02X%02X%02X", r, g, b)
     }
+
+    /// Чёрная или белая галочка на заливке: порог относительной яркости 0.179
+    /// (контраст 4.5:1), как у `AccentChoice.ink(for:)` для фиксированных палитр.
+    private static func ink(on color: Color) -> Color {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return .white
+        }
+        func linear(_ channel: CGFloat) -> CGFloat {
+            channel <= 0.03928 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        return luminance > 0.179 ? .black : .white
+    }
+}
+
+// MARK: - Metrics
+
+/// Шторка своего цвета: превью 56, быстрые оттенки 32 в общей строке 44.
+private enum CustomColorMetrics {
+    static let preview: CGFloat = 56
+    static let quickSwatch: CGFloat = 32
+    static let quickTarget: CGFloat = 44
+    /// Высота шторки: превью, пикер, ряд оттенков, подсказка и «Готово».
+    static let sheetHeight: CGFloat = 320
+    /// Мелкий моноширинный HEX под превью.
+    static let hexFont = Font.system(size: 15, weight: .medium).monospacedDigit()
+    static let checkFont = Font.system(size: 12, weight: .bold)
+    /// Восемь готовых оттенков под рукой.
+    static let presets = [
+        "#E3B267", "#ADA3DC", "#7EC8C0", "#E08CA0",
+        "#8FB3E8", "#8FC49B", "#F2A33C", "#D9634E"
+    ]
 }

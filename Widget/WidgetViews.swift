@@ -698,22 +698,58 @@ enum TripActivityStaleness {
     }
 }
 
+/// Движение полосы прогресса в Live Activity — общее правило для баннера и
+/// острова. Живёт на `ContentState`, а не в вьюхе: и баннер, и Dynamic Island
+/// считают полосу одинаково, и обе вьюхи двигают её сами по датам окна.
+/// Пока телефон заблокирован, приложение не просыпается и новых состояний не
+/// шлёт — застывший `progress` полосу бы не двигал вовсе.
+@available(iOS 16.2, *)
+extension TripActivityAttributes.ContentState {
+    /// Доля полосы на момент `date`.
+    ///  - в пути: от последнего отправления до следующего прибытия, 0 → 1;
+    ///  - на стоянке: обратный отсчёт 1 → 0 к отправлению;
+    ///  - на финише: полная полоса.
+    func progressBarValue(at date: Date) -> Double {
+        if phase == .finished { return 1 }
+
+        if let start = segmentStart, let end = segmentEnd, end > start {
+            let total = end.timeIntervalSince(start)
+            let travelled = min(max(date.timeIntervalSince(start) / total, 0), 1)
+            return isDwelling ? 1 - travelled : travelled
+        }
+
+        if isDwelling, let dwell = dwellProgress {
+            return min(max(dwell, 0), 1)
+        }
+
+        return min(max(progress, 0), 1)
+    }
+
+    /// Стоянка или финиш: полоса серая, движение остановилось.
+    var progressBarPaused: Bool {
+        isDwelling || phase == .finished
+    }
+}
+
 /// Баннер Live Activity на экране блокировки — спокойная редакционная строка:
 /// тонкая акцентная линия слева, три строки данных и плоский прогресс.
 /// Без карточек, стекла и градиентов.
 ///
 ///  1. номер поезда + плашка опоздания;
-///  2. станция слева, остаток пути и время события справа;
-///  3. подпись «ДО ПРИБЫТИЯ / ДО ОТПРАВЛЕНИЯ / ДО КОНЦА РЕЙСА» вплотную
-///     перед таймером, таймер в своём слоте 118pt. Когда данные протухли,
-///     подпись сменяется на «ОБНОВИТЕ ПРИЛОЖЕНИЕ», таймер — на «—».
+///  2. станция слева, остаток пути и время прибытия справа (13 semibold mono);
+///  3. таймер в слоте 118pt, сразу за ним — подпись «ДО ПРИБЫТИЯ /
+///     ДО ОТПРАВЛЕНИЯ / ДО КОНЦА РЕЙСА» на той же базовой линии;
+///  4. полоса 3pt: в пути растёт по акценту, на стоянке идёт назад серым.
+///
+/// Когда событие прошло больше минуты назад, цифры сменяются на «—»: считать
+/// в плюс нечего, станция на экране уже не текущая.
 @available(iOS 16.2, *)
 struct TripLiveActivityLockView: View {
     let state: TripActivityAttributes.ContentState
     let attributes: TripActivityAttributes
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
             // Линия по высоте контента: HStack растягивает её сам.
             Rectangle()
                 .fill(accent)
@@ -721,8 +757,9 @@ struct TripLiveActivityLockView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                 .accessibilityHidden(true)
 
-            // Таймер идёт сам, а подпись и станция — нет: раз в 15 с проверяем,
-            // не протухли ли данные, пока телефон лежал заблокированным.
+            // Таймер идёт сам, а подпись, станция и полоса — нет: раз в 15 с
+            // проверяем, не протухли ли данные и где сейчас полоса. Приложение
+            // в блокировке не просыпается, поэтому движение считаем здесь.
             TimelineView(.periodic(from: .now, by: 15)) { timeline in
                 content(at: timeline.date)
             }
@@ -742,7 +779,7 @@ struct TripLiveActivityLockView: View {
     private func content(at date: Date) -> some View {
         let stale = TripActivityStaleness.isStale(eventDate: state.eventDate, at: date)
 
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             // Строка 1: номер поезда слева, плашка опоздания справа.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if let trainNumber = state.trainNumber, !trainNumber.isEmpty {
@@ -758,7 +795,7 @@ struct TripLiveActivityLockView: View {
                 DelayChip(minutes: state.delayMinutes)
             }
 
-            // Строка 2: станция слева, остаток пути и время события справа.
+            // Строка 2: станция слева, остаток пути и время прибытия справа.
             // Станция на экране могла остаться прежней, пока телефон лежал
             // заблокированным: при устаревших данных гасим её до 0.6.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -780,11 +817,6 @@ struct TripLiveActivityLockView: View {
                         .layoutPriority(2)
                 }
 
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(QuietCards.textTertiary)
-                    .layoutPriority(2)
-
                 Text(TripFormat.clock(state.eventDate, in: .current))
                     .font(.system(size: 13, weight: .semibold).monospacedDigit())
                     .foregroundStyle(QuietCards.textSecondary)
@@ -793,10 +825,28 @@ struct TripLiveActivityLockView: View {
                     .layoutPriority(2)
             }
 
-            // Строка 3: подпись вплотную перед таймером, на одной базовой линии.
-            // При устаревших данных вместо подписи фазы — «ОБНОВИТЕ ПРИЛОЖЕНИЕ»,
-            // а вместо идущего таймера — «—»: цифры уже не про эту станцию.
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // Строка 3: таймер первым, в своём слоте 118pt; подпись — сразу за
+            // ним на той же базовой линии. Когда событие прошло больше минуты
+            // назад, вместо цифр «—»: прибавляющиеся секунды уже не про эту
+            // станцию, а подпись сменяется на «ОБНОВИТЕ ПРИЛОЖЕНИЕ».
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if stale {
+                    Text("—")
+                        .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(QuietCards.textTertiary)
+                        .lineLimit(1)
+                        .frame(width: 118, alignment: .leading)
+                        .layoutPriority(2)
+                } else {
+                    Text(state.eventDate, style: .timer)
+                        .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: 118, alignment: .leading)
+                        .layoutPriority(2)
+                }
+
                 Text(
                     stale
                         ? LocalizedStringKey("ОБНОВИТЕ ПРИЛОЖЕНИЕ")
@@ -806,36 +856,23 @@ struct TripLiveActivityLockView: View {
                 .tracking(0.6)
                 .foregroundStyle(QuietCards.textTertiary)
                 .lineLimit(1)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
                 .minimumScaleFactor(0.7)
-                .layoutPriority(1)
-
-                if stale {
-                    Text("—")
-                        .font(.system(size: 28, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(QuietCards.textTertiary)
-                        .lineLimit(1)
-                        .frame(width: 118, alignment: .leading)
-                        .layoutPriority(2)
-                } else {
-                    Text(state.eventDate, style: .timer)
-                        .font(.system(size: 28, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(width: 118, alignment: .leading)
-                        .layoutPriority(2)
-                }
+                .layoutPriority(0)
 
                 Spacer(minLength: 0)
             }
 
+            // Полоса 3pt: в пути — акцент, на стоянке — обратный отсчёт до
+            // отправления серым, на финише — полная серая.
             QuietProgressBar(
-                value: state.progress,
-                height: 2,
+                value: state.progressBarValue(at: date),
+                height: 3,
                 track: QuietCards.track,
-                accent: accent
+                accent: state.progressBarPaused ? QuietCards.textTertiary : accent
             )
-            .padding(.top, 3)
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

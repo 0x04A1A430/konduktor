@@ -43,8 +43,20 @@ public struct TripActivityAttributes: ActivityAttributes {
         public var staleAfter: Date?
         /// Опоздание в минутах, 0 — по графику.
         public var delayMinutes: Int
-        /// Прогресс рейса 0...1.
+        /// Прогресс рейса 0...1 на момент сборки контента.
         public var progress: Double
+        /// Поезд стоит на станции: полоса показывает стоянку и ползёт назад.
+        public var isDwelling: Bool
+        /// Остаток стоянки 1 → 0 на момент сборки контента. `nil` — не стоим
+        /// или у стоянки нет расписания. Запасное значение: живое вьюха
+        /// считает сама по `segmentStart`/`segmentEnd`.
+        public var dwellProgress: Double?
+        /// Окно, в котором едет полоса: в пути — от прошлого отправления до
+        /// следующего прибытия, на стоянке — от прибытия до отправления.
+        /// Две даты нужны, чтобы полоса двигалась сама: в блокировке система
+        /// не будит приложение, и новое состояние приходит редко.
+        public var segmentStart: Date?
+        public var segmentEnd: Date?
         /// Подпись фазы: «В пути», «Стоянка», «До отправления», «Рейс завершён».
         public var phaseLabel: String
         /// Фаза кодом. Опциональна: активности, сохранённые прошлой версией
@@ -80,6 +92,10 @@ public struct TripActivityAttributes: ActivityAttributes {
             staleAfter: Date? = nil,
             delayMinutes: Int,
             progress: Double,
+            isDwelling: Bool = false,
+            dwellProgress: Double? = nil,
+            segmentStart: Date? = nil,
+            segmentEnd: Date? = nil,
             phaseLabel: String,
             phase: Phase? = nil,
             caption: String? = nil,
@@ -94,6 +110,10 @@ public struct TripActivityAttributes: ActivityAttributes {
             self.staleAfter = staleAfter
             self.delayMinutes = delayMinutes
             self.progress = progress
+            self.isDwelling = isDwelling
+            self.dwellProgress = dwellProgress
+            self.segmentStart = segmentStart
+            self.segmentEnd = segmentEnd
             self.phaseLabel = phaseLabel
             self.phase = phase
             self.caption = caption
@@ -110,6 +130,10 @@ public struct TripActivityAttributes: ActivityAttributes {
             case staleAfter
             case delayMinutes
             case progress
+            case isDwelling
+            case dwellProgress
+            case segmentStart
+            case segmentEnd
             case phaseLabel
             case phase
             case caption
@@ -130,6 +154,10 @@ public struct TripActivityAttributes: ActivityAttributes {
             staleAfter = try container.decodeIfPresent(Date.self, forKey: .staleAfter)
             delayMinutes = try container.decode(Int.self, forKey: .delayMinutes)
             progress = try container.decode(Double.self, forKey: .progress)
+            isDwelling = try container.decodeIfPresent(Bool.self, forKey: .isDwelling) ?? false
+            dwellProgress = try container.decodeIfPresent(Double.self, forKey: .dwellProgress)
+            segmentStart = try container.decodeIfPresent(Date.self, forKey: .segmentStart)
+            segmentEnd = try container.decodeIfPresent(Date.self, forKey: .segmentEnd)
             phaseLabel = try container.decode(String.self, forKey: .phaseLabel)
             phase = try container.decodeIfPresent(Phase.self, forKey: .phase)
             caption = try container.decodeIfPresent(String.self, forKey: .caption)
@@ -149,6 +177,10 @@ public struct TripActivityAttributes: ActivityAttributes {
             try container.encodeIfPresent(staleAfter, forKey: .staleAfter)
             try container.encode(delayMinutes, forKey: .delayMinutes)
             try container.encode(progress, forKey: .progress)
+            try container.encode(isDwelling, forKey: .isDwelling)
+            try container.encodeIfPresent(dwellProgress, forKey: .dwellProgress)
+            try container.encodeIfPresent(segmentStart, forKey: .segmentStart)
+            try container.encodeIfPresent(segmentEnd, forKey: .segmentEnd)
             try container.encode(phaseLabel, forKey: .phaseLabel)
             try container.encodeIfPresent(phase, forKey: .phase)
             try container.encodeIfPresent(caption, forKey: .caption)
