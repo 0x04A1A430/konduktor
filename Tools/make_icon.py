@@ -1,141 +1,326 @@
 #!/usr/bin/env python3
 """Generate the opaque 1024x1024 Konduktor app icons.
 
-No arguments. Writes icon-default.png, icon-dark.png and icon-tinted.png into
-App/Assets.xcassets/AppIcon.appiconset/. Output is deterministic (no random
-values, no timestamps) and fully opaque RGB.
+The mark is a timetable "route card": a slim amber polyline running from the
+bottom-left to the top-right of the tile with two rounded 90 degree elbows, two
+ringed station dots riding the line and a solid terminus dot at the end.
+
+The system applies its own rounded mask, so every drawn element keeps an inner
+margin of at least 8% of the canvas (82 px at 1024).
+
+Design grid: the geometry below is expressed in pt on a 512 grid and scaled by
+`PT` (2.0) into the 1024 px canvas. That keeps the stated proportions intact
+(stroke 26, station radius 16 / ring 6, terminus radius 22, hairline 2) while
+staying legible when the tile is shown at 40 pt. The whole mark is recentred
+from its own bounding box after the geometry is built.
+
+Rendering is pure Pillow: everything is drawn at 4x (4096 px), then reduced with
+LANCZOS to 1024 px. No randomness, no timestamps, so reruns are byte-identical.
+Output is always RGB (no alpha channel).
+
+Usage:
+    python3 Tools/make_icon.py            # rewrite the three icon PNGs
+    python3 Tools/make_icon.py --check     # verify the PNGs on disk
 """
 
+import argparse
+import math
+import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 SIZE = 1024
+SS = 4  # supersampling factor
 ICONSET_DIR = (
     Path(__file__).resolve().parent.parent
     / "App"
     / "Assets.xcassets"
     / "AppIcon.appiconset"
 )
+ICON_NAMES = ("icon-default.png", "icon-dark.png", "icon-tinted.png")
 
-WHITE = (255, 255, 255)
-ACCENT = (0xF2, 0xB2, 0x5C)
+# --- palette -------------------------------------------------------------
 
-DEFAULT_TOP = (0x23, 0x29, 0x38)
-DEFAULT_BOTTOM = (0x14, 0x18, 0x21)
-DARK_TOP = (0x0E, 0x11, 0x17)
-DARK_BOTTOM = (0x0A, 0x0C, 0x11)
+AMBER = (0xE3, 0xB6, 0x67)
 
-# Geometry shared by every variant.
-RAIL_LEFT = 160
-RAIL_RIGHT = 864
-RAIL_HEIGHT = 14
-RING_DIAMETER = 64
-RING_STROKE = 10
-RING_LEFT_CENTER = (200, 512)
-RING_RIGHT_CENTER = (824, 512)
-ACCENT_DIAMETER = 180
-GLOW_RADIUS = 60
-GLOW_OPACITY = 0.35
+GRAPHITE_HI = (0x20, 0x21, 0x28)  # top of the subtle tonal lift (3.5% delta)
+GRAPHITE_LO = (0x17, 0x18, 0x1C)  # base graphite
+DARK_BASE = (0x0E, 0x0F, 0x12)
+
+TINT_BASE = (0xC9, 0xC9, 0xCE)
+TINT_MARK = (0x3A, 0x3A, 0x40)
+TINT_DOT = (0xFF, 0xFF, 0xFF)
+
+# --- geometry ------------------------------------------------------------
+
+PT = 2.0  # 512 pt design grid -> 1024 px canvas
+
+STROKE = 26 * PT
+CAP_R = STROKE / 2.0
+STATION_R = 16 * PT
+STATION_RING = 6 * PT
+TERMINUS_R = 22 * PT
+HAIRLINE = 2 * PT
+CORNER_R = 60.0  # elbow sweep; > CAP_R so the inner edge stays clean
+CORNER_SAMPLES = 64
+
+# Route polyline: bottom-left -> right -> up -> right to the top-right
+# terminus. Authored in canvas coordinates, then recentred below.
+ROUTE = [(168.0, 786.0), (420.0, 786.0), (420.0, 232.0), (836.0, 232.0)]
+STATIONS = [(292.0, 786.0), (644.0, 232.0)]
+# Platform hairline, sitting clear of the bottom-left segment.
+HAIRLINE_Y = 842.0
+HAIRLINE_X = (168.0, 384.0)
+
+FRAME = SIZE * SS
 
 
-def vertical_gradient(top, bottom):
-    """Return an RGB image filled with a top-to-bottom linear gradient."""
-    image = Image.new("RGB", (SIZE, SIZE))
+def _mark_bounds():
+    """Bounding box of the whole mark, caps and terminus dot included."""
+    xs = [x for x, _ in ROUTE]
+    ys = [y for _, y in ROUTE]
+    return (
+        min(xs) - CAP_R,
+        min(min(ys) - CAP_R, ROUTE[-1][1] - TERMINUS_R),
+        max(max(xs) + CAP_R, ROUTE[-1][0] + TERMINUS_R),
+        max(max(ys) + CAP_R, HAIRLINE_Y + HAIRLINE / 2.0),
+    )
+
+
+def _centring_offset():
+    x0, y0, x1, y1 = _mark_bounds()
+    return SIZE / 2.0 - (x0 + x1) / 2.0, SIZE / 2.0 - (y0 + y1) / 2.0
+
+
+_DX, _DY = _centring_offset()
+ROUTE = [(x + _DX, y + _DY) for x, y in ROUTE]
+STATIONS = [(x + _DX, y + _DY) for x, y in STATIONS]
+TERMINUS = ROUTE[-1]
+HAIRLINE_Y += _DY
+HAIRLINE_X = (HAIRLINE_X[0] + _DX, HAIRLINE_X[1] + _DX)
+
+
+# --- helpers -------------------------------------------------------------
+
+
+def _lerp(a, b, t):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
+
+
+def _gradient(top, bottom):
+    """Vertical gradient at supersampled resolution."""
+    image = Image.new("RGB", (FRAME, FRAME))
     draw = ImageDraw.Draw(image)
-    for y in range(SIZE):
-        t = y / float(SIZE - 1)
-        color = tuple(
-            int(round(top[i] + (bottom[i] - top[i]) * t)) for i in range(3)
+    for y in range(FRAME):
+        draw.line(
+            [(0, y), (FRAME - 1, y)],
+            fill=_lerp(top, bottom, y / float(FRAME - 1)),
         )
-        draw.line([(0, y), (SIZE - 1, y)], fill=color)
     return image
 
 
-def draw_geometry(image, rail_alpha, ring_alpha):
-    """Stamp the rail, the two rings and the glowing accent disc on `image`."""
-    canvas = image.convert("RGBA")
+def _solid(color):
+    return Image.new("RGB", (FRAME, FRAME), color)
 
-    # Glow: blur a solid accent disc, then scale its alpha down to 35%.
-    glow = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    glow_draw = ImageDraw.Draw(glow)
-    r = ACCENT_DIAMETER // 2
-    cx, cy = SIZE // 2, SIZE // 2
-    glow_draw.ellipse(
-        [cx - r, cy - r, cx + r, cy + r], fill=ACCENT + (255,)
+
+def _box(cx, cy, r):
+    return [SS * (cx - r), SS * (cy - r), SS * (cx + r), SS * (cy + r)]
+
+
+def _unit(dx, dy):
+    length = math.hypot(dx, dy)
+    return dx / length, dy / length
+
+
+def _rounded_path(points, radius, samples=CORNER_SAMPLES):
+    """Polyline with each interior vertex replaced by a circular arc."""
+    if len(points) < 3:
+        return list(points)
+    path = [points[0]]
+    for i in range(1, len(points) - 1):
+        prev, vertex, nxt = points[i - 1], points[i], points[i + 1]
+        d_in = _unit(vertex[0] - prev[0], vertex[1] - prev[1])
+        d_out = _unit(nxt[0] - vertex[0], nxt[1] - vertex[1])
+        r = min(
+            radius,
+            0.49 * math.dist(prev, vertex),
+            0.49 * math.dist(vertex, nxt),
+        )
+        start = (vertex[0] - d_in[0] * r, vertex[1] - d_in[1] * r)
+        end = (vertex[0] + d_out[0] * r, vertex[1] + d_out[1] * r)
+        centre = (start[0] + d_out[0] * r, start[1] + d_out[1] * r)
+        a0 = math.atan2(start[1] - centre[1], start[0] - centre[0])
+        a1 = math.atan2(end[1] - centre[1], end[0] - centre[0])
+        sweep = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+        path.append(start)
+        for k in range(1, samples):
+            angle = a0 + sweep * k / samples
+            path.append(
+                (
+                    centre[0] + r * math.cos(angle),
+                    centre[1] + r * math.sin(angle),
+                )
+            )
+        path.append(end)
+    path.append(points[-1])
+    return path
+
+
+def _stroke(draw, points, width, fill):
+    """Polyline with round joins and round caps."""
+    scaled = [(SS * x, SS * y) for x, y in points]
+    w = max(1, int(round(SS * width)))
+    for a, b in zip(scaled, scaled[1:]):
+        draw.line([a, b], fill=fill, width=w)
+    r = w / 2.0
+    for x, y in scaled:
+        draw.ellipse([x - r, y - r, x + r, y + r], fill=fill)
+
+
+def _compose(base, palette):
+    """Stamp the route mark onto a supersampled base image."""
+    canvas = base.convert("RGBA")
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    mark = palette["mark"] + (palette["mark_alpha"],)
+
+    # Platform hairline first: nothing else overlaps it anyway.
+    _stroke(
+        draw,
+        [(HAIRLINE_X[0], HAIRLINE_Y), (HAIRLINE_X[1], HAIRLINE_Y)],
+        HAIRLINE,
+        palette["hairline"] + (palette["hairline_alpha"],),
     )
-    glow = glow.filter(ImageFilter.GaussianBlur(GLOW_RADIUS))
-    glow.putalpha(
-        glow.getchannel("A").point(lambda v: int(round(v * GLOW_OPACITY)))
-    )
-    canvas = Image.alpha_composite(canvas, glow)
 
-    # Semi-transparent white details live on their own layer so they are
-    # alpha-composited over the gradient instead of replacing pixels.
-    overlay = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    overlay_draw = ImageDraw.Draw(overlay)
+    # Route line with the two swept elbows.
+    _stroke(draw, _rounded_path(ROUTE, CORNER_R), STROKE, mark)
 
-    # Horizontal rail line (14 px tall, vertically centred on y=512).
-    rail_top = SIZE // 2 - RAIL_HEIGHT // 2
-    overlay_draw.rectangle(
-        [RAIL_LEFT, rail_top, RAIL_RIGHT, rail_top + RAIL_HEIGHT - 1],
-        fill=WHITE + (rail_alpha,),
-    )
-
-    # Two rings, outer diameter 64, stroke 10.
-    for center in (RING_LEFT_CENTER, RING_RIGHT_CENTER):
-        half_path = RING_DIAMETER // 2 - RING_STROKE // 2
-        overlay_draw.ellipse(
-            [
-                center[0] - half_path,
-                center[1] - half_path,
-                center[0] + half_path,
-                center[1] + half_path,
-            ],
-            outline=WHITE + (ring_alpha,),
-            width=RING_STROKE,
+    # Station dots: amber ring around a punched-out centre.
+    inner = STATION_R - STATION_RING
+    for cx, cy in STATIONS:
+        draw.ellipse(
+            _box(cx, cy, STATION_R),
+            outline=mark,
+            width=max(1, int(round(SS * STATION_RING))),
+        )
+        # Slight overlap with the ring's inner edge so no seam survives scaling.
+        draw.ellipse(
+            _box(cx, cy, inner + 0.5),
+            fill=palette["dot_fill"] + (255,),
         )
 
-    canvas = Image.alpha_composite(canvas, overlay)
+    # Terminus.
+    draw.ellipse(_box(TERMINUS[0], TERMINUS[1], TERMINUS_R), fill=mark)
 
-    # Accent disc on top of the rail.
-    draw = ImageDraw.Draw(canvas)
-    draw.ellipse(
-        [cx - r, cy - r, cx + r, cy + r], fill=ACCENT + (255,)
+    return Image.alpha_composite(canvas, overlay)
+
+
+def _finish(image):
+    return image.convert("RGB").resize(
+        (SIZE, SIZE), Image.Resampling.LANCZOS
     )
 
-    return canvas.convert("RGB")
+
+# --- variants ------------------------------------------------------------
+
+DEFAULT_PALETTE = {
+    "mark": AMBER,
+    "mark_alpha": 255,
+    "dot_fill": GRAPHITE_LO,
+    "hairline": AMBER,
+    "hairline_alpha": 102,  # 40%
+}
+
+DARK_PALETTE = {
+    "mark": AMBER,
+    "mark_alpha": 230,  # 90%
+    "dot_fill": DARK_BASE,
+    "hairline": AMBER,
+    "hairline_alpha": 92,  # 36% = 40% of the 90% mark
+}
+
+TINTED_PALETTE = {
+    "mark": TINT_MARK,
+    "mark_alpha": 255,
+    "dot_fill": TINT_DOT,
+    "hairline": TINT_MARK,
+    "hairline_alpha": 102,
+}
 
 
 def make_default():
-    base = vertical_gradient(DEFAULT_TOP, DEFAULT_BOTTOM)
-    return draw_geometry(base, rail_alpha=56, ring_alpha=115)
+    return _finish(
+        _compose(_gradient(GRAPHITE_HI, GRAPHITE_LO), DEFAULT_PALETTE)
+    )
 
 
 def make_dark():
-    base = vertical_gradient(DARK_TOP, DARK_BOTTOM)
-    # Same geometry, white alphas lowered by roughly 30%.
-    return draw_geometry(base, rail_alpha=39, ring_alpha=80)
+    return _finish(_compose(_solid(DARK_BASE), DARK_PALETTE))
 
 
-def make_tinted(default_icon):
-    return default_icon.convert("L").convert("RGB")
+def make_tinted():
+    return _finish(_compose(_solid(TINT_BASE), TINTED_PALETTE))
 
 
-def main():
+# --- CLI -----------------------------------------------------------------
+
+
+def generate():
     ICONSET_DIR.mkdir(parents=True, exist_ok=True)
-
-    default_icon = make_default()
     icons = {
-        "icon-default.png": default_icon,
+        "icon-default.png": make_default(),
         "icon-dark.png": make_dark(),
-        "icon-tinted.png": make_tinted(default_icon),
+        "icon-tinted.png": make_tinted(),
     }
-
     for name, icon in icons.items():
-        icon.convert("RGB").save(ICONSET_DIR / name, format="PNG")
+        icon.save(ICONSET_DIR / name, format="PNG")
         print("wrote", ICONSET_DIR / name)
 
 
+def check():
+    failures = 0
+    for name in ICON_NAMES:
+        path = ICONSET_DIR / name
+        if not path.is_file():
+            print(f"FAIL {name}: missing")
+            failures += 1
+            continue
+        with Image.open(path) as image:
+            size, mode = image.size, image.mode
+        problems = []
+        if size != (SIZE, SIZE):
+            problems.append(f"size {size[0]}x{size[1]}")
+        if mode != "RGB":
+            problems.append(f"mode {mode}")
+        if problems:
+            print(f"FAIL {name}: {', '.join(problems)}")
+            failures += 1
+        else:
+            print(f"OK   {name}: {SIZE}x{SIZE} RGB")
+    if failures:
+        print(f"check failed: {failures} problem(s)")
+        return 1
+    print("check passed")
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Generate or verify the Konduktor app icons."
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="verify the three PNGs are 1024x1024 RGB instead of writing them",
+    )
+    args = parser.parse_args(argv)
+    if args.check:
+        return check()
+    generate()
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -26,24 +26,21 @@ enum NotificationKind: String {
         }
     }
 
-    /// Прибытие и отправление — срочные (пробивают «Фокусирование»),
-    /// остальные показываются как обычные.
+    /// Все баннеры рейса — обычные (`.active`): `timeSensitive` пробивает
+    /// «Фокусирование», требует entitlement и ощущается навязчивым.
     var interruptionLevel: UNNotificationInterruptionLevel {
-        switch self {
-        case .arrivalLead, .departureLead: return .timeSensitive
-        default: return .active
-        }
+        .active
     }
 
     /// Чем выше, тем выше уведомление в сводке iOS.
     var relevanceScore: Double {
         switch self {
-        case .arrivalLead: return 0.9
-        case .stationReminder: return 0.85
-        case .departureLead: return 0.8
-        case .delayChanged: return 0.7
-        case .tripStarted: return 0.5
-        case .tripFinished: return 0.4
+        case .arrivalLead: return 0.7
+        case .departureLead: return 0.6
+        case .stationReminder: return 0.5
+        case .delayChanged: return 0.4
+        case .tripStarted: return 0.2
+        case .tripFinished: return 0.2
         }
     }
 
@@ -59,16 +56,30 @@ enum NotificationKind: String {
         }
     }
 
-    /// По умолчанию все виды включены.
+    /// Состояние на чистой установке: ядро ценности включено, служебные
+    /// баннеры (старт/финиш) — выключены, пока пользователь сам не включит.
+    var isEnabledByDefault: Bool {
+        switch self {
+        case .arrivalLead, .departureLead, .delayChanged: return true
+        case .tripStarted, .tripFinished, .stationReminder: return false
+        }
+    }
+
+    /// `nil` в UserDefaults = пользователь ещё не трогал тумблер → вид-дефолт.
     var isEnabled: Bool {
-        guard let key = settingKey else { return true }
-        return UserDefaults.standard.object(forKey: key) as? Bool ?? true
+        guard let key = settingKey else { return isEnabledByDefault }
+        if let stored = UserDefaults.standard.object(forKey: key) as? Bool {
+            return stored
+        }
+        return isEnabledByDefault
     }
 }
 
 // MARK: - Actions
 
-/// Идентификаторы кнопок на шторке. Обрабатываются в `didReceive`.
+/// Идентификаторы кнопок на шторке. На новых категориях остался только
+/// `openTrip`; остальные — легаси: старые доставленные уведомления несут их
+/// и должны продолжать работать в `didReceive`.
 enum NotificationActionID {
     static let openTrip = "OPEN_TRIP"
     static let snooze5 = "SNOOZE_5"
@@ -91,7 +102,7 @@ protocol NotificationScheduling {
     func requestAuthorization() async -> Bool
     func reschedule(trip: Trip, delay: Delay?, now: Date, leadArrival: Int, leadDeparture: Int) async
     func cancelAll()
-    /// Показывает «Задержка изменилась» сразу, если значение поменялось хотя бы на минуту.
+    /// Показывает «Задержка изменилась» сразу, если значение сдвинулось на 5 минут и больше.
     func postDelayChanged(trip: Trip, previousMinutes: Int, delay: Delay, now: Date)
     /// Показывает «Рейс начат».
     func postTripStarted(trip: Trip, next: Station?, now: Date)
@@ -107,12 +118,18 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
     /// All notifications owned by the app start with this prefix.
     static let identifierPrefix = "trip-"
 
-    /// Hard product cap from the spec (§ notifications: 64). Scheduling the next 24 is enough
-    /// for a full route and keeps the pending queue small.
-    static let maxScheduledEvents = 24
+    /// Hard product cap from the spec (§ notifications: 64). Scheduling the next 12 events
+    /// covers the near horizon of a route and keeps the pending queue quiet.
+    static let maxScheduledEvents = 12
 
     /// Fire dates closer than this are dropped: UNTimeIntervalNotificationTrigger needs > 0.
     static let minimumLead: TimeInterval = 1
+
+    /// «Спокойствие»: не больше одного баннера на рейс в этом окне.
+    static let minimumPostInterval: TimeInterval = 90
+
+    /// Время последнего показа баннера по рейсу (только main actor).
+    private var lastPosted: [UUID: Date] = [:]
 
     /// Сдвиг для кнопки «Ещё 5 минут».
     static let snoozeInterval: TimeInterval = 5 * 60
@@ -199,12 +216,35 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
 
     // MARK: Immediate posts
 
+    /// Бюджет «спокойствия»: не больше одного баннера рейса в `minimumPostInterval`.
+    /// Прибытие/отправление не лимитируются — это ядро продукта (и они плановые).
+    /// Уже стоящие в очереди уведомления не трогаем: отброшенный пост просто не показывается.
+    private func mayPost(tripID: UUID, kind: NotificationKind, now: Date) -> Bool {
+        switch kind {
+        case .arrivalLead, .departureLead:
+            return true
+        default:
+            break
+        }
+
+        // Чистим записи, которые уже не могут никого заблокировать.
+        lastPosted = lastPosted.filter { now.timeIntervalSince($0.value) < Self.minimumPostInterval * 2 }
+
+        if let last = lastPosted[tripID], now.timeIntervalSince(last) < Self.minimumPostInterval {
+            return false
+        }
+        lastPosted[tripID] = now
+        return true
+    }
+
     func postDelayChanged(trip: Trip, previousMinutes: Int, delay: Delay, now: Date) {
         guard Self.masterEnabled, NotificationKind.delayChanged.isEnabled else { return }
 
         let change = delay.minutes - previousMinutes
-        guard abs(change) >= 1 else { return }
+        // Меньше 5 минут — шум: показываем только заметный сдвиг.
+        guard abs(change) >= 5 else { return }
         guard let upcoming = Self.nextArrival(trip: trip, delay: delay, now: now) else { return }
+        guard mayPost(tripID: trip.id, kind: .delayChanged, now: now) else { return }
 
         // Оба фрагмента — строки: интерполяция функций остаётся %@, а не %lld.
         let deltaText = TripFormat.signedMinutes(change)
@@ -227,6 +267,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
 
     func postTripStarted(trip: Trip, next: Station?, now: Date) {
         guard Self.masterEnabled, NotificationKind.tripStarted.isEnabled else { return }
+        guard mayPost(tripID: trip.id, kind: .tripStarted, now: now) else { return }
         guard let firstStation = trip.stations.first, let lastStation = trip.stations.last else { return }
 
         let nextStation = next ?? trip.stations.first { $0.arrival != nil || $0.departure != nil }
@@ -260,6 +301,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
         var request: UNNotificationRequest?
 
         if Self.masterEnabled, NotificationKind.tripFinished.isEnabled,
+           mayPost(tripID: trip.id, kind: .tripFinished, now: now),
            let firstStation = trip.stations.first, let lastStation = trip.stations.last {
             let body = String(
                 localized: "\(trip.trainNumber) · \(firstStation.name) → \(lastStation.name) · \(stationCount) станций в истории"
@@ -305,39 +347,23 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
             title: String(localized: "Открыть рейс"),
             options: [.foreground]
         )
-        // Без .foreground — действие уходит в фон и не поднимает приложение.
-        let snooze = UNNotificationAction(
-            identifier: NotificationActionID.snooze5,
-            title: String(localized: "Ещё 5 минут"),
-            options: []
-        )
-        let delayPlus = UNNotificationAction(
-            identifier: NotificationActionID.delayPlus5,
-            title: String(localized: "Задержка +5"),
-            options: []
-        )
-        let mute = UNNotificationAction(
-            identifier: NotificationActionID.muteTrip,
-            title: String(localized: "Скрыть уведомления рейса"),
-            options: [.destructive]
-        )
 
-        func category(_ kind: NotificationKind, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
+        func category(_ kind: NotificationKind) -> UNNotificationCategory {
             UNNotificationCategory(
                 identifier: kind.categoryIdentifier,
-                actions: actions,
+                actions: [openTrip],
                 intentIdentifiers: [],
                 options: []
             )
         }
 
         return [
-            category(.arrivalLead, [openTrip, snooze]),
-            category(.departureLead, [openTrip, delayPlus]),
-            category(.delayChanged, [openTrip, mute]),
-            category(.tripStarted, [openTrip]),
-            category(.tripFinished, [openTrip]),
-            category(.stationReminder, [openTrip])
+            category(.arrivalLead),
+            category(.departureLead),
+            category(.delayChanged),
+            category(.tripStarted),
+            category(.tripFinished),
+            category(.stationReminder)
         ]
     }
 

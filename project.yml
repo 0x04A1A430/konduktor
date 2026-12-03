@@ -1,7 +1,7 @@
 name: Konduktor
 
 options:
-  bundleIdPrefix: com.example
+  bundleIdPrefix: ru.konduktor
   developmentLanguage: ru
   deploymentTarget:
     iOS: "16.0"
@@ -34,7 +34,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Konduktor
+        CFBundleDisplayName: Кондуктор
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:
@@ -53,11 +53,11 @@ targets:
       path: App/App.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.example.konduktor
+          - group.ru.konduktor.app
         com.apple.developer.usernotifications.time-sensitive: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.konduktor
+        PRODUCT_BUNDLE_IDENTIFIER: ru.konduktor.app
         # Target is named App, but the shipped product (and module) must be Konduktor:
         # CI packages Konduktor.app and AppTests does `@testable import Konduktor`.
         PRODUCT_NAME: Konduktor
@@ -82,17 +82,17 @@ targets:
     info:
       path: Widget/Info.plist
       properties:
-        CFBundleDisplayName: Konduktor
+        CFBundleDisplayName: Кондуктор
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
       path: Widget/Widget.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.example.konduktor
+          - group.ru.konduktor.app
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.konduktor.widget
+        PRODUCT_BUNDLE_IDENTIFIER: ru.konduktor.app.widget
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: NO
@@ -107,7 +107,7 @@ targets:
       - path: AppTests
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.konduktor.tests
+        PRODUCT_BUNDLE_IDENTIFIER: ru.konduktor.app.tests
         GENERATE_INFOPLIST_FILE: YES
         # App product is Konduktor (see App target), so pin the host explicitly
         # instead of relying on the target name.

@@ -29,7 +29,7 @@ struct TripPersistenceStore {
         }
         // Общий контейнер нужен виджетам: они читают current-trip.json и delay.json оттуда.
         if let group = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.com.example.konduktor"
+            forSecurityApplicationGroupIdentifier: "group.ru.konduktor.app"
         ) {
             self.directory = group
             return

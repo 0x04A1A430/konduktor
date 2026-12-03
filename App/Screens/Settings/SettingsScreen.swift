@@ -11,20 +11,27 @@ private enum SettingsMetrics {
     static let textInset: CGFloat = 52
     static let iconGap: CGFloat = textInset - Theme.Space.card - iconSize
     static let disabledOpacity: Double = 0.4
+    static let minScale: CGFloat = 0.75
 
-    // Сегментированный контрол «Внешний вид» (iOS 16, кастомный).
-    static let segmentHeight: CGFloat = 32
-    static let segmentInset: CGFloat = 2
-    static let segmentPillHeight: CGFloat = segmentHeight - segmentInset * 2
-    static let segmentRadius: CGFloat = Theme.Radius.md
-    static let segmentPillRadius: CGFloat = Theme.Radius.sm
-    static let segmentAnimation: Double = 0.2
-    static let segmentMinimumScale: CGFloat = 0.75
+    /// Палитра акцента: пять кружков 36 pt в строке 44 pt.
+    static let swatchSize: CGFloat = 36
+    static let swatchTarget: CGFloat = 44
+    static let swatchRing: CGFloat = 2
+    static let swatchCheck: CGFloat = 12
+    static let swatchAnimation: Double = 0.15
+}
+
+// MARK: - Notifications
+
+/// Сигналы, которые ловит RootView.
+private enum SettingsSignals {
+    /// Открыть историю рейсов.
+    static let openHistory = Notification.Name("konduktor.openHistory")
 }
 
 // MARK: - Row
 
-/// Строка 52pt: иконка 18 textSecondary, текст 16, аксессуар справа.
+/// Строка 48pt: иконка 18 textSecondary, текст 14, аксессуар справа.
 /// Общая для экрана и для тумблеров видов уведомлений.
 private func settingsRow<Accessory: View>(
     symbol: String,
@@ -63,11 +70,17 @@ private struct NotificationKindRow: View {
 
     @AppStorage private var isOn: Bool
 
-    init(symbol: String, title: String, storageKey: String, disabled: Bool) {
+    init(
+        symbol: String,
+        title: String,
+        storageKey: String,
+        defaultOn: Bool,
+        disabled: Bool
+    ) {
         self.symbol = symbol
         self.title = title
         self.disabled = disabled
-        _isOn = AppStorage(wrappedValue: true, storageKey)
+        _isOn = AppStorage(wrappedValue: defaultOn, storageKey)
     }
 
     var body: some View {
@@ -111,9 +124,13 @@ private enum NotificationAccess {
 
 struct SettingsScreen: View {
     @EnvironmentObject private var store: TripStore
+    @Environment(\.colorScheme) private var colorScheme
 
     // Внешний вид
     @AppStorage(StorageKey.appearance) private var appearanceRaw = Theme.Appearance.system.rawValue
+    @AppStorage(StorageKey.accentColor) private var accentRaw = Theme.AccentChoice.amber.rawValue
+    @AppStorage(StorageKey.glassEnabled) private var glassEnabled = true
+    @AppStorage(StorageKey.language) private var languageRaw = AppLanguage.system.rawValue
     @AppStorage(StorageKey.bigTimer) private var bigTimer = false
     @AppStorage(StorageKey.reduceAnimations) private var reduceAnimations = false
 
@@ -139,6 +156,7 @@ struct SettingsScreen: View {
 
     @State private var notificationAccess: NotificationAccess = .notAsked
     @State private var isShowingClearHistoryAlert = false
+    @State private var isShowingLanguageAlert = false
     @State private var cacheLastRun: Date?
 
     private let arrivalLeads = [5, 10, 15, 30]
@@ -152,6 +170,12 @@ struct SettingsScreen: View {
                         appearanceRows
                     } footer: {
                         groupFooter("Тема применяется ко всему приложению.")
+                    }
+
+                    group("История") {
+                        historyRows
+                    } footer: {
+                        groupFooter("Хранится на устройстве.")
                     }
 
                     group("Уведомления") {
@@ -169,17 +193,20 @@ struct SettingsScreen: View {
                     group("Поведение") {
                         behaviorRows
                     } footer: {
-                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                            groupFooter("Формат времени действует на всех экранах.")
-                            groupFooter("Кэш маршрутов обновляется автоматически раз в неделю.")
-                        }
+                        groupFooter("Формат времени действует на всех экранах.")
+                    }
+
+                    group("Данные") {
+                        dataRows
+                    } footer: {
+                        groupFooter("Кэш маршрутов обновляется автоматически раз в неделю.")
                     }
 
                     group("О приложении") {
                         aboutRows
                     } footer: {
                         Text("Konduktor \(appVersion) (\(appBuild))")
-                            .font(Theme.Typo.footnote)
+                            .font(Theme.Typo.caption)
                             .foregroundStyle(Theme.Color.textTertiary)
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
@@ -187,6 +214,9 @@ struct SettingsScreen: View {
                 .padding(.horizontal, Theme.Space.screen)
                 .padding(.top, Theme.Space.s)
                 .padding(.bottom, Theme.Space.xxxl)
+                .alert("Язык применится после перезапуска", isPresented: $isShowingLanguageAlert) {
+                    Button("Понятно", role: .cancel) { }
+                }
             }
             .scrollContentBackground(.hidden)
             .screenBackground()
@@ -214,7 +244,7 @@ struct SettingsScreen: View {
 
     // MARK: - Groups
 
-    /// Заголовок предложением над тихой карточкой, подпись под ней.
+    /// Заголовок предложением над карточкой, подпись под ней.
     private func group<Content: View, Footer: View>(
         _ title: String,
         @ViewBuilder content: () -> Content,
@@ -227,7 +257,9 @@ struct SettingsScreen: View {
                 .padding(.horizontal, Theme.Space.xs)
 
             Panel(padding: 0) {
-                content()
+                VStack(spacing: 0) {
+                    content()
+                }
             }
 
             footer()
@@ -238,8 +270,9 @@ struct SettingsScreen: View {
 
     private func groupFooter(_ title: LocalizedStringKey) -> some View {
         Text(title)
-            .font(Theme.Typo.footnote)
+            .font(Theme.Typo.caption)
             .foregroundStyle(Theme.Color.textTertiary)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -247,13 +280,35 @@ struct SettingsScreen: View {
 
     @ViewBuilder
     private var appearanceRows: some View {
-        row(symbol: "circle.lefthalf.filled", title: "Тема оформления") {
-            EmptyView()
+        controlBlock(symbol: "circle.lefthalf.filled", title: "Тема оформления") {
+            SegmentedBar(
+                items: Theme.Appearance.allCases,
+                selection: appearanceBinding,
+                floating: true,
+                title: { $0.title }
+            )
         }
 
         separator
 
-        appearancePickerRow
+        controlBlock(symbol: "paintpalette", title: "Акцент") {
+            accentPalette
+        }
+
+        separator
+
+        glassRow
+
+        separator
+
+        controlBlock(symbol: "globe", title: "Язык") {
+            SegmentedBar(
+                items: AppLanguage.allCases,
+                selection: languageBinding,
+                floating: true,
+                title: { $0.title }
+            )
+        }
 
         separator
 
@@ -264,64 +319,132 @@ struct SettingsScreen: View {
         toggleRow(symbol: "sparkles", title: "Меньше анимаций", isOn: $reduceAnimations)
     }
 
-    /// Трек на всю ширину карточки от текстовой колонки, выбранная пилюля тише.
-    private var appearancePickerRow: some View {
-        HStack(spacing: 0) {
-            appearancePicker
-        }
-        .padding(.leading, SettingsMetrics.textInset)
-        .padding(.trailing, Theme.Space.card)
-        .padding(.vertical, Theme.Space.m)
-        .frame(maxWidth: .infinity, minHeight: Theme.Metric.settingsRow, alignment: .leading)
+    private var appearanceBinding: Binding<Theme.Appearance> {
+        Binding(
+            get: { Theme.Appearance(rawValue: appearanceRaw) ?? .system },
+            set: { appearanceRaw = $0.rawValue }
+        )
     }
 
-    private var appearancePicker: some View {
-        HStack(spacing: 0) {
-            ForEach(Theme.Appearance.allCases, id: \.rawValue) { option in
-                let isSelected = option.rawValue == appearanceRaw
-
-                Button {
-                    guard !isSelected else { return }
-                    Haptics.selection()
-                    appearanceRaw = option.rawValue
-                } label: {
-                    Text(LocalizedStringKey(option.title))
-                        .font(Theme.Typo.subhead.weight(.semibold))
-                        .foregroundStyle(
-                            isSelected ? Theme.Color.accentText : Theme.Color.textSecondary
-                        )
-                        .lineLimit(1)
-                        .minimumScaleFactor(SettingsMetrics.segmentMinimumScale)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: SettingsMetrics.segmentPillHeight)
-                        .background {
-                            if isSelected {
-                                segmentPill
-                            }
-                        }
-                        .contentShape(segmentShape(for: SettingsMetrics.segmentPillRadius))
+    /// Язык пишется в `AppleLanguages` и применяется при следующем запуске.
+    private var languageBinding: Binding<AppLanguage> {
+        Binding(
+            get: { AppLanguage(rawValue: languageRaw) ?? .system },
+            set: { next in
+                guard next.rawValue != languageRaw else { return }
+                next.apply()
+                languageRaw = next.rawValue
+                if AppLanguage.needsRestartHint {
+                    isShowingLanguageAlert = true
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(LocalizedStringKey(option.title)))
+            }
+        )
+    }
+
+    /// Пять акцентных кружков: выбранный обведён 2 pt и помечен галочкой.
+    private var accentPalette: some View {
+        HStack(spacing: 0) {
+            ForEach(Theme.AccentChoice.allCases, id: \.self) { choice in
+                swatch(choice)
             }
         }
-        .padding(SettingsMetrics.segmentInset)
-        .frame(height: SettingsMetrics.segmentHeight)
-        .background(segmentShape(for: SettingsMetrics.segmentRadius).fill(Theme.Color.inset))
-        .animation(.easeInOut(duration: SettingsMetrics.segmentAnimation), value: appearanceRaw)
+        .animation(.easeInOut(duration: SettingsMetrics.swatchAnimation), value: accentRaw)
     }
 
-    private var segmentPill: some View {
-        segmentShape(for: SettingsMetrics.segmentPillRadius)
-            .fill(Theme.Color.bgSecondary)
-            .overlay(
-                segmentShape(for: SettingsMetrics.segmentPillRadius)
-                    .strokeBorder(Theme.Color.border, lineWidth: 1)
-            )
+    private func swatch(_ choice: Theme.AccentChoice) -> some View {
+        let isSelected = choice.rawValue == accentRaw
+        let fill = choice.color(for: colorScheme)
+        let ink = choice.ink(for: colorScheme)
+
+        return Button {
+            guard !isSelected else { return }
+            Haptics.selection()
+            accentRaw = choice.rawValue
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(fill)
+
+                if isSelected {
+                    Circle()
+                        .strokeBorder(Theme.Color.textPrimary, lineWidth: SettingsMetrics.swatchRing)
+
+                    Image(systemName: "checkmark")
+                        .font(.system(size: SettingsMetrics.swatchCheck, weight: .bold))
+                        .foregroundStyle(ink)
+                }
+            }
+            .frame(width: SettingsMetrics.swatchSize, height: SettingsMetrics.swatchSize)
+            .frame(width: SettingsMetrics.swatchTarget, height: SettingsMetrics.swatchTarget)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(LocalizedStringKey(choice.title)))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func segmentShape(for radius: CGFloat) -> RoundedRectangle {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
+    /// «Стекло»: работает только на iOS 26, ниже строка тихая и выключена.
+    private var glassRow: some View {
+        HStack(spacing: SettingsMetrics.iconGap) {
+            Image(systemName: "drop.halffull")
+                .font(.system(size: SettingsMetrics.iconSize, weight: .regular))
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(width: SettingsMetrics.iconSize)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Стекло")
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.Color.textPrimary)
+
+                Text(glassCaption)
+                    .font(Theme.Typo.footnote)
+                    .foregroundStyle(Theme.Color.textTertiary)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: Theme.Space.s)
+
+            Toggle("Стекло", isOn: $glassEnabled)
+                .labelsHidden()
+                .tint(Theme.Color.accent)
+                .disabled(!isGlassSupported)
+        }
+        .padding(.horizontal, Theme.Space.card)
+        .padding(.vertical, Theme.Space.s)
+        .frame(maxWidth: .infinity, minHeight: Theme.Metric.settingsRow, alignment: .leading)
+        .opacity(isGlassSupported ? 1 : SettingsMetrics.disabledOpacity)
+        .allowsHitTesting(isGlassSupported)
+    }
+
+    private var isGlassSupported: Bool {
+        if #available(iOS 26.0, *) { return true }
+        return false
+    }
+
+    private var glassCaption: LocalizedStringKey {
+        if #available(iOS 26.0, *) { return "Liquid Glass на iOS 26" }
+        return "Доступно на iOS 26"
+    }
+
+    // MARK: - История
+
+    @ViewBuilder
+    private var historyRows: some View {
+        Button {
+            Haptics.selection()
+            NotificationCenter.default.post(name: SettingsSignals.openHistory, object: nil)
+        } label: {
+            row(symbol: "clock.arrow.circlepath", title: "История рейсов") {
+                Image(systemName: "chevron.right")
+                    .font(Theme.Typo.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.Color.textTertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("История рейсов"))
+        .accessibilityHint(Text("Открывает список завершённых рейсов."))
     }
 
     // MARK: - Уведомления
@@ -388,11 +511,21 @@ struct SettingsScreen: View {
 
         separator
 
-        kindToggle(symbol: "play.circle", title: "Начало рейса", key: StorageKey.notifStartEnabled)
+        kindToggle(
+            symbol: "play.circle",
+            title: "Начало рейса",
+            key: StorageKey.notifStartEnabled,
+            defaultOn: false
+        )
 
         separator
 
-        kindToggle(symbol: "stop.circle", title: "Конец рейса", key: StorageKey.notifFinishEnabled)
+        kindToggle(
+            symbol: "stop.circle",
+            title: "Конец рейса",
+            key: StorageKey.notifFinishEnabled,
+            defaultOn: false
+        )
 
         separator
 
@@ -400,11 +533,17 @@ struct SettingsScreen: View {
     }
 
     /// Вид уведомления: ключ свой у каждой строки, глушится мастер-тумблером.
-    private func kindToggle(symbol: String, title: String, key: String) -> some View {
+    private func kindToggle(
+        symbol: String,
+        title: String,
+        key: String,
+        defaultOn: Bool = true
+    ) -> some View {
         NotificationKindRow(
             symbol: symbol,
             title: title,
             storageKey: key,
+            defaultOn: defaultOn,
             disabled: !notificationsEnabled
         )
     }
@@ -416,7 +555,7 @@ struct SettingsScreen: View {
                 .font(Theme.Typo.footnote)
                 .foregroundStyle(notificationAccess.tone)
                 .lineLimit(1)
-                .minimumScaleFactor(SettingsMetrics.segmentMinimumScale)
+                .minimumScaleFactor(SettingsMetrics.minScale)
         }
 
         if notificationAccess == .denied {
@@ -486,9 +625,12 @@ struct SettingsScreen: View {
         separator
 
         toggleRow(symbol: "24.circle", title: "24-часовой формат", isOn: $use24h)
+    }
 
-        separator
+    // MARK: - Данные
 
+    @ViewBuilder
+    private var dataRows: some View {
         Button {
             Haptics.selection()
             isShowingClearHistoryAlert = true
@@ -568,7 +710,7 @@ struct SettingsScreen: View {
 
     // MARK: - Building blocks
 
-    /// Строка 52pt: иконка 18 textSecondary, текст 16, аксессуар справа.
+    /// Строка 48pt: иконка 18 textSecondary, текст 14, аксессуар справа.
     private func row<Accessory: View>(
         symbol: String,
         title: String,
@@ -576,6 +718,36 @@ struct SettingsScreen: View {
         @ViewBuilder accessory: () -> Accessory
     ) -> some View {
         settingsRow(symbol: symbol, title: title, titleColor: titleColor, accessory: accessory)
+    }
+
+    /// Блок с контролом: подпись сверху, под ней сегменты или палитра.
+    private func controlBlock<Content: View>(
+        symbol: String,
+        title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(alignment: .top, spacing: SettingsMetrics.iconGap) {
+            Image(systemName: symbol)
+                .font(.system(size: SettingsMetrics.iconSize, weight: .regular))
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(width: SettingsMetrics.iconSize)
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                Text(LocalizedStringKey(title))
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.Color.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                content()
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Space.card)
+        .padding(.vertical, Theme.Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Строка с пояснением: та же колонка 52, две строки текста.

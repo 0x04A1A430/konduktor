@@ -1,10 +1,20 @@
+import Foundation
 import SwiftUI
 
 /// Единственный слой совместимости: весь код новее iOS 16 живёт здесь.
 enum Platform {
+    /// Стекло доступно системе и не выключено тумблером «Стекло» в настройках.
     static var isGlass: Bool {
-        if #available(iOS 26.0, *) { return true }
+        if #available(iOS 26.0, *) { return glassToggle }
         return false
+    }
+
+    /// То же, что `isGlass`: явное имя для вызовов внутри `GlassSurfaceModifier`.
+    static var glassAllowed: Bool { isGlass }
+
+    /// Пользовательский тумблер стекла: `display.glass`, по умолчанию включён.
+    static var glassToggle: Bool {
+        UserDefaults.standard.object(forKey: SharedDefaultsKey.glassEnabled) as? Bool ?? true
     }
 
     static var isIOS16_4: Bool {
@@ -22,7 +32,7 @@ private struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), Platform.glassAllowed {
             content.modifier(GlassEffectModifier(shape: shape, tint: tint, interactive: interactive))
         } else if reduceTransparency {
             content
@@ -76,7 +86,7 @@ struct GlassGroup<Content: View>: View {
     }
 
     var body: some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), Platform.glassAllowed {
             GlassEffectContainer(spacing: spacing, content: content)
         } else {
             content()

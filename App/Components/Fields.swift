@@ -5,14 +5,14 @@ import SwiftUI
 private enum FieldMetrics {
     static let height: CGFloat = Theme.Metric.fieldHeight
     static let radius: CGFloat = Theme.Radius.field
-    static let padding: CGFloat = 14
+    static let padding: CGFloat = 12
     static let border: CGFloat = 1
     static let focusStroke: CGFloat = 1.5
     static let labelSpacing: CGFloat = 6
-    static let editorMinHeight: CGFloat = 104
+    static let editorMinHeight: CGFloat = 96
     static let editorHorizontalInset: CGFloat = 6
-    static let editorTopInset: CGFloat = 7
-    static let label = Font.system(size: 12, weight: .medium)
+    static let editorTopInset: CGFloat = 6
+    static let label = Theme.Typo.caption
 }
 
 // MARK: - Field chrome
@@ -26,12 +26,12 @@ private struct StyledFieldModifier: ViewModifier {
             .frame(maxWidth: .infinity, minHeight: FieldMetrics.height, alignment: .leading)
             .background(shape.fill(Theme.Color.field))
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: FieldMetrics.border))
+            .overlay(shape.strokeBorder(Theme.Color.outlineVariant, lineWidth: FieldMetrics.border))
     }
 }
 
 extension View {
-    /// Единая «коробка» поля: заливка elevated/bgSecondary, r14, высота 46.
+    /// Единая «коробка» поля: surfaceContainerHighest-заливка (field), r12, высота 44.
     func styledField() -> some View {
         modifier(StyledFieldModifier())
     }
@@ -66,7 +66,7 @@ struct LabeledField<Content: View>: View {
             content
                 .font(Theme.Typo.body)
                 .foregroundStyle(Theme.Color.textPrimary)
-                .tint(Theme.Color.accent)
+                .tint(Theme.Color.primary)
                 .focused(isFocused)
                 .padding(.horizontal, FieldMetrics.padding)
                 .padding(.vertical, FieldMetrics.padding)
@@ -75,7 +75,7 @@ struct LabeledField<Content: View>: View {
                 .clipShape(shape)
                 .overlay(
                     shape.strokeBorder(
-                        focused ? Theme.Color.accent : Theme.Color.borderSubtle,
+                        focused ? Theme.Color.primary : Theme.Color.outlineVariant,
                         lineWidth: focused ? FieldMetrics.focusStroke : FieldMetrics.border
                     )
                 )
@@ -99,7 +99,7 @@ struct StationNoteEditor: View {
                 .focused($isFocused)
                 .font(Theme.Typo.body)
                 .foregroundStyle(Theme.Color.textPrimary)
-                .tint(Theme.Color.accent)
+                .tint(Theme.Color.primary)
                 .scrollContentBackground(.hidden)
                 .background(Color.clear)
                 .padding(.horizontal, FieldMetrics.editorHorizontalInset)
@@ -119,7 +119,7 @@ struct StationNoteEditor: View {
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
-                focused ? Theme.Color.accent : Theme.Color.borderSubtle,
+                focused ? Theme.Color.primary : Theme.Color.outlineVariant,
                 lineWidth: focused ? FieldMetrics.focusStroke : FieldMetrics.border
             )
         )

@@ -13,7 +13,9 @@ enum StorageKey {
     static let notifSound = "notif.sound"
     static let notifHaptics = "notif.haptics"
 
-    /// Персональные тумблеры видов уведомлений (по умолчанию включены).
+    /// Персональные тумблеры видов уведомлений: до первого касания действует
+    /// вид-дефолт из `NotificationKind.isEnabledByDefault` (прибытие/отправление/
+    /// задержка — вкл; старт/финиш — выкл).
     static let notifArrivalEnabled = "notif.arrivalEnabled"
     static let notifDepartureEnabled = "notif.departureEnabled"
     static let notifDelayEnabled = "notif.delayEnabled"
@@ -42,6 +44,19 @@ enum StorageKey {
 
     /// Оформление: system / light / dark (`Theme.Appearance.rawValue`).
     static let appearance = "display.appearance"
+    /// Палитра акцента (`Theme.AccentChoice.rawValue`, по умолчанию `amber`).
+    /// Дублируется в `SharedDefaultsKey.accentColor` для Shared/Widget-кода.
+    static let accentColor = "display.accent"
+    /// Liquid glass (iOS 26+), по умолчанию включён.
+    /// Дублируется в `SharedDefaultsKey.glassEnabled`.
+    static let glassEnabled = "display.glass"
+
+    // MARK: App
+
+    /// Язык интерфейса (`AppLanguage.rawValue`); применяется после перезапуска.
+    static let language = "app.language"
+    /// Язык, который уже записан в `AppleLanguages` при последнем запуске.
+    static let languageApplied = "app.language.applied"
 
     // MARK: Trip
 

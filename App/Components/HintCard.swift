@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Закрываемая подсказка: карточка bgSecondary, r20, 1pt borderSubtle, поле 16, без тени.
+/// Закрываемая подсказка: карточка surfaceContainer, r16, 1pt outlineVariant, поле 12.
 /// Факт закрытия хранится в `@AppStorage` по переданному ключу.
 struct HintCard: View {
     let title: String
@@ -13,7 +13,7 @@ struct HintCard: View {
         static let padding: CGFloat = Theme.Space.card
         static let iconSize: CGFloat = 18
         static let spacing: CGFloat = Theme.Space.l
-        static let closeSize: CGFloat = 26
+        static let closeSize: CGFloat = 28
     }
 
     init(
@@ -70,9 +70,9 @@ struct HintCard: View {
             .accessibilityLabel("Скрыть подсказку")
         }
         .padding(Metrics.padding)
-        .background(shape.fill(Theme.Color.bgSecondary))
+        .background(shape.fill(Theme.Color.surfaceContainer))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: 1))
+        .overlay(shape.strokeBorder(Theme.Color.outlineVariant, lineWidth: 1))
         .transition(.opacity)
     }
 }

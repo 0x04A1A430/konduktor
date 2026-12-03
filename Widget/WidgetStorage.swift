@@ -19,7 +19,7 @@ struct WidgetSnapshot {
 /// (`Trip`/`Delay` через `TripCodec`). Любая проблема — «данных нет», без падений.
 enum WidgetStorage {
 
-    static let appGroupID = "group.com.example.konduktor"
+    static let appGroupID = "group.ru.konduktor.app"
     static let tripFileName = "current-trip.json"
     static let delayFileName = "delay.json"
 

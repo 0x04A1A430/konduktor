@@ -17,13 +17,33 @@ struct Rule: View {
 
 // MARK: - Panel
 
-/// Карточка: bgSecondary + 1pt borderSubtle + r20 + поле 16. Без тени и градиента.
+/// Карточка M3: `surfaceContainer` + 1pt `outlineVariant` + r16 + поле 12.
+/// Без тени и градиента. Уровень 1 (`elevated`) — `surfaceContainerHigh`.
 struct Panel<Content: View>: View {
+    /// Уровень поверхности по M3: 0 — контейнер, 1 — приподнятая карточка.
+    enum Level {
+        case level0
+        case level1
+
+        var fill: Color {
+            switch self {
+            case .level0: return Theme.Color.surfaceContainer
+            case .level1: return Theme.Color.surfaceContainerHigh
+            }
+        }
+    }
+
     var padding: CGFloat = Theme.Space.card
+    var level: Level
     private let content: Content
 
-    init(padding: CGFloat = Theme.Space.card, @ViewBuilder content: () -> Content) {
+    init(
+        padding: CGFloat = Theme.Space.card,
+        level: Level = .level0,
+        @ViewBuilder content: () -> Content
+    ) {
         self.padding = padding
+        self.level = level
         self.content = content()
     }
 
@@ -32,9 +52,9 @@ struct Panel<Content: View>: View {
         return content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(Theme.Color.bgSecondary))
+            .background(shape.fill(level.fill))
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Theme.Color.borderSubtle, lineWidth: 1))
+            .overlay(shape.strokeBorder(Theme.Color.outlineVariant, lineWidth: 1))
     }
 }
 
@@ -102,8 +122,8 @@ struct DataPair: View {
 
 // MARK: - BarChip
 
-/// Контейнер текущей строки: полоса 3pt accent слева + тихая accentSubtle заливка,
-/// мягкое скругление inner. Без тени.
+/// Текущая строка: primaryContainer (акцент 16%) + 1pt primary outline,
+/// полоса accent 3pt слева, r12. Без тени.
 struct BarChip<Content: View>: View {
     private let content: Content
 
@@ -115,7 +135,7 @@ struct BarChip<Content: View>: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
         return HStack(spacing: 0) {
             Rectangle()
-                .fill(Theme.Color.bar)
+                .fill(Theme.Color.primary)
                 .frame(width: BarChipMetrics.barWidth)
 
             content
@@ -123,8 +143,9 @@ struct BarChip<Content: View>: View {
                 .padding(.vertical, BarChipMetrics.verticalInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Theme.Color.wash)
+        .background(shape.fill(Theme.Color.primaryContainer))
         .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.Color.primary, lineWidth: 1))
     }
 }
 

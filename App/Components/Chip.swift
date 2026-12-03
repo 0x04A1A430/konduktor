@@ -13,7 +13,7 @@ enum ChipTone {
     var foreground: Color {
         switch self {
         case .neutral: return Theme.Color.textSecondary
-        case .accent: return Theme.Color.accentText
+        case .accent: return Theme.Color.onPrimaryContainer
         case .ok: return Theme.Color.ok
         case .late: return Theme.Color.error
         case .warning: return Theme.Color.warning
@@ -24,8 +24,8 @@ enum ChipTone {
     /// Заливка — сплошной тихий тон, без градиента.
     var background: Color {
         switch self {
-        case .neutral: return Theme.Color.surfaceSubtle
-        case .accent: return Theme.Color.accentSubtle
+        case .neutral: return Theme.Color.surfaceContainerHighest
+        case .accent: return Theme.Color.primaryContainer
         case .ok: return Theme.Color.okSoft
         case .late: return Theme.Color.errorSoft
         case .warning: return Theme.Color.warningSoft
@@ -38,15 +38,17 @@ enum ChipTone {
 
 private enum ChipMetrics {
     static let height: CGFloat = Theme.Metric.chipHeight
-    static let hPadding: CGFloat = 10
+    static let radius: CGFloat = Theme.Radius.chip
+    static let hPadding: CGFloat = 8
     static let symbolSize: CGFloat = 10
     static let spacing: CGFloat = Theme.Space.xs
-    static let font = Font.system(size: 12, weight: .semibold)
+    static let font = Theme.Typo.footnote.weight(.semibold)
 }
 
 // MARK: - Chip
 
-/// Статусная метка-капсула: 26pt, поле 10, заливка тихого тона, текст 12 / 600.
+/// Статусная метка M3: 26pt, r8, поле 8, тональная заливка 12–16%,
+/// текст 12 / 600 в тон заливки.
 struct Chip: View {
     let text: String
     var symbol: String?
@@ -81,7 +83,8 @@ struct Chip: View {
     }
 
     private var chipLabel: some View {
-        HStack(spacing: ChipMetrics.spacing) {
+        let shape = RoundedRectangle(cornerRadius: ChipMetrics.radius, style: .continuous)
+        return HStack(spacing: ChipMetrics.spacing) {
             if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: ChipMetrics.symbolSize, weight: .semibold))
@@ -93,7 +96,7 @@ struct Chip: View {
         .foregroundStyle(tone.foreground)
         .padding(.horizontal, ChipMetrics.hPadding)
         .frame(minHeight: ChipMetrics.height)
-        .background(Capsule().fill(tone.background))
-        .contentShape(Capsule())
+        .background(shape.fill(tone.background))
+        .contentShape(shape)
     }
 }

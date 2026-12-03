@@ -136,17 +136,14 @@ enum RouteMapComposer {
         guard let route = path, route.points.count >= 2 else { return nil }
         let points = route.points
         let fractions = RouteGeometry.fractions(of: runtime.trip.stations, on: points)
-        let travelled = travelledFraction(runtime: runtime, fractions: fractions)
         let layout = drawnSpans(runtime: runtime, fractions: fractions)
 
-        var train = snapped(
-            RouteGeometry.position(
-                on: points,
-                stationFractions: fractions,
-                tripProgress: runtime.progress
-            ),
-            onto: points
-        )
+        // Позиция считается по нынешнему перегону, а не по прогрессу всего
+        // маршрута: иначе задержка и перегоны разной длины уводят точку.
+        let fix = trainFraction(runtime: runtime, fractions: fractions)
+        let travelled = fix.fraction
+
+        var train = coordinate(at: fix.fraction, on: points)
         train = keptInsideSpans(train, spans: layout, on: points)
 
         let segments: [RouteMapSegment] = layout.spans.compactMap { span in
@@ -219,18 +216,90 @@ enum RouteMapComposer {
 
     // MARK: Helpers
 
-    static func travelledFraction(runtime: TripRuntime, fractions: [Double?]) -> Double {
-        guard let current = runtime.currentIndex, fractions.indices.contains(current) else { return 0 }
-        guard let from = fractions[current] else { return 0 }
+    /// Где поезд стоит сейчас. Единственный честный источник — расписание
+    /// текущего перегона: время от отправления текущей станции до прибытия
+    /// следующей, разложенное по долям этих двух станций на полилинии.
+    /// Прогресс по всему маршруту для этого не годится: он не знает ни про
+    /// перегоны разной длины, ни про сдвиг из-за задержки.
+    ///
+    /// Перегон, выкинутый из рисунка (скачок больше `maxHopKilometres`),
+    /// не растягиваем — поезд стоит в его начале, и по карте видно, что
+    /// позиция приблизительная.
+    static func trainFraction(
+        runtime: TripRuntime,
+        fractions: [Double?]
+    ) -> (fraction: Double, isInsideGap: Bool) {
+        let stations = runtime.trip.stations
 
-        if let next = runtime.nextIndex,
-           fractions.indices.contains(next),
-           let to = fractions[next],
-           to > from {
-            let progress = min(max(runtime.progress, 0), 1)
-            return from + (to - from) * progress
+        if case .finished = runtime.phase {
+            return (fractions.compactMap { $0 }.last ?? 1, false)
         }
-        return from
+
+        guard let current = runtime.currentIndex,
+              stations.indices.contains(current),
+              fractions.indices.contains(current),
+              let from = fractions[current] else {
+            return (0, false)
+        }
+
+        // Стоянка: nextIndex указывает на ту же станцию, поезд у её точки.
+        guard let next = runtime.nextIndex,
+              next != current,
+              stations.indices.contains(next),
+              fractions.indices.contains(next),
+              let to = fractions[next] else {
+            return (from, false)
+        }
+
+        if isDroppedHop(from: current, to: next, runtime: runtime) {
+            return (from, true)
+        }
+
+        guard let departedAt = departureTime(runtime, at: current),
+              let arrivesAt = arrivalTime(runtime, at: next),
+              arrivesAt > departedAt else {
+            return (from, false)
+        }
+
+        let elapsed = runtime.now.timeIntervalSince(departedAt)
+        let duration = arrivesAt.timeIntervalSince(departedAt)
+        let time = min(max(elapsed / duration, 0), 1)
+        return (from + (to - from) * time, false)
+    }
+
+    /// Времена уже со сдвигом задержки — берём их из runtime, не из расписания.
+    /// Если отправления нет (редкий случай в расписании), годится прибытие:
+    /// иначе поезд застрял бы на станции на весь перегон.
+    private static func departureTime(_ runtime: TripRuntime, at index: Int) -> Date? {
+        if runtime.stations.indices.contains(index) {
+            return runtime.stations[index].departure ?? runtime.stations[index].arrival
+        }
+        guard runtime.trip.stations.indices.contains(index) else { return nil }
+        let station = runtime.trip.stations[index]
+        return station.departure ?? station.arrival
+    }
+
+    private static func arrivalTime(_ runtime: TripRuntime, at index: Int) -> Date? {
+        if runtime.stations.indices.contains(index) {
+            return runtime.stations[index].arrival ?? runtime.stations[index].departure
+        }
+        guard runtime.trip.stations.indices.contains(index) else { return nil }
+        let station = runtime.trip.stations[index]
+        return station.arrival ?? station.departure
+    }
+
+    /// Скачок между соседними станциями — это не путь, а одноимённая станция
+    /// из другого региона: такой перегон не рисуем и поезд по нему не ведём.
+    private static func isDroppedHop(from: Int, to: Int, runtime: TripRuntime) -> Bool {
+        guard let a = CoordinateResolver.coordinate(for: runtime.trip.stations[from]),
+              let b = CoordinateResolver.coordinate(for: runtime.trip.stations[to]) else {
+            return false
+        }
+        return RouteGeometry.distanceKilometres(a, b) > maxHopKilometres
+    }
+
+    static func travelledFraction(runtime: TripRuntime, fractions: [Double?]) -> Double {
+        trainFraction(runtime: runtime, fractions: fractions).fraction
     }
 
     private static func kind(index: Int, runtime: TripRuntime, isTechnical: Bool) -> RouteMapPin.Kind {
@@ -415,15 +484,6 @@ enum RouteMapComposer {
             travelled += segment
         }
         return path.last
-    }
-
-    /// Поезд обязан стоять на линии: подтягиваем точку к пути, если она рядом.
-    /// Дальше трёх километров снап был бы уже выдумкой — оставляем как есть.
-    private static func snapped(_ point: Coordinate?, onto path: [Coordinate]) -> Coordinate? {
-        guard let point else { return nil }
-        guard let projection = RouteGeometry.project(point, onto: path),
-              projection.distanceMeters <= 3_000 else { return point }
-        return projection.coordinate
     }
 
     /// Перегон «текущая → следующая», но только по нарисованным кускам.
@@ -640,6 +700,11 @@ struct RouteMapCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(Theme.Space.m)
             }
+
+            RouteMapAttribution()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .padding(.leading, Theme.Space.m)
+                .padding(.bottom, Theme.Space.s)
         }
     }
 
@@ -739,6 +804,32 @@ struct RouteMapPlaceholder: View {
     }
 }
 
+// MARK: - Attribution
+
+/// Обязательная подпись к тайлам: мелко, тихо, но всегда на виду.
+/// Плашка плоская — стекло поверх карты только мешает читать линию.
+struct RouteMapAttribution: View {
+    var body: some View {
+        Text("© OpenStreetMap contributors · © CARTO")
+            .font(.system(size: 9, weight: .regular))
+            .foregroundStyle(Theme.Color.textTertiary.opacity(0.7))
+            .lineLimit(1)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1)
+            .background(
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(Theme.Color.bgSecondary.opacity(0.7))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .strokeBorder(Theme.Color.borderSubtle, lineWidth: 1)
+            )
+            .fixedSize()
+            .allowsHitTesting(false)
+            .accessibilityLabel("© OpenStreetMap contributors · © CARTO")
+    }
+}
+
 // MARK: - Surface
 
 /// Обёртка MapKit: линия, станции и поезд. Карточка и полный экран
@@ -750,6 +841,7 @@ struct RouteMapSurface: UIViewRepresentable {
     let focusTick: Int
     let fitTick: Int
     let insets: UIEdgeInsets
+    /// Оставлен для вызовов и обвязки: сама карта всегда тёмная (см. makeUIView).
     let colorScheme: ColorScheme
     let reduceMotion: Bool
     let selection: RouteMapSelection?
@@ -795,12 +887,25 @@ struct RouteMapSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> MKMapView {
         let map = RouteMapView(frame: .zero)
         map.delegate = context.coordinator
-        map.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
 
+        // Карта тёмная всегда: подложка своя, и светлая схема тут просто врёт.
+        // UI-обвязка вокруг остаётся тем, что выбрал пользователь.
+        map.overrideUserInterfaceStyle = .dark
+
+        // Подложка карты — наш тёмный фон: без сети и без тайлов видно
+        // линию маршрута, станции и поезд, а не белую пустоту.
+        map.backgroundColor = RouteMapPalette(style: .dark).bgSecondary
+
+        // Стандартный тип без стандартной подложки: её место занимают тайлы.
+        map.mapType = .standard
         let configuration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         configuration.pointOfInterestFilter = .excludingAll
         configuration.showsTraffic = false
         map.preferredConfiguration = configuration
+
+        let tiles = OSMDarkTileOverlay()
+        context.coordinator.tileOverlay = tiles
+        map.addOverlay(tiles, level: .aboveLabels)
 
         map.pointOfInterestFilter = .excludingAll
         map.showsCompass = false
@@ -827,7 +932,8 @@ struct RouteMapSurface: UIViewRepresentable {
         coordinator.onClearSelection = onClearSelection
         coordinator.onUserInteraction = onUserInteraction
 
-        map.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+        // Тёмная всегда — см. makeUIView: подложка задана тайлами.
+        map.overrideUserInterfaceStyle = .dark
         map.isZoomEnabled = interactive
         map.isScrollEnabled = interactive
         map.isRotateEnabled = false
@@ -849,6 +955,7 @@ struct RouteMapSurface: UIViewRepresentable {
         map.removeAnnotations(map.annotations)
         map.removeOverlays(map.overlays)
         coordinator.map = nil
+        coordinator.tileOverlay = nil
         coordinator.onSelectStation = nil
         coordinator.onOpenStation = nil
         coordinator.onClearSelection = nil
@@ -873,6 +980,8 @@ extension RouteMapSurface {
 
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         weak var map: MKMapView?
+        /// Тёмные тайлы подложки: живут весь срок карты, не пересоздаются.
+        var tileOverlay: MKTileOverlay?
         var onSelectStation: ((UUID) -> Void)?
         var onOpenStation: ((UUID) -> Void)?
         var onClearSelection: (() -> Void)?
@@ -989,7 +1098,7 @@ extension RouteMapSurface {
         }
 
         private func clear(_ map: MKMapView) {
-            if !map.overlays.isEmpty { map.removeOverlays(map.overlays) }
+            removeRouteLines(map)
             if !map.annotations.isEmpty { map.removeAnnotations(map.annotations) }
             trainAnnotation = nil
             calloutAnnotation = nil
@@ -1059,13 +1168,18 @@ extension RouteMapSurface {
         // MARK: Overlays
 
         private func rebuildOverlays(map: MKMapView, snapshot: RouteMapSnapshot) {
-            if !map.overlays.isEmpty { map.removeOverlays(map.overlays) }
-
+            // Тайлы не трогаем: они живут весь срок карты, а не один тик.
+            removeRouteLines(map)
             for segment in snapshot.segments {
                 addPolyline(map: map, coordinates: segment.path, title: Line.casing)
                 addPolyline(map: map, coordinates: segment.passed, title: Line.passed)
                 addPolyline(map: map, coordinates: segment.remaining, title: Line.remaining)
             }
+        }
+
+        private func removeRouteLines(_ map: MKMapView) {
+            let lines = map.overlays.compactMap { $0 as? MKPolyline }
+            if !lines.isEmpty { map.removeOverlays(lines) }
         }
 
         private func segmentPathsChanged(_ segments: [RouteMapSegment]) -> Bool {
@@ -1084,7 +1198,8 @@ extension RouteMapSurface {
             var mutable = points
             let polyline = MKPolyline(coordinates: &mutable, count: mutable.count)
             polyline.title = title
-            map.addOverlay(polyline)
+            // Линия поверх тайлов и их подписей, но под нашими маркерами.
+            map.addOverlay(polyline, level: .aboveLabels)
         }
 
         // MARK: Annotations
@@ -1225,6 +1340,13 @@ extension RouteMapSurface {
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let tile = overlay as? MKTileOverlay {
+                let renderer = MKTileOverlayRenderer(tileOverlay: tile)
+                // Без тайлов подложка просто пустая и тёмная: линия остаётся видна.
+                renderer.alpha = 1
+                return renderer
+            }
+
             guard let line = overlay as? MKPolyline else {
                 return MKOverlayRenderer(overlay: overlay)
             }

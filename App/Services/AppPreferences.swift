@@ -1,0 +1,130 @@
+import Combine
+import Foundation
+import SwiftUI
+
+// MARK: - Accent
+
+/// Палитра акцента выбирается в настройках и живёт в `UserDefaults`
+/// (`StorageKey.accentColor`). Само определение — в Shared
+/// (`Theme.AccentChoice`), чтобы его видел и Widget-таргет.
+typealias AccentChoice = Theme.AccentChoice
+
+// MARK: - Language
+
+/// Язык интерфейса. Пишется в `AppleLanguages`, поэтому применяется
+/// только после перезапуска приложения.
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case system
+    case ru
+    case en
+
+    var id: String { rawValue }
+
+    /// Заголовок строки настроек (ключ каталога локализации).
+    var title: String {
+        switch self {
+        case .system: return "Системный"
+        case .ru: return "Русский"
+        case .en: return "English"
+        }
+    }
+
+    /// Значение справа в строке: название языка на нём самом.
+    var displayName: String { title }
+
+    /// Код для `AppleLanguages`; nil — следовать системе.
+    var code: String? {
+        switch self {
+        case .system: return nil
+        case .ru: return "ru"
+        case .en: return "en"
+        }
+    }
+
+    /// Локаль для форматирования дат/чисел в текущей сессии.
+    var locale: Locale? {
+        switch self {
+        case .system: return nil
+        case .ru: return Locale(identifier: "ru_RU")
+        case .en: return Locale(identifier: "en_US")
+        }
+    }
+
+    /// Сохранённый выбор (не обязательно тот, на котором запущен процесс).
+    static var current: AppLanguage {
+        let raw = UserDefaults.standard.string(forKey: StorageKey.language) ?? ""
+        return AppLanguage(rawValue: raw) ?? .system
+    }
+
+    /// Немедленно пишет выбор из настроек (применится после перезапуска).
+    func apply() {
+        let defaults = UserDefaults.standard
+        defaults.set(rawValue, forKey: StorageKey.language)
+        Self.write(self, to: defaults)
+    }
+
+    /// Записывает выбор в `AppleLanguages`, если он изменился с прошлого запуска.
+    /// Живой переключатель не пытаемся делать: язык применится после рестарта.
+    static func applyFromDefaults() {
+        let defaults = UserDefaults.standard
+        let language = AppLanguage(
+            rawValue: defaults.string(forKey: StorageKey.language) ?? ""
+        ) ?? .system
+
+        guard defaults.string(forKey: StorageKey.languageApplied) != language.rawValue else {
+            return
+        }
+
+        write(language, to: defaults)
+    }
+
+    /// Выбран язык, отличный от языка запущенного процесса → нужен перезапуск.
+    static var needsRestartHint: Bool {
+        guard let code = current.code else { return false }
+        let running = (Locale.preferredLanguages.first ?? "").lowercased()
+        return !running.hasPrefix(code)
+    }
+
+    /// `AppleLanguages` + отметка «уже применено».
+    private static func write(_ language: AppLanguage, to defaults: UserDefaults) {
+        if let code = language.code {
+            defaults.set([code], forKey: "AppleLanguages")
+        } else {
+            defaults.removeObject(forKey: "AppleLanguages")
+        }
+        defaults.set(language.rawValue, forKey: StorageKey.languageApplied)
+    }
+}
+
+// MARK: - Accent observer
+
+/// Следит за сменой палитры акцента. `Theme.Color.accent*` читают
+/// `UserDefaults` при каждом обращении, но SwiftUI о ключе не знает:
+/// `KonduktorApp` вешает `.id(observer.choice)` на `RootView`,
+/// чтобы всё дерево перерисовалось после выбора в настройках.
+final class AccentObserver: ObservableObject {
+    @Published private(set) var choice: Theme.AccentChoice
+
+    private var token: NSObjectProtocol?
+
+    init() {
+        choice = Theme.AccentChoice.current
+        token = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            let next = Theme.AccentChoice.current
+            if next != self.choice {
+                self.choice = next
+            }
+        }
+    }
+
+    deinit {
+        if let token {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+}

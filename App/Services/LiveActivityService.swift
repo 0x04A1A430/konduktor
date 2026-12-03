@@ -26,7 +26,7 @@ final class LiveActivityService {
     /// часы), чтобы не обращаться к `Date()` вне `SystemClock`.
     private var lastUpdate: Date?
 
-    private let logger = Logger(subsystem: "com.example.konduktor", category: "LiveActivity")
+    private let logger = Logger(subsystem: "ru.konduktor.app", category: "LiveActivity")
 
     private init() {}
 

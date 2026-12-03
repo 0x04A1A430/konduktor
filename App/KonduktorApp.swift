@@ -10,17 +10,39 @@ struct KonduktorApp: App {
     /// nil == следовать системной теме.
     @AppStorage(StorageKey.appearance) private var appearanceRaw = Theme.Appearance.system.rawValue
 
+    /// Выбранный язык: он же задаёт локаль на текущую сессию.
+    @AppStorage(StorageKey.language) private var languageRaw = AppLanguage.system.rawValue
+
+    /// Палитра акцента: смена в настройках перерисовывает дерево через `.id`.
+    @StateObject private var accentObserver = AccentObserver()
+
     init() {
         // Один раз за запуск: недельная уборка кэшей (рейс и история не трогаются).
         CacheMaintenance.runIfNeeded()
+        // Язык пишется в AppleLanguages только при изменении — применится после рестарта.
+        AppLanguage.applyFromDefaults()
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            root
                 .environmentObject(store)
                 .environmentObject(pinnedRoutes)
                 .preferredColorScheme(Theme.Appearance.apply(appearanceRaw))
+        }
+    }
+
+    /// Даты и числа сразу идут выбранной локалью, текст — после рестарта.
+    @ViewBuilder
+    private var root: some View {
+        let language = AppLanguage(rawValue: languageRaw) ?? .system
+        if let locale = language.locale {
+            RootView()
+                .id(accentObserver.choice)
+                .environment(\.locale, locale)
+        } else {
+            RootView()
+                .id(accentObserver.choice)
         }
     }
 }

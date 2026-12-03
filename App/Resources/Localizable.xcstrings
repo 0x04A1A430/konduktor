@@ -279,6 +279,23 @@
         }
       }
     },
+    "English": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        }
+      }
+    },
     "Konduktor %@ (%@)": {
       "extractionState": "manual",
       "localizations": {
@@ -297,6 +314,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konduktor — lock screen"
+          }
+        }
+      }
+    },
+    "Liquid Glass на iOS 26": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liquid Glass on iOS 26"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liquid Glass на iOS 26"
+          }
+        }
+      }
+    },
+    "© OpenStreetMap contributors · © CARTO": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "© OpenStreetMap contributors · © CARTO"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "© OpenStreetMap contributors · © CARTO"
           }
         }
       }
@@ -329,6 +380,23 @@
         }
       }
     },
+    "Акцент": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accent"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Акцент"
+          }
+        }
+      }
+    },
     "Астрахань": {
       "localizations": {
         "en": {
@@ -357,6 +425,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Барнаул"
+          }
+        }
+      }
+    },
+    "Бирюзовый": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teal"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бирюзовый"
           }
         }
       }
@@ -767,6 +852,23 @@
         }
       }
     },
+    "Данные": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные"
+          }
+        }
+      }
+    },
     "Данные графика": {
       "localizations": {
         "en": {
@@ -942,6 +1044,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notification access"
+          }
+        }
+      }
+    },
+    "Доступно на iOS 26": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available on iOS 26"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступно на iOS 26"
           }
         }
       }
@@ -1389,6 +1508,23 @@
         }
       }
     },
+    "Синий": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синий"
+          }
+        }
+      }
+    },
     "Иркутск": {
       "localizations": {
         "en": {
@@ -1423,6 +1559,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "History will be deleted permanently."
+          }
+        }
+      }
+    },
+    "История рейсов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trip history"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "История рейсов"
           }
         }
       }
@@ -1598,6 +1751,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Кэш маршрутов обновляется автоматически раз в неделю."
+          }
+        }
+      }
+    },
+    "Лавандовый": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lavender"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лавандовый"
           }
         }
       }
@@ -2230,6 +2400,23 @@
         }
       }
     },
+    "Открывает список завершённых рейсов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the list of finished trips."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает список завершённых рейсов."
+          }
+        }
+      }
+    },
     "Открыть Настройки": {
       "extractionState": "manual",
       "localizations": {
@@ -2842,6 +3029,23 @@
         }
       }
     },
+    "Понятно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Понятно"
+          }
+        }
+      }
+    },
     "Последняя очистка: %@ · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -3124,6 +3328,40 @@
         }
       }
     },
+    "Розовый": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rose"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розовый"
+          }
+        }
+      }
+    },
+    "Русский": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Russian"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Русский"
+          }
+        }
+      }
+    },
     "СРЕДНЯЯ": {
       "extractionState": "manual",
       "localizations": {
@@ -3327,6 +3565,23 @@
         }
       }
     },
+    "Системный": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Системный"
+          }
+        }
+      }
+    },
     "Скрыть подсказку": {
       "extractionState": "manual",
       "localizations": {
@@ -3418,6 +3673,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Station"
+          }
+        }
+      }
+    },
+    "Стекло": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glass"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стекло"
           }
         }
       }
@@ -3658,6 +3930,23 @@
         }
       }
     },
+    "Хранится на устройстве.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stored on this device."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранится на устройстве."
+          }
+        }
+      }
+    },
     "Чита": {
       "localizations": {
         "en": {
@@ -3690,6 +3979,40 @@
         }
       }
     },
+    "Язык": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык"
+          }
+        }
+      }
+    },
+    "Язык применится после перезапуска": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language applies after a restart"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык применится после перезапуска"
+          }
+        }
+      }
+    },
     "Якутск": {
       "localizations": {
         "en": {
@@ -3702,6 +4025,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Якутск"
+          }
+        }
+      }
+    },
+    "Янтарный": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amber"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Янтарный"
           }
         }
       }

@@ -3,13 +3,11 @@ import Core
 
 enum AppTab: String, CaseIterable, Hashable {
     case trip
-    case history
     case settings
 
     var title: String {
         switch self {
         case .trip: return "Рейс"
-        case .history: return "История"
         case .settings: return "Настройки"
         }
     }
@@ -17,15 +15,20 @@ enum AppTab: String, CaseIterable, Hashable {
     var symbol: String {
         switch self {
         case .trip: return "tram.fill"
-        case .history: return "clock.arrow.circlepath"
         case .settings: return "gearshape.fill"
         }
     }
 }
 
+extension Notification.Name {
+    /// «История» из настроек: корень показывает шторку истории.
+    static let konduktorOpenHistory = Notification.Name("konduktor.openHistory")
+}
+
 struct RootView: View {
     @EnvironmentObject private var store: TripStore
     @State private var tab: AppTab = .trip
+    @State private var isShowingHistory = false
 
     var body: some View {
         Group {
@@ -41,6 +44,9 @@ struct RootView: View {
             // Тап по баннеру рейса: только когда рейс есть.
             guard store.trip != nil else { return }
             tab = .trip
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .konduktorOpenHistory)) { _ in
+            isShowingHistory = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .konduktorDelayDelta)) { _ in
             guard store.trip != nil else { return }
@@ -62,6 +68,11 @@ struct RootView: View {
                 store.setDelay(minutes)
             }
             .sheetBackground()
+        }
+        .sheet(isPresented: $isShowingHistory) {
+            HistorySheet()
+                .presentationDetents([.large])
+                .sheetBackground()
         }
         .sheet(isPresented: stationSheetBinding) {
             if let id = store.selectedStationID {
@@ -85,10 +96,6 @@ struct RootView: View {
                 .tag(AppTab.trip)
                 .tabItem { Label(AppTab.trip.title, systemImage: AppTab.trip.symbol) }
 
-            HistoryScreen()
-                .tag(AppTab.history)
-                .tabItem { Label(AppTab.history.title, systemImage: AppTab.history.symbol) }
-
             SettingsScreen()
                 .tag(AppTab.settings)
                 .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.symbol) }
@@ -98,14 +105,54 @@ struct RootView: View {
 
     @ViewBuilder
     private func demoContent(_ name: String) -> some View {
-        switch AppTab(rawValue: name) ?? .trip {
-        case .trip:
-            TripScreen()
-        case .history:
+        // `-screen history` больше не таб: история живёт в шторке из настроек.
+        if name == "history" {
             HistoryScreen()
-        case .settings:
-            SettingsScreen()
+        } else {
+            switch AppTab(rawValue: name) ?? .trip {
+            case .trip:
+                TripScreen()
+            case .settings:
+                SettingsScreen()
+            }
         }
+    }
+}
+
+// MARK: - History sheet
+
+/// Шторка истории без внешнего `NavigationStack`: свой заголовок и «Готово».
+private struct HistorySheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Theme.Space.s) {
+                Text("История")
+                    .font(Theme.Typo.title1)
+                    .foregroundStyle(Theme.Color.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: Theme.Space.s)
+
+                Button("Готово") {
+                    dismiss()
+                }
+                .buttonStyle(SecondaryButton())
+            }
+            .padding(.horizontal, Theme.Space.screen)
+            .padding(.top, Theme.Space.xl)
+            .padding(.bottom, Theme.Space.m)
+
+            Rule(
+                color: Theme.Color.borderSubtle,
+                height: Theme.Metric.hairline
+            )
+
+            HistoryScreen()
+                .toolbar(.hidden, for: .navigationBar)
+        }
+        .background(Theme.Color.sheet.ignoresSafeArea())
     }
 }
 

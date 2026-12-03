@@ -77,6 +77,12 @@ struct RouteMapFullScreen: View {
                     gaps: snapshot?.gapCount ?? 0
                 )
                 Spacer(minLength: 0)
+
+                RouteMapAttribution()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.Space.screen)
+                    .padding(.bottom, 6)
+
                 if let snapshot, let station = panelStation(snapshot) {
                     bottomPanel(station, at: date)
                 }
@@ -332,9 +338,9 @@ struct RouteMapFullScreen: View {
 
         let fraction: Double
         if snapshot.stationFractions.indices.contains(index) {
-            fraction = snapshot.stationFractions[index] ?? runtime.progress
+            fraction = snapshot.stationFractions[index] ?? snapshot.travelledFraction
         } else {
-            fraction = runtime.progress
+            fraction = snapshot.travelledFraction
         }
 
         return PanelStation(

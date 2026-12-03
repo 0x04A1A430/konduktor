@@ -1,0 +1,100 @@
+import SwiftUI
+
+// MARK: - SegmentedBar
+
+/// Сегментированный контрол M3:
+/// дорожка `surfaceContainerHighest` r10 h32, выбранный сегмент —
+/// `surfaceContainerLow` + 1pt `outline`, r8.
+/// `floating: true` — контрол парит над контентом и на iOS 26 получает стекло
+/// (`Theme.Glass.controls`), ниже — плоская поверхность.
+struct SegmentedBar<Item: Hashable>: View {
+    let items: [Item]
+    @Binding var selection: Item
+    var floating: Bool
+    private let title: (Item) -> String
+
+    private enum Metrics {
+        static let height: CGFloat = Theme.Metric.segmentHeight
+        static let inset: CGFloat = 2
+        static let radius: CGFloat = Theme.Radius.md
+        static let pillRadius: CGFloat = Theme.Radius.sm
+        static let animation: Double = 0.2
+        static let minScale: CGFloat = 0.75
+    }
+
+    init(
+        items: [Item],
+        selection: Binding<Item>,
+        floating: Bool = false,
+        title: @escaping (Item) -> String
+    ) {
+        self.items = items
+        self._selection = selection
+        self.floating = floating
+        self.title = title
+    }
+
+    var body: some View {
+        let track = RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous)
+        let content = HStack(spacing: 0) {
+            ForEach(items, id: \.self) { item in
+                segment(item)
+            }
+        }
+        .padding(Metrics.inset)
+        .frame(height: Metrics.height)
+        .clipShape(track)
+        .animation(.easeInOut(duration: Metrics.animation), value: selection)
+
+        return content
+            .modifier(SegmentTrack(shape: track, floating: floating))
+    }
+
+    private func segment(_ item: Item) -> some View {
+        let isSelected = item == selection
+        let pill = RoundedRectangle(cornerRadius: Metrics.pillRadius, style: .continuous)
+
+        return Button {
+            guard !isSelected else { return }
+            Haptics.selection()
+            selection = item
+        } label: {
+            Text(LocalizedStringKey(title(item)))
+                .font(Theme.Typo.subhead.weight(.semibold))
+                .foregroundStyle(
+                    isSelected ? Theme.Color.textPrimary : Theme.Color.textSecondary
+                )
+                .lineLimit(1)
+                .minimumScaleFactor(Metrics.minScale)
+                .frame(maxWidth: .infinity)
+                .frame(height: Metrics.height - Metrics.inset * 2)
+                .background {
+                    if isSelected {
+                        pill
+                            .fill(Theme.Color.surfaceContainerLow)
+                            .overlay(pill.strokeBorder(Theme.Color.outline, lineWidth: 1))
+                    }
+                }
+                .contentShape(pill)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(LocalizedStringKey(title(item))))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+// MARK: - Track
+
+/// Дорожка сегментов: стекло у плавающего контрола, иначе surfaceContainerHighest.
+private struct SegmentTrack<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let floating: Bool
+
+    func body(content: Content) -> some View {
+        if floating {
+            content.modifier(Theme.Glass.controls(in: shape, interactive: false))
+        } else {
+            content.background(shape.fill(Theme.Color.surfaceContainerHighest))
+        }
+    }
+}
