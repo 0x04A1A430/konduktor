@@ -77,10 +77,11 @@ final class LiveActivityService {
 
     /// Перекрашивает уже показанную активность после смены палитры акцента.
     ///
-    /// `Theme.Color.accent*` читают App Group в момент рендера, но ActivityKit
-    /// сам вьюху не перерисовывает: запись `UserDefaults` из другого процесса
-    /// её не будит. Поэтому отправляем новое содержимое — баннер на экране
-    /// блокировки и Dynamic Island перерисуются и возьмут актуальные цвета.
+    /// Цвета едут в `ContentState` (см. `contentState`), а не читаются вьюхой
+    /// из App Group: у переподписанной сборки entitlement группы нет, и
+    /// `Theme.Color.accent` там откатывается к янтарю. ActivityKit сам вьюху
+    /// не перерисовывает, поэтому отправляем новое содержимое с актуальными
+    /// HEX — баннер на экране блокировки и Dynamic Island перерисуются.
     /// Троттлинг `minimumUpdateInterval` здесь намеренно не применяется:
     /// перекраска — реакция на действие пользователя, а не тик.
     func refreshAppearance() {
@@ -213,6 +214,11 @@ final class LiveActivityService {
             plannedDate = eventDate.addingTimeInterval(-Double(delayMinutes) * 60)
         }
 
+        // Акцент читается здесь — на каждом стейте, включая перекраску:
+        // `refreshAppearance` пересобирает контент тем же путём и потому
+        // всегда берёт текущую палитру.
+        let accent = Theme.AccentChoice.current
+
         return TripActivityAttributes.ContentState(
             stationName: stationName,
             eventDate: eventDate,
@@ -221,7 +227,9 @@ final class LiveActivityService {
             progress: min(max(runtime.progress, 0), 1),
             phaseLabel: phaseLabel(for: runtime.phase),
             phase: phase(for: runtime.phase),
-            caption: caption(for: runtime.phase)
+            caption: caption(for: runtime.phase),
+            accentHex: accent.colorHex,
+            onAccentHex: accent.onColorHex
         )
     }
 

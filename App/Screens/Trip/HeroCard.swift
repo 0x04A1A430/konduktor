@@ -291,7 +291,7 @@ private enum Metrics {
     static let stationTop: CGFloat = 2
     static let captionTop: CGFloat = 8
 
-    static let timerHeight: CGFloat = 58
+    static let timerHeight: CGFloat = 66
     static let timerScale: CGFloat = 0.55
     static let timerTop: CGFloat = 4
     static let timerAnimation: Double = 0.25

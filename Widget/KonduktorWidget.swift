@@ -22,7 +22,7 @@ struct KonduktorWidget: Widget {
             KonduktorWidgetView(entry: entry)
                 .widgetURL(WidgetDeepLink.trip)
         }
-        .configurationDisplayName("Konduktor")
+        .configurationDisplayName("Рейс")
         .description("Время до следующей станции")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
@@ -36,7 +36,7 @@ struct KonduktorLockWidget: Widget {
             KonduktorLockWidgetView(entry: entry)
                 .widgetURL(WidgetDeepLink.trip)
         }
-        .configurationDisplayName("Konduktor — экран блокировки")
+        .configurationDisplayName("Рейс — экран блокировки")
         .description("Обратный отсчёт до станции на экране блокировки")
         .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
@@ -55,7 +55,6 @@ struct TripLiveActivityWidget: Widget {
                 attributes: context.attributes
             )
             .activityBackgroundTint(Theme.Color.elevated)
-            .activitySystemActionForegroundColor(QuietCards.accent)
         } dynamicIsland: { context in
             DynamicIsland {
                 // Ведущая зона: трамвай + номер поезда.
@@ -63,7 +62,7 @@ struct TripLiveActivityWidget: Widget {
                     HStack(spacing: 4) {
                         Image(systemName: "tram.fill")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(QuietCards.accent)
+                            .foregroundStyle(Color(hex: context.state.accentHex))
 
                         Text(context.attributes.trainNumber)
                             .font(.system(size: 12, weight: .medium).monospacedDigit())
@@ -75,8 +74,12 @@ struct TripLiveActivityWidget: Widget {
 
                 // Замыкающая зона: только опоздание, без дублирования таймера.
                 DynamicIslandExpandedRegion(.trailing) {
-                    DelayText(minutes: context.state.delayMinutes, size: 12)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    DelayText(
+                        minutes: context.state.delayMinutes,
+                        size: 12,
+                        onAccent: Color(hex: context.state.onAccentHex)
+                    )
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
                 // Нижняя зона: станция, таймер, плоский прогресс.
@@ -92,13 +95,14 @@ struct TripLiveActivityWidget: Widget {
                         DigitText(
                             date: context.state.eventDate,
                             slot: .islandExpanded,
-                            color: QuietCards.accent
+                            color: Color(hex: context.state.accentHex)
                         )
 
                         QuietProgressBar(
                             value: context.state.progress,
                             height: 2,
-                            track: QuietCards.track
+                            track: QuietCards.track,
+                            accent: Color(hex: context.state.accentHex)
                         )
                         .padding(.top, 1)
                     }
@@ -108,18 +112,18 @@ struct TripLiveActivityWidget: Widget {
             } compactLeading: {
                 Image(systemName: "tram.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(QuietCards.accent)
+                    .foregroundStyle(Color(hex: context.state.accentHex))
             } compactTrailing: {
                 DigitText(
                     date: context.state.eventDate,
                     slot: .islandCompact,
-                    color: QuietCards.accent
+                    color: Color(hex: context.state.accentHex)
                 )
             } minimal: {
                 Image(systemName: "tram.fill")
-                    .foregroundStyle(QuietCards.accent)
+                    .foregroundStyle(Color(hex: context.state.accentHex))
             }
-            .keylineTint(QuietCards.accent)
+            .keylineTint(Color(hex: context.state.accentHex))
         }
     }
 }

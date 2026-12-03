@@ -50,7 +50,9 @@ enum SharedDefaultsKey {
     static let appearance = "display.appearance"
 
     /// Единое хранилище для приложения, виджета и Live Activity.
-    /// Без App Group (тесты, preview) — обычный `.standard`.
+    /// Без App Group (тесты, preview, сборка без entitlement) — `.standard`:
+    /// приложение тогда не теряет выбор, а цвет в Live Activity всё равно
+    /// приезжает в контенте (`ContentState.accentHex`), а не из группы.
     /// Кэш в статике: `Theme.Color.accent` читается на каждый рендер.
     private static let groupStore: UserDefaults = {
         UserDefaults(suiteName: appGroup) ?? .standard
@@ -374,11 +376,11 @@ enum Theme {
     /// Цифры времени и данных — monospacedDigit.
     enum Typo {
         /// Главный таймер: 46 / 600 mono.
-        static let hero = Font.system(size: 46, weight: .semibold).monospacedDigit()
+        static let hero = Font.system(size: 54, weight: .semibold).monospacedDigit()
         /// Тот же размер для крупного таймера на широких экранах.
-        static let timerLarge = Font.system(size: 46, weight: .semibold).monospacedDigit()
+        static let timerLarge = Font.system(size: 54, weight: .semibold).monospacedDigit()
         /// Компактный таймер: 28 / 600 mono.
-        static let timerCompact = Font.system(size: 28, weight: .semibold).monospacedDigit()
+        static let timerCompact = Font.system(size: 34, weight: .semibold).monospacedDigit()
         /// h1 26 / 600 — номер поезда, заголовки экранов.
         static let largeTitle = Font.system(size: 26, weight: .semibold)
         /// h2 20 / 600.
@@ -609,6 +611,22 @@ enum Theme {
         /// (янтарь/лаванда/бирюза), белая — у розового и синего.
         var onColor: SwiftUI.Color {
             adaptiveColor(light: onFillTone.light, dark: onFillTone.dark)
+        }
+
+        // MARK: HEX для контента Live Activity
+
+        /// Основной тон в тёмной схеме строкой `#RRGGBB`. Экран блокировки и
+        /// Dynamic Island всегда тёмные, поэтому в контент едет именно `dark`.
+        /// Строка, а не цвет: контент сериализуется ActivityKit и должен
+        /// читаться в расширении без App Group.
+        var colorHex: String { Self.hex(tone.dark) }
+
+        /// Подпись на акцентной заливке в тёмной схеме, `#RRGGBB`.
+        var onColorHex: String { Self.hex(onFillTone.dark) }
+
+        /// Страховка от пустой строки в контенте: невалидный HEX → янтарь.
+        static func hex(_ value: UInt32) -> String {
+            String(format: "#%06X", value)
         }
     }
 

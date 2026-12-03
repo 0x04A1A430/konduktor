@@ -46,6 +46,19 @@ public struct TripActivityAttributes: ActivityAttributes {
         /// Опциональна для обратной совместимости со старыми активностями.
         public var caption: String?
 
+        /// Акцент рейса (`#RRGGBB`, тёмная схема — её и видят экран блокировки
+        /// и Dynamic Island). Едет в самом контенте, а не читается из App Group:
+        /// переподписанный ipa без entitlement группы не видит, и
+        /// `Theme.Color.accent` молча откатывался бы к янтарю.
+        /// При декодировании отсутствие ключа = янтарь (см. `init(from:)`).
+        public var accentHex: String
+        /// Цвет подписи/иконки на акцентной заливке (`onPrimary`), тёмная схема.
+        public var onAccentHex: String
+
+        /// Дефолты для активностей, начатых версией без этих ключей: янтарь.
+        public static let legacyAccentHex = "#E3B267"
+        public static let legacyOnAccentHex = "#241703"
+
         public init(
             stationName: String,
             eventDate: Date,
@@ -54,7 +67,9 @@ public struct TripActivityAttributes: ActivityAttributes {
             progress: Double,
             phaseLabel: String,
             phase: Phase? = nil,
-            caption: String? = nil
+            caption: String? = nil,
+            accentHex: String = ContentState.legacyAccentHex,
+            onAccentHex: String = ContentState.legacyOnAccentHex
         ) {
             self.stationName = stationName
             self.eventDate = eventDate
@@ -64,6 +79,54 @@ public struct TripActivityAttributes: ActivityAttributes {
             self.phaseLabel = phaseLabel
             self.phase = phase
             self.caption = caption
+            self.accentHex = accentHex
+            self.onAccentHex = onAccentHex
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case stationName
+            case eventDate
+            case plannedDate
+            case delayMinutes
+            case progress
+            case phaseLabel
+            case phase
+            case caption
+            case accentHex
+            case onAccentHex
+        }
+
+        /// Ручное декодирование: активность, записанная прошлой версией, не
+        /// содержит цветовых ключей. Она должна расшифроваться и дорисоваться,
+        /// а не уронить обновление и не оборвать показ.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            stationName = try container.decode(String.self, forKey: .stationName)
+            eventDate = try container.decode(Date.self, forKey: .eventDate)
+            plannedDate = try container.decodeIfPresent(Date.self, forKey: .plannedDate)
+            delayMinutes = try container.decode(Int.self, forKey: .delayMinutes)
+            progress = try container.decode(Double.self, forKey: .progress)
+            phaseLabel = try container.decode(String.self, forKey: .phaseLabel)
+            phase = try container.decodeIfPresent(Phase.self, forKey: .phase)
+            caption = try container.decodeIfPresent(String.self, forKey: .caption)
+            accentHex = try container.decodeIfPresent(String.self, forKey: .accentHex)
+                ?? Self.legacyAccentHex
+            onAccentHex = try container.decodeIfPresent(String.self, forKey: .onAccentHex)
+                ?? Self.legacyOnAccentHex
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(stationName, forKey: .stationName)
+            try container.encode(eventDate, forKey: .eventDate)
+            try container.encodeIfPresent(plannedDate, forKey: .plannedDate)
+            try container.encode(delayMinutes, forKey: .delayMinutes)
+            try container.encode(progress, forKey: .progress)
+            try container.encode(phaseLabel, forKey: .phaseLabel)
+            try container.encodeIfPresent(phase, forKey: .phase)
+            try container.encodeIfPresent(caption, forKey: .caption)
+            try container.encode(accentHex, forKey: .accentHex)
+            try container.encode(onAccentHex, forKey: .onAccentHex)
         }
     }
 

@@ -1,39 +1,46 @@
 #!/usr/bin/env python3
-"""Generate the opaque 1024x1024 Konduktor app icons.
+"""Generate the opaque 1024x1024 app icons — a frontal railcar, no text.
 
-The mark is a station clock: a graphite tile, one heavy dial ring, four tick
-marks at the quarters and two hands set to 10:10. No text, no letters, no
-glow. Everything is built on a 1024 px grid, drawn at 4x and reduced once with
+The mark is the front of a passenger car on a graphite tile: one heavy rounded
+body, a dark windscreen band, an accent stripe under the glass, two headlights
+and two hinted wheels. No letters, no glow, no gradients inside the mark.
+Everything is built on a 1024 px grid, drawn at 4x and reduced once with
 LANCZOS, so reruns are byte-identical.
 
-Geometry on the 1024 px canvas (all centred on 512, 512):
+Geometry on the 1024 px canvas:
 
-    dial ring        centreline radius 310 (diameter 620), stroke 18
-    hairline ring    centreline radius 260 (diameter 520), stroke 4, 30 % ink
-    tick marks       10 x 44 rounded bars, inner edge at radius 258
-                     (they reach radius 302, i.e. flush with the ring barrel
-                     whose inner edge sits at 301)
-    hour hand        190 reach, 34 wide, round caps, pointing to 10 o'clock
-    minute hand      300 reach, 26 wide, round caps, pointing to 2 o'clock
-    collar           diameter 54 in the tile colour, behind the cap
-    cap              diameter 44 in the accent colour
+    tile             flat graphite #141518 with a smooth radial lift to
+                     #1A1C21 toward the centre (max delta 6/255 = 2.4 %)
+    body             420 x 470 rounded rect, r 110, centred on (512, 512 + 40)
+                     so the car sits slightly low like rolling stock, fill
+                     #2A2C33, 1 px #3B3D45 rim (a detail, not a silhouette)
+    windscreen       300 x 150 rounded rect, r 64, 54 px below the body top,
+                     fill #0F1013
+    accent stripe    capsule 300 long, 12 thick, 22 px under the glass,
+                     painted in the set's accent colour
+    headlights       diameter 46 at the body's lower corners, #EFEDE6 at 90 %
+                     over the body, 2 px #43454D ring
+    wheels           two 60 x 18 rounded rects, r 9, #3B3D45, 90 px either side
+                     of the centre so both sit inside the body's bottom corners
 
-"Reach" is measured to the outer edge of the round cap, so the capsule body
-stops one half-width short of it. The minute hand therefore ends 1 px inside
-the dial ring's inner edge: the hands read against the barrel instead of
-floating in the empty dial.
+Why the mark reads at 40 pt (a 1024 px icon is ~40-60 pt on the springboard):
+the silhouette carries #2A2C33 against #141518 and the windscreen carries
+#0F1013 — both are fill-to-fill contrasts, not strokes, so they survive
+downscaling. The stripe (12 px) and the wheels (18 px) are the thinnest marks
+worth keeping; the optional 6 px destination-board tick is deliberately
+dropped because it turns into dirt below ~80 px and the brief's own rule says
+nothing thinner than 10 px. The 1 px rim and the 2 px headlight ring are
+texture at 1024 and vanish cleanly at icon sizes; they never define an edge.
 
-The tile keeps a 193 px margin to the canvas edge (the dial ring's outer edge
-at radius 319), comfortably inside the system mask.
-
-Rendering is pure Pillow. Rings use ``ImageDraw.arc(..., width=)``; bars use a
-rotated quad plus an ellipse at each end, which is the same capsule shape
-``pieslice`` would give but with exact control of both caps. Output is always
-RGB (no alpha channel) and carries no metadata.
+Rendering is pure Pillow. Rounded shapes use ``ImageDraw.rounded_rectangle``;
+the stripe is a true capsule (quad plus an ellipse at each cap). Translucent
+paint is drawn on its own layer first and composited once, so the 90 %
+headlight blends with the body and not with the layer underneath. Output is
+always RGB (no alpha channel) and carries no metadata.
 
 Alternate icons: one app-icon set per accent choice (``AppIconAmber``,
 ``AppIconLavender``, ...). Each set is a single 1024 px all-purpose slot
-holding the same clock with the minute hand and cap repainted. Set names match
+holding the same railcar with the stripe repainted. Set names match
 ``Theme.AccentChoice`` raw values so ``AppIconChanger`` can map them 1:1.
 
 Usage:
@@ -67,22 +74,31 @@ ALTERNATE_CONTENTS = "Contents.json"
 # --- palette -------------------------------------------------------------
 
 TILE_EDGE = (0x14, 0x15, 0x18)  # graphite
-TILE_CENTRE = (0x1A, 0x1C, 0x21)  # radial lift, <= 3.5 % delta
-RING = (0x2F, 0x31, 0x38)
-TICK = (0x43, 0x45, 0x4D)
-HOUR = (0xEF, 0xED, 0xE6)
+TILE_CENTRE = (0x1A, 0x1C, 0x21)  # radial lift, 6/255 = 2.4 % delta
+BODY = (0x2A, 0x2C, 0x33)
+RIM = (0x3B, 0x3D, 0x45)
+GLASS = (0x0F, 0x10, 0x13)
+HEADLIGHT = (0xEF, 0xED, 0xE6)
+HEADLIGHT_RING = (0x43, 0x45, 0x4D)
+WHEEL = (0x3B, 0x3D, 0x45)
 AMBER = (0xE3, 0xB2, 0x67)
 
+HEADLIGHT_ALPHA = 230  # 90 %
+
 DARK_BASE = (0x0B, 0x0C, 0x0E)
-DARK_RING = (0x26, 0x28, 0x2E)
-DARK_TICK = (0x38, 0x3A, 0x41)
-DARK_HOUR = (0xE9, 0xE7, 0xE0)
+DARK_BODY = (0x23, 0x25, 0x2B)
+DARK_GLASS = (0x0A, 0x0B, 0x0D)
+DARK_RIM = (0x2F, 0x31, 0x38)
+DARK_WHEEL = (0x33, 0x35, 0x3C)
+DARK_HEADLIGHT = (0xE9, 0xE7, 0xE0)
+DARK_HEADLIGHT_RING = (0x35, 0x37, 0x3E)
 
 TINT_BASE = (0xC9, 0xC9, 0xCE)
-TINT_RING = (0x6E, 0x6E, 0x75)
-TINT_HAND = (0x2F, 0x2F, 0x34)
+TINT_BODY = (0x6E, 0x6E, 0x75)
+TINT_DETAIL = (0x2F, 0x2F, 0x34)
+TINT_HEADLIGHT = (0xFF, 0xFF, 0xFF)
 
-# Alternate sets: (accent name as in Theme.AccentChoice, min hand + cap).
+# Alternate sets: (accent name as in Theme.AccentChoice, stripe colour).
 ACCENTS = (
     ("Amber", AMBER),
     ("Lavender", (0xAD, 0xA3, 0xDC)),
@@ -94,82 +110,54 @@ ACCENTS = (
 
 # --- geometry ------------------------------------------------------------
 
-CX = CY = 512.0
+CX = 512.0
+BODY_CY = 552.0  # 512 + 40: the car sits slightly low
 
-RING_RADIUS = 310.0  # diameter 620
-RING_WIDTH = 18.0
-RING_OUTER = RING_RADIUS + RING_WIDTH / 2.0  # 319
+BODY_W = 420.0
+BODY_H = 470.0
+BODY_R = 110.0
+BODY_TOP = BODY_CY - BODY_H / 2.0  # 317
+BODY_BOTTOM = BODY_CY + BODY_H / 2.0  # 787
+BODY_LEFT = CX - BODY_W / 2.0  # 302
+BODY_RIGHT = CX + BODY_W / 2.0  # 722
 
-HAIRLINE_RADIUS = 260.0  # diameter 520
-HAIRLINE_WIDTH = 4.0
-HAIRLINE_OUTER = HAIRLINE_RADIUS + HAIRLINE_WIDTH / 2.0  # 262
+GLASS_W = 300.0
+GLASS_H = 150.0
+GLASS_R = 64.0
+GLASS_TOP = BODY_TOP + 54.0  # 371
+GLASS_BOTTOM = GLASS_TOP + GLASS_H  # 521
 
-TICK_INNER = 258.0
-TICK_LENGTH = 44.0
-TICK_WIDTH = 10.0
-TICK_ANGLES = (0.0, 90.0, 180.0, 270.0)  # 12, 3, 6, 9 o'clock
+STRIPE_LENGTH = 300.0
+STRIPE_WIDTH = 12.0
+STRIPE_CY = GLASS_BOTTOM + 22.0 + STRIPE_WIDTH / 2.0  # 549
+STRIPE_LEFT = CX - STRIPE_LENGTH / 2.0  # 362
 
-HOUR_ANGLE = 300.0  # 10 o'clock, clockwise from 12
-HOUR_REACH = 190.0
-HOUR_WIDTH = 34.0
+HEADLIGHT_R = 23.0  # diameter 46
+HEADLIGHT_INSET = 56.0  # from the body side
+HEADLIGHT_CY = 700.0
+HEADLIGHT_RING_WIDTH = 2.0
 
-MINUTE_ANGLE = 60.0  # 2 o'clock
-MINUTE_REACH = 300.0
-MINUTE_WIDTH = 26.0
+WHEEL_W = 60.0
+WHEEL_H = 18.0
+WHEEL_R = 9.0
+WHEEL_TOP = BODY_BOTTOM - 40.0  # 747, i.e. 18 px of tyre above the sill
+WHEEL_OFFSET = 90.0  # keeps both tyres inside the 110 px bottom corners
 
-COLLAR_R = 27.0  # diameter 54
-CAP_R = 22.0  # diameter 44
-
-HAIRLINE_ALPHA = 77  # 30 %
-
+BODY_STROKE = 1.0
 
 # --- helpers -------------------------------------------------------------
-
-
-def _arc_mode():
-    """Where Pillow grows an arc stroke: "in", "out" or "centre" of the box.
-
-    Probed once on a 100 px image with a 40 px box and a 10 px stroke: an
-    inward stroke lights radius 32, an outward one radius 47, neither means the
-    stroke straddles the box edge. Keeps the ring radius exact across Pillow
-    releases instead of relying on today's convention.
-    """
-    probe = Image.new("L", (100, 100), 0)
-    ImageDraw.Draw(probe).arc([10, 10, 90, 90], 0, 360, fill=255, width=10)
-    row = [probe.getpixel((x, 50)) for x in range(100)]
-    if row[50 - 32] > 0:
-        return "in"
-    if row[50 - 47] > 0:
-        return "out"
-    return "centre"
-
-
-_ARC_MODE = _arc_mode()
 
 
 def _box(cx, cy, r):
     return [SS * (cx - r), SS * (cy - r), SS * (cx + r), SS * (cy + r)]
 
 
+def _rect(x0, y0, x1, y1):
+    return [SS * x0, SS * y0, SS * x1, SS * y1]
+
+
 def _rgba(palette, key):
     return palette[key] + (palette.get(key + "_alpha", 255),)
-
-
-def _ring(draw, outer, width, fill):
-    """Full circle whose outermost pixel edge sits exactly at `outer`."""
-    if _ARC_MODE == "in":
-        radius = outer
-    elif _ARC_MODE == "out":
-        radius = outer - width
-    else:
-        radius = outer - width / 2.0
-    draw.arc(
-        _box(CX, CY, radius),
-        0,
-        360,
-        fill=fill,
-        width=max(1, int(round(SS * width))),
-    )
 
 
 def _bar(draw, a, b, width, fill):
@@ -188,32 +176,6 @@ def _bar(draw, a, b, width, fill):
     draw.polygon([(SS * x, SS * y) for x, y in quad], fill=fill)
     for px, py in (a, b):
         draw.ellipse(_box(px, py, half), fill=fill)
-
-
-def _direction(angle):
-    """Unit vector for a clock angle measured clockwise from 12 o'clock."""
-    radians = math.radians(angle)
-    return math.sin(radians), -math.cos(radians)
-
-
-def _hand(draw, angle, reach, width, fill):
-    ux, uy = _direction(angle)
-    body = max(0.0, reach - width / 2.0)
-    _bar(draw, (CX, CY), (CX + ux * body, CY + uy * body), width, fill)
-
-
-def _tick(draw, angle, fill):
-    ux, uy = _direction(angle)
-    half = TICK_WIDTH / 2.0
-    near = TICK_INNER + half
-    far = TICK_INNER + TICK_LENGTH - half
-    _bar(
-        draw,
-        (CX + ux * near, CY + uy * near),
-        (CX + ux * far, CY + uy * far),
-        TICK_WIDTH,
-        fill,
-    )
 
 
 def _radial_tile(centre, edge):
@@ -243,8 +205,19 @@ def _tile(palette):
     )
 
 
+def _headlight_x(index):
+    """Centre of the left (0) or right (1) headlight, inset from the body."""
+    inset = BODY_LEFT + HEADLIGHT_INSET
+    return inset if index == 0 else SIZE - inset
+
+
+def _wheel_x(index):
+    """Centre of the left (0) or right (1) wheel pair, inside the body."""
+    return CX - WHEEL_OFFSET if index == 0 else CX + WHEEL_OFFSET
+
+
 def _compose(base, palette):
-    """Stamp the clock onto a supersampled base image."""
+    """Stamp the railcar onto a supersampled base image."""
     image = base.convert("RGBA")
 
     def flush(painter):
@@ -252,30 +225,69 @@ def _compose(base, palette):
         painter(ImageDraw.Draw(overlay))
         return Image.alpha_composite(image, overlay)
 
-    def dial(draw):
-        _ring(draw, RING_OUTER, RING_WIDTH, _rgba(palette, "ring"))
-        _ring(draw, HAIRLINE_OUTER, HAIRLINE_WIDTH, _rgba(palette, "hairline"))
-        for angle in TICK_ANGLES:
-            _tick(draw, angle, _rgba(palette, "tick"))
-
-    def hour(draw):
-        _hand(draw, HOUR_ANGLE, HOUR_REACH, HOUR_WIDTH, _rgba(palette, "hour"))
-
-    def minute(draw):
-        _hand(
-            draw, MINUTE_ANGLE, MINUTE_REACH, MINUTE_WIDTH,
-            _rgba(palette, "minute"),
+    def body(draw):
+        draw.rounded_rectangle(
+            _rect(BODY_LEFT, BODY_TOP, BODY_RIGHT, BODY_BOTTOM),
+            radius=SS * BODY_R,
+            fill=_rgba(palette, "body"),
+            outline=_rgba(palette, "rim"),
+            width=max(1, int(round(SS * BODY_STROKE))),
         )
 
-    def collar(draw):
-        draw.ellipse(_box(CX, CY, COLLAR_R), fill=_rgba(palette, "collar"))
+    def glass(draw):
+        draw.rounded_rectangle(
+            _rect(
+                CX - GLASS_W / 2.0,
+                GLASS_TOP,
+                CX + GLASS_W / 2.0,
+                GLASS_BOTTOM,
+            ),
+            radius=SS * GLASS_R,
+            fill=_rgba(palette, "glass"),
+        )
 
-    def cap(draw):
-        draw.ellipse(_box(CX, CY, CAP_R), fill=_rgba(palette, "cap"))
+    def stripe(draw):
+        _bar(
+            draw,
+            (STRIPE_LEFT, STRIPE_CY),
+            (STRIPE_LEFT + STRIPE_LENGTH, STRIPE_CY),
+            STRIPE_WIDTH,
+            _rgba(palette, "stripe"),
+        )
 
-    # Separate layers so a translucent hand blends with the tile, not with the
-    # hand underneath it, and a translucent cap blends with the collar.
-    for painter in (dial, hour, minute, collar, cap):
+    def wheels(draw):
+        for index in (0, 1):
+            centre = _wheel_x(index)
+            draw.rounded_rectangle(
+                _rect(
+                    centre - WHEEL_W / 2.0,
+                    WHEEL_TOP,
+                    centre + WHEEL_W / 2.0,
+                    WHEEL_TOP + WHEEL_H,
+                ),
+                radius=SS * WHEEL_R,
+                fill=_rgba(palette, "wheel"),
+            )
+
+    def headlights():
+        def paint(draw):
+            # Ring first, then the disc: ImageDraw writes raw RGBA, so the
+            # 90 % disc stays (colour, 230) and blends with the body when the
+            # layer is composited once — not with the ring underneath it.
+            for index in (0, 1):
+                centre = _headlight_x(index)
+                draw.ellipse(
+                    _box(centre, HEADLIGHT_CY, HEADLIGHT_R + HEADLIGHT_RING_WIDTH),
+                    fill=_rgba(palette, "ring"),
+                )
+                draw.ellipse(
+                    _box(centre, HEADLIGHT_CY, HEADLIGHT_R),
+                    fill=_rgba(palette, "headlight"),
+                )
+
+        return paint
+
+    for painter in (body, glass, stripe, wheels, headlights()):
         image = flush(painter)
     return image
 
@@ -292,14 +304,14 @@ def default_palette(accent=AMBER):
         "flat": False,
         "tile_edge": TILE_EDGE,
         "tile_centre": TILE_CENTRE,
-        "ring": RING,
-        "hairline": TICK,
-        "hairline_alpha": HAIRLINE_ALPHA,
-        "tick": TICK,
-        "hour": HOUR,
-        "minute": accent,
-        "collar": TILE_CENTRE,
-        "cap": accent,
+        "body": BODY,
+        "rim": RIM,
+        "glass": GLASS,
+        "stripe": accent,
+        "headlight": HEADLIGHT,
+        "headlight_alpha": HEADLIGHT_ALPHA,
+        "ring": HEADLIGHT_RING,
+        "wheel": WHEEL,
     }
 
 
@@ -307,30 +319,28 @@ DARK_PALETTE = {
     "flat": True,
     "tile_edge": DARK_BASE,
     "tile_centre": DARK_BASE,
-    "ring": DARK_RING,
-    "hairline": DARK_TICK,
-    "hairline_alpha": HAIRLINE_ALPHA,
-    "tick": DARK_TICK,
-    "hour": DARK_HOUR,
-    "minute": AMBER,
-    "minute_alpha": 230,  # 90 %
-    "collar": DARK_BASE,
-    "cap": AMBER,
-    "cap_alpha": 230,
+    "body": DARK_BODY,
+    "rim": DARK_RIM,
+    "glass": DARK_GLASS,
+    "stripe": AMBER,
+    "stripe_alpha": 230,  # 90 %
+    "headlight": DARK_HEADLIGHT,
+    "headlight_alpha": HEADLIGHT_ALPHA,
+    "ring": DARK_HEADLIGHT_RING,
+    "wheel": DARK_WHEEL,
 }
 
 TINTED_PALETTE = {
     "flat": True,
     "tile_edge": TINT_BASE,
     "tile_centre": TINT_BASE,
-    "ring": TINT_RING,
-    "hairline": TINT_RING,
-    "hairline_alpha": HAIRLINE_ALPHA,
-    "tick": TINT_RING,
-    "hour": TINT_HAND,
-    "minute": TINT_HAND,
-    "collar": TINT_BASE,
-    "cap": TINT_HAND,
+    "body": TINT_BODY,
+    "rim": TINT_DETAIL,
+    "glass": TINT_DETAIL,
+    "stripe": TINT_DETAIL,
+    "headlight": TINT_HEADLIGHT,
+    "ring": TINT_DETAIL,
+    "wheel": TINT_DETAIL,
 }
 
 
@@ -404,14 +414,20 @@ def generate():
         _write_png(directory / ALTERNATE_PNG, _render(alternate_palette(accent)))
 
 
+def _blend(over, under, alpha):
+    """Flatten `over` at `alpha` onto `under`, the way the PNG ends up."""
+    a = alpha / 255.0
+    return tuple(int(round(a * o + (1.0 - a) * u)) for o, u in zip(over, under))
+
+
 # Geometry spot checks on the primary tile: (x, y, expected colour, tolerance).
 PROBES = (
-    (512, 202, RING, 8),  # dial ring barrel, 12 o'clock
-    (792, 512, TICK, 8),  # tick mark, 3 o'clock
-    (408, 452, HOUR, 10),  # hour hand, 10 o'clock
-    (728, 387, AMBER, 10),  # minute hand, 2 o'clock
-    (512, 512, AMBER, 8),  # centre cap
-    (160, 160, TILE_EDGE, 5),  # open tile, outside the dial
+    (512, 340, BODY, 6),  # body, between the roof and the windscreen
+    (512, 445, GLASS, 6),  # windscreen band
+    (512, 549, AMBER, 10),  # accent stripe
+    (_headlight_x(0), HEADLIGHT_CY, _blend(HEADLIGHT, BODY, HEADLIGHT_ALPHA), 10),
+    (_wheel_x(0), WHEEL_TOP + WHEEL_H / 2.0, WHEEL, 8),  # wheel
+    (150, 150, TILE_EDGE, 6),  # open tile, outside the mark
 )
 
 
@@ -465,7 +481,7 @@ def _check_primary_contents():
         problems.append(f"slots {seen}")
     if (contents.get("info") or {}).get("author") != "xcode":
         problems.append("info.author")
-    for name, value in expected.items():
+    for name in expected:
         if not (ICONSET_DIR / name).is_file():
             problems.append(f"missing {name}")
     if problems:
@@ -483,11 +499,11 @@ def _check_geometry():
     with Image.open(path) as image:
         tile = image.convert("RGB")
         for x, y, expected, tolerance in PROBES:
-            actual = tile.getpixel((x, y))
+            actual = tile.getpixel((int(round(x)), int(round(y))))
             delta = max(abs(a - b) for a, b in zip(actual, expected))
             if delta > tolerance:
                 print(
-                    f"FAIL geometry ({x}, {y}): {actual} "
+                    f"FAIL geometry ({int(x)}, {int(y)}): {actual} "
                     f"vs {expected} (delta {delta})"
                 )
                 failures += 1
@@ -559,7 +575,7 @@ def check():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Generate or verify the Konduktor app icons."
+        description="Generate or verify the app icons."
     )
     parser.add_argument(
         "--check",

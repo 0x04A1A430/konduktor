@@ -207,6 +207,23 @@
         }
       }
     },
+    "%lld из %lld %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld %@"
+          }
+        }
+      }
+    },
     "%lld мин": {
       "extractionState": "manual",
       "localizations": {
@@ -253,6 +270,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld ст."
+          }
+        }
+      }
+    },
+    "+1 д": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+1 d"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+1 д"
           }
         }
       }
@@ -319,7 +353,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konduktor %@ (%@)"
+            "value": "Рейс %@ (%@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рейс %@ (%@)"
           }
         }
       }
@@ -330,7 +370,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konduktor — lock screen"
+            "value": "Рейс — экран блокировки"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рейс — экран блокировки"
           }
         }
       }
@@ -426,6 +472,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Астрахань"
+          }
+        }
+      }
+    },
+    "Балаково": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balakovo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балаково"
           }
         }
       }
@@ -736,6 +799,23 @@
         }
       }
     },
+    "Все": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все"
+          }
+        }
+      }
+    },
     "Выбери размер и добавь": {
       "extractionState": "manual",
       "localizations": {
@@ -918,6 +998,23 @@
         }
       }
     },
+    "Данные с сайта РЖД. Без сети приложение работает по офлайн-графику.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data from the RZD website. Without network the app uses the offline timetable."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные с сайта РЖД. Без сети приложение работает по офлайн-графику."
+          }
+        }
+      }
+    },
     "Дата": {
       "extractionState": "manual",
       "localizations": {
@@ -958,6 +1055,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Действия рейса"
+          }
+        }
+      }
+    },
+    "Для этого маршрута нет графика": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No schedule for this route"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого маршрута нет графика"
           }
         }
       }
@@ -1043,13 +1157,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Long-press the lock screen → Customize → Konduktor"
+            "value": "Long-press the lock screen → Customize → Рейс"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Долгое нажатие на экране блокировки → Настроить → Konduktor"
+            "value": "Долгое нажатие на экране блокировки → Настроить → Рейс"
           }
         }
       }
@@ -1904,6 +2018,23 @@
         }
       }
     },
+    "Москва-Казанская": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moscow-Kazanskaya"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Москва-Казанская"
+          }
+        }
+      }
+    },
     "НЕТ РЕЙСА": {
       "extractionState": "manual",
       "localizations": {
@@ -1932,13 +2063,36 @@
         }
       }
     },
+    "На эту дату поездов не найдено.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trains found for this date."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На эту дату поездов не найдено."
+          }
+        }
+      }
+    },
     "Нажми «+» и найди Konduktor": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap “+” and find Konduktor"
+            "value": "Tap “+” and find Рейс"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажми «+» и найди Рейс"
           }
         }
       }
@@ -1950,6 +2104,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Station name"
+          }
+        }
+      }
+    },
+    "Найдено %lld поездов · первый %@ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld trains found · first %@ %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдено %lld поездов · первый %@ %@"
           }
         }
       }
@@ -2127,6 +2298,57 @@
         }
       }
     },
+    "Не удалось загрузить расписание РЖД.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load the RZD timetable."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить расписание РЖД."
+          }
+        }
+      }
+    },
+    "Не удалось разобрать ответ РЖД.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not parse the RZD response."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось разобрать ответ РЖД."
+          }
+        }
+      }
+    },
+    "Не удалось собрать рейс по этому поезду": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not build a trip from this train"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось собрать рейс по этому поезду"
+          }
+        }
+      }
+    },
     "Неизвестно": {
       "extractionState": "manual",
       "localizations": {
@@ -2134,6 +2356,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unknown"
+          }
+        }
+      }
+    },
+    "Некорректный запрос к расписанию РЖД.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid request to the RZD timetable."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некорректный запрос к расписанию РЖД."
           }
         }
       }
@@ -2166,6 +2405,23 @@
         }
       }
     },
+    "Нет подключения к интернету.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет подключения к интернету."
+          }
+        }
+      }
+    },
     "Нет поездов из %@ с таким номером": {
       "extractionState": "manual",
       "localizations": {
@@ -2173,6 +2429,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "No trains from %@ with that number"
+          }
+        }
+      }
+    },
+    "Нет рейса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trip"
           }
         }
       }
@@ -2190,17 +2457,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ничего не найдено"
-          }
-        }
-      }
-    },
-    "Нет рейса": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No trip"
           }
         }
       }
@@ -2343,6 +2599,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Омск"
+          }
+        }
+      }
+    },
+    "Онлайн-график РЖД": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RZD online timetable"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Онлайн-график РЖД"
           }
         }
       }
@@ -2588,6 +2861,23 @@
         }
       }
     },
+    "Отправление %@ · по графику": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Departure %@ · on schedule"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправление %@ · по графику"
+          }
+        }
+      }
+    },
     "Отправление в %@": {
       "extractionState": "manual",
       "localizations": {
@@ -2633,23 +2923,6 @@
         }
       }
     },
-    "Отправление %@ · по графику": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Departure %@ · on schedule"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Отправление %@ · по графику"
-          }
-        }
-      }
-    },
     "Отправление со станции %@ через %lld мин": {
       "extractionState": "manual",
       "localizations": {
@@ -2657,6 +2930,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Departure from %@ in %lld min"
+          }
+        }
+      }
+    },
+    "Отправляет тестовый запрос расписания на сайт РЖД.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends a test timetable request to the RZD website."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправляет тестовый запрос расписания на сайт РЖД."
           }
         }
       }
@@ -2727,6 +3017,23 @@
         }
       }
     },
+    "Офлайн-график": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline schedule"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Офлайн-график"
+          }
+        }
+      }
+    },
     "Очистить": {
       "extractionState": "manual",
       "localizations": {
@@ -2773,6 +3080,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Очистить кэш"
+          }
+        }
+      }
+    },
+    "Очистить поиск": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить поиск"
           }
         }
       }
@@ -2952,6 +3276,23 @@
         }
       }
     },
+    "Повторить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        }
+      }
+    },
     "Подтверждать завершение рейса": {
       "extractionState": "manual",
       "localizations": {
@@ -2970,23 +3311,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Train"
-          }
-        }
-      }
-    },
-    "Поезда": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trains"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Поезда"
           }
         }
       }
@@ -3019,19 +3343,70 @@
         }
       }
     },
-    "Для этого маршрута нет графика": {
+    "Поезд или станция": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No schedule for this route"
+            "value": "Train or station"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Для этого маршрута нет графика"
+            "value": "Поезд или станция"
+          }
+        }
+      }
+    },
+    "Поезда": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trains"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поезда"
+          }
+        }
+      }
+    },
+    "Поезда · РЖД": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trains · RZD"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поезда · РЖД"
+          }
+        }
+      }
+    },
+    "Поездов не найдено": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trains found"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поездов не найдено"
           }
         }
       }
@@ -3088,6 +3463,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing yet"
+          }
+        }
+      }
+    },
+    "Показан офлайн-график": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline schedule shown"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показан офлайн-график"
+          }
+        }
+      }
+    },
+    "Показывается в экране нового рейса, когда есть сеть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shown on the new trip screen when the network is available."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывается в экране нового рейса, когда есть сеть."
           }
         }
       }
@@ -3248,6 +3657,23 @@
         }
       }
     },
+    "Проверить подключение": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test connection"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить подключение"
+          }
+        }
+      }
+    },
     "РЕЙС": {
       "extractionState": "manual",
       "localizations": {
@@ -3303,6 +3729,23 @@
         }
       }
     },
+    "РЖД не вернули поездов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RZD returned no trains"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "РЖД не вернули поездов"
+          }
+        }
+      }
+    },
     "Разрешение системы": {
       "extractionState": "manual",
       "localizations": {
@@ -3343,6 +3786,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allow location access"
+          }
+        }
+      }
+    },
+    "Расписание РЖД": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RZD schedule"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расписание РЖД"
           }
         }
       }
@@ -3413,6 +3873,23 @@
         }
       }
     },
+    "Рейс — экран блокировки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rejs — Lock Screen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рейс — экран блокировки"
+          }
+        }
+      }
+    },
     "Розовый": {
       "extractionState": "manual",
       "localizations": {
@@ -3443,6 +3920,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Русский"
+          }
+        }
+      }
+    },
+    "С задержкой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delayed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С задержкой"
           }
         }
       }
@@ -3520,6 +4014,74 @@
         }
       }
     },
+    "Сайт РЖД не ответил вовремя.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The RZD website did not respond in time."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайт РЖД не ответил вовремя."
+          }
+        }
+      }
+    },
+    "Сайт РЖД ответил неожиданно. Попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The RZD website returned an unexpected response. Try again later."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайт РЖД ответил неожиданно. Попробуйте позже."
+          }
+        }
+      }
+    },
+    "Сайт РЖД отклонил запрос (%@).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The RZD website rejected the request (%@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайт РЖД отклонил запрос (%@)."
+          }
+        }
+      }
+    },
+    "Сайт РЖД просит ввести капчу. Попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The RZD website asks for a captcha. Try again later."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайт РЖД просит ввести капчу. Попробуйте позже."
+          }
+        }
+      }
+    },
     "Самара": {
       "localizations": {
         "en": {
@@ -3587,6 +4149,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset hints"
+          }
+        }
+      }
+    },
+    "Сбросить фильтры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset filters"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить фильтры"
           }
         }
       }
@@ -3684,23 +4263,6 @@
         }
       }
     },
-    "Сначала завершите рейс": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finish the current trip first"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сначала завершите рейс"
-          }
-        }
-      }
-    },
     "Скрыть подсказку": {
       "extractionState": "manual",
       "localizations": {
@@ -3763,6 +4325,23 @@
         }
       }
     },
+    "Сначала завершите рейс": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish the current trip first"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала завершите рейс"
+          }
+        }
+      }
+    },
     "Сохранить": {
       "extractionState": "manual",
       "localizations": {
@@ -3770,6 +4349,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "Средняя задержка %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Average delay %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Средняя задержка %@"
           }
         }
       }
@@ -3792,6 +4388,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Station"
+          }
+        }
+      }
+    },
+    "Станция «%@» не найдена на сайте РЖД.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Station “%@” was not found on the RZD website."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Станция «%@» не найдена на сайте РЖД."
           }
         }
       }
@@ -4269,6 +4882,23 @@
         }
       }
     },
+    "из кеша · обновлено ранее": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cached · updated earlier"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "из кеша · обновлено ранее"
+          }
+        }
+      }
+    },
     "лево": {
       "extractionState": "manual",
       "localizations": {
@@ -4287,6 +4917,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "min"
+          }
+        }
+      }
+    },
+    "онлайн": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "online"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "онлайн"
           }
         }
       }
@@ -4623,618 +5270,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "через %lld мин"
-          }
-        }
-      }
-    },
-    "Расписание РЖД": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RZD schedule"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Расписание РЖД"
-          }
-        }
-      }
-    },
-    "Онлайн-график РЖД": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RZD online timetable"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Онлайн-график РЖД"
-          }
-        }
-      }
-    },
-    "Показывается в экране нового рейса, когда есть сеть.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shown on the new trip screen when the network is available."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Показывается в экране нового рейса, когда есть сеть."
-          }
-        }
-      }
-    },
-    "Проверить подключение": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Test connection"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проверить подключение"
-          }
-        }
-      }
-    },
-    "Отправляет тестовый запрос расписания на сайт РЖД.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sends a test timetable request to the RZD website."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Отправляет тестовый запрос расписания на сайт РЖД."
-          }
-        }
-      }
-    },
-    "Данные с сайта РЖД. Без сети приложение работает по офлайн-графику.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Data from the RZD website. Without network the app uses the offline timetable."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Данные с сайта РЖД. Без сети приложение работает по офлайн-графику."
-          }
-        }
-      }
-    },
-    "Найдено %lld поездов · первый %@ %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld trains found · first %@ %@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Найдено %lld поездов · первый %@ %@"
-          }
-        }
-      }
-    },
-    "Поездов не найдено": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No trains found"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Поездов не найдено"
-          }
-        }
-      }
-    },
-    "Некорректный запрос к расписанию РЖД.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invalid request to the RZD timetable."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Некорректный запрос к расписанию РЖД."
-          }
-        }
-      }
-    },
-    "Станция «%@» не найдена на сайте РЖД.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Station “%@” was not found on the RZD website."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Станция «%@» не найдена на сайте РЖД."
-          }
-        }
-      }
-    },
-    "Сайт РЖД просит ввести капчу. Попробуйте позже.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The RZD website asks for a captcha. Try again later."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сайт РЖД просит ввести капчу. Попробуйте позже."
-          }
-        }
-      }
-    },
-    "Сайт РЖД отклонил запрос (%@).": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The RZD website rejected the request (%@)."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сайт РЖД отклонил запрос (%@)."
-          }
-        }
-      }
-    },
-    "Сайт РЖД ответил неожиданно. Попробуйте позже.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The RZD website returned an unexpected response. Try again later."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сайт РЖД ответил неожиданно. Попробуйте позже."
-          }
-        }
-      }
-    },
-    "Не удалось разобрать ответ РЖД.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not parse the RZD response."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удалось разобрать ответ РЖД."
-          }
-        }
-      }
-    },
-    "На эту дату поездов не найдено.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No trains found for this date."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На эту дату поездов не найдено."
-          }
-        }
-      }
-    },
-    "Нет подключения к интернету.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No internet connection."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Нет подключения к интернету."
-          }
-        }
-      }
-    },
-    "Сайт РЖД не ответил вовремя.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The RZD website did not respond in time."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сайт РЖД не ответил вовремя."
-          }
-        }
-      }
-    },
-    "Не удалось загрузить расписание РЖД.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not load the RZD timetable."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удалось загрузить расписание РЖД."
-          }
-        }
-      }
-    },
-    "Балаково": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Balakovo"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Балаково"
-          }
-        }
-      }
-    },
-    "Москва-Казанская": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Moscow-Kazanskaya"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Москва-Казанская"
-          }
-        }
-      }
-    },
-    "Поезда · РЖД": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trains · RZD"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Поезда · РЖД"
-          }
-        }
-      }
-    },
-    "онлайн": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "online"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "онлайн"
-          }
-        }
-      }
-    },
-    "РЖД не вернули поездов": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RZD returned no trains"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "РЖД не вернули поездов"
-          }
-        }
-      }
-    },
-    "Офлайн-график": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offline schedule"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Офлайн-график"
-          }
-        }
-      }
-    },
-    "из кеша · обновлено ранее": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "cached · updated earlier"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "из кеша · обновлено ранее"
-          }
-        }
-      }
-    },
-    "Повторить": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retry"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Повторить"
-          }
-        }
-      }
-    },
-    "Показан офлайн-график": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offline schedule shown"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Показан офлайн-график"
-          }
-        }
-      }
-    },
-    "+1 д": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+1 d"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+1 д"
-          }
-        }
-      }
-    },
-    "Не удалось собрать рейс по этому поезду": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not build a trip from this train"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удалось собрать рейс по этому поезду"
-          }
-        }
-      }
-    },
-    "%lld из %lld %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld of %lld %@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld из %lld %@"
-          }
-        }
-      }
-    },
-    "Все": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Все"
-          }
-        }
-      }
-    },
-    "Поезд или станция": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Train or station"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Поезд или станция"
-          }
-        }
-      }
-    },
-    "Средняя задержка %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Average delay %@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Средняя задержка %@"
-          }
-        }
-      }
-    },
-    "Сбросить фильтры": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reset filters"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сбросить фильтры"
-          }
-        }
-      }
-    },
-    "Очистить поиск": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear search"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Очистить поиск"
-          }
-        }
-      }
-    },
-    "С задержкой": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delayed"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "С задержкой"
           }
         }
       }

@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import WidgetKit
 import Core
@@ -40,6 +41,25 @@ enum QuietCards {
     static let textPrimary = Theme.Color.textPrimary
     static let textSecondary = Theme.Color.textSecondary
     static let textTertiary = Theme.Color.textTertiary
+}
+
+// MARK: - Accent from content
+
+/// Акцент Live Activity приезжает в `ContentState` строкой `#RRGGBB`, а не
+/// читается из App Group: у переподписанной сборки entitlement группы нет, и
+/// `Theme.Color.accent` в расширении молча откатывался к янтарю.
+extension Color {
+    /// `#RRGGBB` или `RRGGBB`. Невалидная строка — янтарь, чтобы баннер и
+    /// остров не остались без акцента.
+    init(hex hexString: String) {
+        var value = hexString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("#") { value.removeFirst() }
+        if value.count == 6, let rgb = UInt32(value, radix: 16) {
+            self.init(hex: rgb)
+        } else {
+            self.init(hex: 0xE3B267)
+        }
+    }
 }
 
 // MARK: - Background
@@ -183,10 +203,13 @@ struct LockDigitText: View {
 // MARK: - Progress
 
 /// Плоский трек: `track` + accent-заливка. Без градиентов.
+/// `accent` по умолчанию — палитра из App Group (виджеты); Live Activity
+/// передаёт цвет из контента.
 struct QuietProgressBar: View {
     let value: Double
     var height: CGFloat = 3
     var track: Color = QuietCards.borderSubtle
+    var accent: Color = QuietCards.accent
 
     var body: some View {
         GeometryReader { proxy in
@@ -194,7 +217,7 @@ struct QuietProgressBar: View {
                 Capsule()
                     .fill(track)
                 Capsule()
-                    .fill(QuietCards.accent)
+                    .fill(accent)
                     .frame(width: proxy.size.width * clamped)
                     .widgetAccentable()
             }
@@ -627,12 +650,15 @@ struct LockInlineView: View {
 struct DelayText: View {
     let minutes: Int
     var size: CGFloat = 11
+    /// Цвет раннего прибытия: в Live Activity — `onAccentHex` из контента,
+    /// у виджетов остаётся палитра из App Group.
+    var onAccent: Color = QuietCards.accentText
 
     var body: some View {
         if minutes != 0 {
             Text(minutes > 0 ? "+\(minutes)" : "\u{2212}\(abs(minutes))")
                 .font(.system(size: size, weight: .semibold).monospacedDigit())
-                .foregroundStyle(minutes > 0 ? QuietCards.error : QuietCards.accentText)
+                .foregroundStyle(minutes > 0 ? QuietCards.error : onAccent)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityLabel(
@@ -654,7 +680,7 @@ struct TripLiveActivityLockView: View {
         HStack(alignment: .top, spacing: 10) {
             // Линия по высоте контента: HStack растягивает её сам.
             Rectangle()
-                .fill(QuietCards.accent)
+                .fill(accent)
                 .frame(width: 3)
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                 .accessibilityHidden(true)
@@ -669,7 +695,7 @@ struct TripLiveActivityLockView: View {
 
                     Spacer(minLength: 0)
 
-                    DelayText(minutes: state.delayMinutes)
+                    DelayText(minutes: state.delayMinutes, onAccent: onAccent)
                 }
 
                 Text(state.stationName)
@@ -680,7 +706,7 @@ struct TripLiveActivityLockView: View {
 
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     // Ширина 104 под «1:02:33»: цифры не переезжают между обновлениями.
-                    DigitText(date: state.eventDate, slot: .banner, color: QuietCards.accent)
+                    DigitText(date: state.eventDate, slot: .banner, color: accent)
 
                     Text("прибытие \(TripFormat.clock(state.eventDate, in: .current))")
                         .font(.system(size: 11, weight: .regular).monospacedDigit())
@@ -692,7 +718,8 @@ struct TripLiveActivityLockView: View {
                 QuietProgressBar(
                     value: state.progress,
                     height: 2,
-                    track: QuietCards.track
+                    track: QuietCards.track,
+                    accent: accent
                 )
                 .padding(.top, 2)
             }
@@ -702,8 +729,16 @@ struct TripLiveActivityLockView: View {
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        // Кнопки системного действия на экране блокировки тоже в акценте рейса.
+        .activitySystemActionForegroundColor(accent)
         .accessibilityElement(children: .combine)
     }
+
+    /// Акцент из контента активности: не зависит от App Group и entitlement.
+    private var accent: Color { Color(hex: state.accentHex) }
+
+    /// Подпись на акцентной заливке (раннее прибытие), тоже из контента.
+    private var onAccent: Color { Color(hex: state.onAccentHex) }
 
     /// Подпись фазы: приходит из приложения на выбранном языке.
     /// `nil` (активность старой версии) — подпись по фазе.
