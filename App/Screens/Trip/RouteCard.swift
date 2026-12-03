@@ -171,10 +171,10 @@ struct RouteCard: View {
             station: row,
             isCurrent: index == runtime.currentIndex,
             isNext: index == runtime.nextIndex,
+            isJustPassed: index == justPassedIndex,
             isFirst: isFirst,
             isLast: isLast,
             distanceKilometres: distances[row.station.id],
-            countdown: isHighlighted(index: index) ? runtime.countdown : nil,
             showsSeparator: showsSeparator
         )
         .id(row.id)
@@ -200,11 +200,6 @@ struct RouteCard: View {
         .onAppear {
             reveal(row.id, index: position)
         }
-    }
-
-    /// Текущая или следующая станция — единственные, где нужен обратный отсчёт.
-    private func isHighlighted(index: Int) -> Bool {
-        index == runtime.currentIndex || index == runtime.nextIndex
     }
 
     private func reveal(_ id: UUID, index: Int) {

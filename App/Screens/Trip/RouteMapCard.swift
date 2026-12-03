@@ -615,6 +615,17 @@ enum RouteMapComposer {
     /// спокойные изгибы, но не «срезают» маршрут.
     private static let smoothingPasses = 2
 
+    /// Каким шагом уплотняем путь перед сглаживанием, км. Chaikin срезает угол
+    /// пропорционально длине соседних звеньев: на стокилометровом перегоне
+    /// сглаживание увело бы линию от точек станций на десяток километров.
+    /// После уплотнения закругление выходит радиусом в несколько километров —
+    /// угол мягкий, а точки станций остаются на линии.
+    private static let smoothingStepKilometres: Double = 15
+
+    /// Потолок числа вершин перед сглаживанием: очень длинный маршрут не должен
+    /// раздувать полилинию, поэтому шаг на нём растёт.
+    private static let maxSmoothingVertices = 300
+
     /// Куски для рисования со сглаженными углами и целая линия для подложки.
     ///
     /// Половины режутся по настоящему пути и сглаживаются по отдельности:
@@ -626,8 +637,8 @@ enum RouteMapComposer {
         passed: [Coordinate],
         remaining: [Coordinate]
     ) -> (path: [Coordinate], passed: [Coordinate], remaining: [Coordinate]) {
-        let drawPassed = RouteGeometry.chaikin(passed, iterations: smoothingPasses)
-        let drawRemaining = RouteGeometry.chaikin(remaining, iterations: smoothingPasses)
+        let drawPassed = RouteGeometry.chaikin(densified(passed), iterations: smoothingPasses)
+        let drawRemaining = RouteGeometry.chaikin(densified(remaining), iterations: smoothingPasses)
 
         var path = drawPassed
         var overlap = 0
@@ -637,6 +648,37 @@ enum RouteMapComposer {
         path.append(contentsOf: drawRemaining.dropFirst(overlap))
 
         return (path: path, passed: drawPassed, remaining: drawRemaining)
+    }
+
+    /// Путь с промежуточными вершинами не реже чем через `smoothingStepKilometres`.
+    /// Исходные вершины остаются на месте, добавляются только точки между ними.
+    private static func densified(_ path: [Coordinate]) -> [Coordinate] {
+        guard path.count > 1 else { return path }
+        let total = RouteGeometry.totalKilometres(path)
+        guard total > 0 else { return path }
+
+        let step = max(smoothingStepKilometres, total / Double(maxSmoothingVertices))
+        var result: [Coordinate] = []
+        result.reserveCapacity(maxSmoothingVertices * 2)
+        result.append(path[0])
+
+        for index in 1..<path.count {
+            let from = path[index - 1]
+            let to = path[index]
+            let segment = RouteGeometry.distanceKilometres(from, to)
+            let pieces = max(1, Int((segment / step).rounded(.up)))
+            for piece in 1..<pieces {
+                result.append(
+                    RouteGeometry.interpolate(
+                        from,
+                        to,
+                        fraction: Double(piece) / Double(pieces)
+                    )
+                )
+            }
+            result.append(to)
+        }
+        return result
     }
 
     /// Доля пути, на которой лежит точка (по проекции на полилинию).
@@ -1507,9 +1549,12 @@ private typealias Line = RouteMapLine
 
 final class RoutePolylineRenderer: MKPolylineRenderer {
     /// Круглые концы и стыки вместо срезанных: линия читается как путь, а не как отрезок.
+    /// `miterLimit = 1` — страховка: со сглаженной геометрией острых «шипов» на
+    /// стыках быть не должно, а если появятся, они не вылезут за линию.
     func rounded() -> RoutePolylineRenderer {
         lineCap = .round
         lineJoin = .round
+        miterLimit = 1
         return self
     }
 }

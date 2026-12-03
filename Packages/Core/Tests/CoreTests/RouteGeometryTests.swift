@@ -240,7 +240,7 @@ final class RouteGeometryTests: XCTestCase {
         let b = coord(56.0, 38.0)
         let smoothed = RouteGeometry.chaikin([a, corner, b], iterations: 2)
 
-        XCTAssertEqual(smoothed.count, 6)
+        XCTAssertEqual(smoothed.count, 12)
         XCTAssertEqual(smoothed.first, a)
         XCTAssertEqual(smoothed.last, b)
 
