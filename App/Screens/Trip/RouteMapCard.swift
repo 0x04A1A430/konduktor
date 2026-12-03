@@ -106,6 +106,9 @@ struct RouteMapSnapshot {
     let stationFractions: [Double?]
     let countdown: TimeInterval?
     let isSimplified: Bool
+    /// Хотя бы одна станция стоит дальше `RouteMapComposer.maxOffRouteKilometres`
+    /// от нарисованной линии: её точка и подпись не рисуются вовсе.
+    let hasApproximateStations: Bool
     /// Сколько перегонов выкинуто из рисунка. Разрывов больше нет — поле
     /// осталось ради полноэкранной шапки и всегда 0.
     let gapCount: Int
@@ -115,8 +118,9 @@ struct RouteMapSnapshot {
     /// Камера по умолчанию: текущий перегон, а не весь маршрут.
     var cameraRect: MKMapRect? { segmentRect ?? wholeRect }
 
-    /// Линия приблизительная: прямые между станциями или переставленные точки.
-    var isApproximate: Bool { isSimplified || gapCount > 0 }
+    /// Линия приблизительная: прямые между станциями, переставленные точки или
+    /// станции, ушедшие от линии на десятки километров.
+    var isApproximate: Bool { isSimplified || gapCount > 0 || hasApproximateStations }
 }
 
 // MARK: - Composer
@@ -129,6 +133,16 @@ enum RouteMapComposer {
     /// переставляем между соседями — линия остаётся непрерывной.
     static let maxHopKilometres: Double = 200
 
+    /// Станция дальше этого от нарисованной линии — координата битая (одноимённая
+    /// станция из другого региона или плохая интерполяция). Её точку и подпись не
+    /// рисуем: пин «уезжал» на край карты, в сторону от маршрута.
+    static let maxOffRouteKilometres: Double = 25
+
+    /// Какая доля хорды должна быть «пустой», чтобы станцию считать шипом.
+    /// Настоящие изгибы так не выглядят: у Саратов-1 на Сухой Карабулак→Татищево
+    /// 27 км — это 30 % от хорды в 88 км, то есть город, а не опечатка.
+    static let spikeDeviationRatio: Double = 0.35
+
     static func snapshot(
         runtime: TripRuntime,
         path: RoutePath?,
@@ -138,6 +152,7 @@ enum RouteMapComposer {
         let geometry = repairedRoute(runtime: runtime, route: route)
         let points = geometry.points
         let fractions = geometry.fractions
+        let offRoute = geometry.offRouteKilometres
 
         // Линия непрерывна: битые точки переставлены в `repairedRoute`,
         // поэтому весь путь рисуется одним куском и разрывов нет.
@@ -145,7 +160,11 @@ enum RouteMapComposer {
 
         // Позиция считается по нынешнему перегону, а не по прогрессу всего
         // маршрута: иначе задержка и перегоны разной длины уводят точку.
-        let travelled = trainFraction(runtime: runtime, fractions: fractions)
+        let travelled = trainFraction(
+            runtime: runtime,
+            fractions: fractions,
+            offRouteKilometres: offRoute
+        )
 
         let train = coordinate(at: travelled, on: points)
 
@@ -171,8 +190,15 @@ enum RouteMapComposer {
         )
 
         var pins: [RouteMapPin] = []
+        var hasApproximateStations = false
         for index in runtime.trip.stations.indices {
             guard fractions.indices.contains(index), let fraction = fractions[index] else { continue }
+            // Станция далеко от линии: её точка встала бы в стороне от маршрута.
+            // Флаг ставим до фильтра по scope — он про поездку, а не про карточку.
+            if isOffRoute(index, offRouteKilometres: offRoute) {
+                hasApproximateStations = true
+                continue
+            }
             guard let point = coordinate(at: fraction, on: points) else { continue }
             if scope == .essential, !essential.contains(index) { continue }
             let station = runtime.trip.stations[index]
@@ -213,6 +239,7 @@ enum RouteMapComposer {
             stationFractions: fractions,
             countdown: runtime.countdown,
             isSimplified: route.isSimplified || geometry.repairedCount > 0,
+            hasApproximateStations: hasApproximateStations,
             gapCount: layout.gapCount
         )
     }
@@ -224,6 +251,9 @@ enum RouteMapComposer {
     private struct RepairedRoute {
         let points: [Coordinate]
         let fractions: [Double?]
+        /// Насколько координата станции врёт относительно нарисованной линии, км.
+        /// `nil` — координаты нет.
+        let offRouteKilometres: [Double?]
         let repairedCount: Int
     }
 
@@ -258,10 +288,12 @@ enum RouteMapComposer {
             cursor += 1
         }
 
-        // Прямая по станциям: вершины пути — это и есть станции, второй проход
-        // не нужен. Готовая геометрия (бандл, сеть) чинится по своим вершинам.
+        // Прямая по станциям: вершины пути — это и есть станции (уже без шипов),
+        // второй проход не нужен. Готовая геометрия (бандл, сеть) чинится по
+        // своим вершинам, станции к ней только проецируются.
+        let straightFromStations = route.isSimplified && compact.count == route.points.count
         let fixedPath: RouteGeometry.SanitizedPath
-        if route.isSimplified, compact.count == route.points.count {
+        if straightFromStations {
             fixedPath = fixedStations
         } else {
             fixedPath = RouteGeometry.sanitize(
@@ -270,15 +302,26 @@ enum RouteMapComposer {
             )
         }
 
-        let points = fixedPath.points
-        let repairedCount = max(fixedStations.repairedIndices.count, fixedPath.repairedIndices.count)
+        // Шипы: станция торчит вбок от хорды соседей. На данных без реальной
+        // полилинии (линия идёт по станциям) именно она и даёт «следующая
+        // остановка ушла на 150 км в сторону».
+        let spikes = repairChordSpikes(coordinates: stationCoordinates, weights: weights)
+        let effective = spikes.coordinates
+
+        let points = straightFromStations
+            ? effective.compactMap { $0 }
+            : fixedPath.points
+        let repairedCount = max(
+            max(fixedStations.repairedIndices.count, fixedPath.repairedIndices.count),
+            spikes.spikeIndices.count
+        )
 
         let fractions: [Double?]
         if repairedCount > 0 {
             // Доли считаем по переставленным координатам: проекция битой точки
             // на путь увела бы пин в чужой конец маршрута.
             let total = RouteGeometry.totalKilometres(points)
-            fractions = stationCoordinates.map { coordinate -> Double? in
+            fractions = effective.map { coordinate -> Double? in
                 guard let coordinate else { return nil }
                 return fraction(of: coordinate, on: points, totalKilometres: total)
             }
@@ -286,11 +329,102 @@ enum RouteMapComposer {
             fractions = RouteGeometry.fractions(of: stations, on: points)
         }
 
+        // Страховка: станция, которую починить не удалось, но которая всё равно
+        // далеко от линии, точкой не рисуется. Переставленные шипы не меряем:
+        // они уже лежат на хорде, и их подпись терять незачем.
+        var offRouteKilometres = [Double?](repeating: nil, count: effective.count)
+        for index in effective.indices where !spikes.spikeIndices.contains(index) {
+            guard let coordinate = effective[index],
+                  let projection = RouteGeometry.project(coordinate, onto: points) else { continue }
+            offRouteKilometres[index] = projection.distanceMeters / 1000
+        }
+
         return RepairedRoute(
             points: points,
             fractions: fractions,
+            offRouteKilometres: offRouteKilometres,
             repairedCount: repairedCount
         )
+    }
+
+    // MARK: Chord spikes
+
+    /// Точки станций после выправления шипов.
+    private struct ChordSpikes {
+        let coordinates: [Coordinate?]
+        /// Станции, которые пришлось положить на хорду соседей.
+        let spikeIndices: [Int]
+    }
+
+    /// Станция, торчащая вбок от хорды соседей, ломает линию сильнее, чем даёт
+    /// настоящая география: пин уезжает в сторону, и следующая остановка
+    /// кажется ушедшей на сотню километров. Такую точку кладём на хорду между
+    /// соседями — по времени расписания, чтобы темп совпал с таймингом.
+    ///
+    /// Тест относительный: `deviation > spikeDeviationRatio * chordLength`
+    /// оставляет настоящие изгибы. Первую и последнюю станции не двигаем (у них
+    /// один сосед), станции без координат у соседей пропускаем.
+    private static func repairChordSpikes(
+        coordinates: [Coordinate?],
+        weights: [Double]
+    ) -> ChordSpikes {
+        guard coordinates.count >= 3 else {
+            return ChordSpikes(coordinates: coordinates, spikeIndices: [])
+        }
+
+        var result = coordinates
+        var spikeIndices: [Int] = []
+
+        // Два прохода: сдвинутая точка меняет хорды соседей, поэтому следующий
+        // шип меряется уже по подправленной линии.
+        for _ in 0..<2 {
+            for index in 1..<(result.count - 1) {
+                guard let point = result[index],
+                      let previous = result[index - 1],
+                      let next = result[index + 1] else { continue }
+
+                let chord = RouteGeometry.distanceKilometres(previous, next)
+                guard chord > 0 else { continue }
+
+                let deviation = deviationKilometres(point, from: previous, to: next)
+                guard deviation > maxOffRouteKilometres,
+                      deviation > chord * spikeDeviationRatio else { continue }
+
+                result[index] = RouteGeometry.interpolate(
+                    previous,
+                    next,
+                    fraction: scheduleFraction(index: index, weights: weights)
+                )
+                spikeIndices.append(index)
+            }
+        }
+
+        return ChordSpikes(coordinates: result, spikeIndices: spikeIndices)
+    }
+
+    /// Расстояние от точки до хорды соседей, км.
+    private static func deviationKilometres(
+        _ point: Coordinate,
+        from previous: Coordinate,
+        to next: Coordinate
+    ) -> Double {
+        guard let projection = RouteGeometry.project(point, onto: [previous, next]) else {
+            return 0
+        }
+        return projection.distanceMeters / 1000
+    }
+
+    /// Доля по времени расписания между соседями: длинные стоянки не должны
+    /// притягивать точку к одной из станций. Без времён — середина хорды.
+    private static func scheduleFraction(index: Int, weights: [Double]) -> Double {
+        guard weights.indices.contains(index - 1),
+              weights.indices.contains(index),
+              weights.indices.contains(index + 1) else { return 0.5 }
+
+        let from = weights[index - 1]
+        let to = weights[index + 1]
+        guard to > from else { return 0.5 }
+        return min(1, max(0, (weights[index] - from) / (to - from)))
     }
 
     /// Минуты от начала поездки — вес точки при починке. Без времени шагаем на
@@ -326,7 +460,8 @@ enum RouteMapComposer {
     /// перегон всегда есть по чему провести — честное время работает везде.
     static func trainFraction(
         runtime: TripRuntime,
-        fractions: [Double?]
+        fractions: [Double?],
+        offRouteKilometres: [Double?] = []
     ) -> Double {
         let stations = runtime.trip.stations
 
@@ -346,9 +481,17 @@ enum RouteMapComposer {
               next != current,
               stations.indices.contains(next),
               fractions.indices.contains(next),
-              let to = fractions[next] else {
+              let nextFraction = fractions[next] else {
             return from
         }
+
+        // Доля следующей станции — всегда проекция на линию (её считает
+        // `repairedRoute`), даже если координата ушла на сотню километров:
+        // поезд идёт по нарисованному пути, а не к сырой точке. Битая станция
+        // могла спроецироваться позади поезда — тогда он ждёт её на месте,
+        // а не пятится назад.
+        let nextIsOffRoute = isOffRoute(next, offRouteKilometres: offRouteKilometres)
+        let to = nextIsOffRoute ? max(nextFraction, from) : nextFraction
 
         guard let departedAt = departureTime(runtime, at: current),
               let arrivesAt = arrivalTime(runtime, at: next),
@@ -360,6 +503,13 @@ enum RouteMapComposer {
         let duration = arrivesAt.timeIntervalSince(departedAt)
         let time = min(max(elapsed / duration, 0), 1)
         return from + (to - from) * time
+    }
+
+    /// Станция стоит дальше `maxOffRouteKilometres` от линии — координата битая.
+    private static func isOffRoute(_ index: Int, offRouteKilometres: [Double?]) -> Bool {
+        guard offRouteKilometres.indices.contains(index),
+              let offset = offRouteKilometres[index] else { return false }
+        return offset > maxOffRouteKilometres
     }
 
     /// Времена уже со сдвигом задержки — берём их из runtime, не из расписания.
