@@ -82,6 +82,7 @@ targets:
     sources:
       - path: Widget
       - path: Shared
+      - path: App/Resources/Localizable.xcstrings
     info:
       path: Widget/Info.plist
       properties:

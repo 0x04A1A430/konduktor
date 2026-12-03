@@ -42,6 +42,9 @@ public struct TripActivityAttributes: ActivityAttributes {
         /// Фаза кодом. Опциональна: активности, сохранённые прошлой версией
         /// приложения, декодируются без неё (`nil` → «ДО ПРИБЫТИЯ»).
         public var phase: Phase?
+        /// Подпись фазы капсом на языке приложения: «ДО ПРИБЫТИЯ» / «TO ARRIVAL».
+        /// Опциональна для обратной совместимости со старыми активностями.
+        public var caption: String?
 
         public init(
             stationName: String,
@@ -50,7 +53,8 @@ public struct TripActivityAttributes: ActivityAttributes {
             delayMinutes: Int,
             progress: Double,
             phaseLabel: String,
-            phase: Phase? = nil
+            phase: Phase? = nil,
+            caption: String? = nil
         ) {
             self.stationName = stationName
             self.eventDate = eventDate
@@ -59,6 +63,7 @@ public struct TripActivityAttributes: ActivityAttributes {
             self.progress = progress
             self.phaseLabel = phaseLabel
             self.phase = phase
+            self.caption = caption
         }
     }
 

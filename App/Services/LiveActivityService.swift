@@ -220,7 +220,8 @@ final class LiveActivityService {
             delayMinutes: delayMinutes,
             progress: min(max(runtime.progress, 0), 1),
             phaseLabel: phaseLabel(for: runtime.phase),
-            phase: phase(for: runtime.phase)
+            phase: phase(for: runtime.phase),
+            caption: caption(for: runtime.phase)
         )
     }
 
@@ -253,17 +254,39 @@ final class LiveActivityService {
         }
     }
 
-    @available(iOS 16.2, *)
+    /// Язык приложения: выбранный в настройках, иначе системный.
+    private static var isRussian: Bool {
+        switch UserDefaults.standard.string(forKey: StorageKey.language) ?? AppLanguage.system.rawValue {
+        case AppLanguage.ru.rawValue: return true
+        case AppLanguage.en.rawValue: return false
+        default: return Locale.preferredLanguages.first?.hasPrefix("ru") ?? true
+        }
+    }
+
     private static func phaseLabel(for phase: TripPhase) -> String {
-        switch phase {
-        case .beforeDeparture:
-            return "До отправления"
-        case .inTransit:
-            return "В пути"
-        case .dwelling:
-            return "Стоянка"
-        case .finished:
-            return "Рейс завершён"
+        switch (phase, isRussian) {
+        case (.beforeDeparture, true): return "До отправления"
+        case (.inTransit, true): return "В пути"
+        case (.dwelling, true): return "Стоянка"
+        case (.finished, true): return "Рейс завершён"
+        case (.beforeDeparture, false): return "Before departure"
+        case (.inTransit, false): return "En route"
+        case (.dwelling, false): return "Stop"
+        case (.finished, false): return "Trip finished"
+        }
+    }
+
+    /// Подпись капсом для экрана блокировки и острова.
+    private static func caption(for phase: TripPhase) -> String {
+        switch (phase, isRussian) {
+        case (.beforeDeparture, true): return "ДО ОТПРАВЛЕНИЯ"
+        case (.inTransit, true): return "ДО ПРИБЫТИЯ"
+        case (.dwelling, true): return "СТОЯНКА"
+        case (.finished, true): return "РЕЙС ЗАВЕРШЁН"
+        case (.beforeDeparture, false): return "TO DEPARTURE"
+        case (.inTransit, false): return "TO ARRIVAL"
+        case (.dwelling, false): return "STOP"
+        case (.finished, false): return "TRIP FINISHED"
         }
     }
 }

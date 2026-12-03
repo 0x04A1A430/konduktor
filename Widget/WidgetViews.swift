@@ -705,8 +705,10 @@ struct TripLiveActivityLockView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Подпись фазы. `nil` (старая сохранённая активность) — как в пути.
-    private var caption: LocalizedStringKey {
+    /// Подпись фазы: приходит из приложения на выбранном языке.
+    /// `nil` (активность старой версии) — подпись по фазе.
+    private var caption: String {
+        if let caption = state.caption, !caption.isEmpty { return caption }
         switch state.phase {
         case .some(.dwelling): return "СТОЯНКА"
         case .some(.finished): return "РЕЙС ЗАВЕРШЁН"

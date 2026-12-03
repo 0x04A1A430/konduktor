@@ -8,6 +8,10 @@ private enum StationSheetMetrics {
     static let timeFont = Font.system(size: 26, weight: .semibold).monospacedDigit()
     /// Плановое время, когда оно перечёркнуто задержкой.
     static let plannedFont = Theme.Typo.data
+    static let captionHeight: CGFloat = 14
+    static let plannedHeight: CGFloat = 16
+    static let actualHeight: CGFloat = 34
+    static let timeSpacing: CGFloat = 2
     /// Трек сегментов: 36 pt, выбранный сегмент внутри.
     static let segmentHeight: CGFloat = 36
     static let segmentInset: CGFloat = 2
@@ -93,21 +97,34 @@ struct StationSheet: View {
                 noteSection
 
                 reminderRow
-
-                Button("Готово") {
-                    save()
-                }
-                .buttonStyle(PrimaryButton())
-                .padding(.top, Theme.Space.s)
             }
             .padding(.horizontal, Theme.Space.xl)
             .padding(.top, Theme.Space.l)
-            .padding(.bottom, Theme.Space.xxl)
+            .padding(.bottom, Theme.Space.l)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .scrollIndicators(.hidden)
         .background(Theme.Color.sheet.ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .sheetBackground()
+    }
+
+    /// Кнопка всегда на виду, даже в половинном детенте: контент скроллится под ней.
+    private var footer: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Theme.Color.borderSubtle)
+                .frame(height: Theme.Metric.hairline)
+
+            Button("Готово") {
+                save()
+            }
+            .buttonStyle(PrimaryButton())
+            .padding(.horizontal, Theme.Space.xl)
+            .padding(.top, Theme.Space.m)
+            .padding(.bottom, Theme.Space.m)
+        }
+        .background(Theme.Color.sheet)
     }
 
     // MARK: Header
@@ -156,41 +173,35 @@ struct StationSheet: View {
 
     private func timeColumn(title: String, planned: Date?, actual: Date?) -> some View {
         let showShift = isDelayed && actual != nil && planned != actual
+        let plannedText = (showShift ? planned : nil).map(clock) ?? " "
+        let actualColor = actual == nil
+            ? Theme.Color.textTertiary
+            : (showShift ? Theme.Color.late : Theme.Color.textPrimary)
 
-        return VStack(alignment: .leading, spacing: Theme.Space.xs) {
+        return VStack(alignment: .leading, spacing: StationSheetMetrics.timeSpacing) {
             Text(LocalizedStringKey(title))
                 .font(Theme.Typo.caption)
                 .foregroundStyle(Theme.Color.textTertiary)
                 .lineLimit(1)
+                .frame(height: StationSheetMetrics.captionHeight, alignment: .leading)
 
-            if let actual {
-                if showShift, let planned {
-                    Text(clock(planned))
-                        .font(StationSheetMetrics.plannedFont)
-                        .foregroundStyle(Theme.Color.textTertiary)
-                        .strikethrough(true, color: Theme.Color.textTertiary)
-                        .lineLimit(1)
+            // Слот планового времени есть всегда, иначе колонки разъезжаются по базовой линии.
+            Text(plannedText)
+                .font(StationSheetMetrics.plannedFont)
+                .foregroundStyle(Theme.Color.textTertiary)
+                .strikethrough(showShift, color: Theme.Color.textTertiary)
+                .lineLimit(1)
+                .frame(height: StationSheetMetrics.plannedHeight, alignment: .leading)
 
-                    Text(clock(actual))
-                        .font(StationSheetMetrics.timeFont)
-                        .foregroundStyle(Theme.Color.late)
-                        .lineLimit(1)
-                } else {
-                    Text(clock(actual))
-                        .font(StationSheetMetrics.timeFont)
-                        .foregroundStyle(Theme.Color.textPrimary)
-                        .lineLimit(1)
-                }
-            } else {
-                Text("—")
-                    .font(StationSheetMetrics.timeFont)
-                    .foregroundStyle(Theme.Color.textTertiary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 0)
+            Text(actual.map(clock) ?? "—")
+                .font(StationSheetMetrics.timeFont)
+                .foregroundStyle(actualColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(height: StationSheetMetrics.actualHeight, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, Theme.Space.m)
     }
 
     // MARK: Platform
