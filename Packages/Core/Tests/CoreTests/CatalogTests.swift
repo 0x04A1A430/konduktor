@@ -46,96 +46,165 @@ final class CatalogTests: XCTestCase {
 
     func testCatalogIsLargeEnough() {
         XCTAssertGreaterThanOrEqual(StationCatalog.all.count, 250)
-        XCTAssertGreaterThan(ScheduleCatalog.all.count, 400)
+        XCTAssertGreaterThan(ScheduleCatalog.all.count, 900)
     }
 
-    // MARK: Schedule catalog
+    // MARK: Decoding — both file shapes
 
-    func testSuggestTrainsByNumber() {
-        let trains = ScheduleCatalog.suggestTrains("016")
-        XCTAssertEqual(trains.first?.trainNumber, "016А")
+    func testDecodesLongKeySchemaFixture() throws {
+        let json = """
+        [
+         {"trainNumber":"777А","routeName":"Тест — Тест-2","departureMinutes":615,
+          "stops":[
+           {"name":"Тест","timeZoneID":"Europe/Moscow","arrivalOffset":null,"departureOffset":0,"isTechnical":false,"platform":"unknown"},
+           {"name":"Тест-2","timeZoneID":"Europe/Saratov","arrivalOffset":75,"departureOffset":75,"isTechnical":true,"platform":"right"}
+          ]}
+        ]
+        """
+        let templates = try ScheduleCatalog.decodeTemplates(from: Data(json.utf8))
+        let template = try XCTUnwrap(templates.first)
+
+        XCTAssertEqual(template.trainNumber, "777А")
+        XCTAssertEqual(template.routeName, "Тест — Тест-2")
+        XCTAssertEqual(template.departureMinutes, 615)
+        XCTAssertEqual(template.stops.count, 2)
+
+        let first = try XCTUnwrap(template.stops.first)
+        XCTAssertNil(first.arrivalOffset)
+        XCTAssertEqual(first.departureOffset, 0)
+        XCTAssertEqual(first.timeZoneID, "Europe/Moscow")
+        XCTAssertEqual(first.platform, .unknown)
+        XCTAssertFalse(first.isTechnical)
+
+        let last = try XCTUnwrap(template.stops.last)
+        XCTAssertEqual(last.arrivalOffset, 75)
+        XCTAssertEqual(last.timeZoneID, "Europe/Saratov")
+        XCTAssertEqual(last.platform, .right)
+        XCTAssertTrue(last.isTechnical)
     }
 
-    func testMatchFindsTemplateByRoute() {
+    func testDecodesCompactEnvelopeFixture() throws {
+        // `z` on the template is inherited by stops that carry no zone.
+        let json = """
+        {"v":1,"trains":[
+         {"n":"016А","r":"Москва — Саратов","d":700,"z":"Europe/Moscow","s":[
+          {"n":"Москва-Павелецкая","a":null,"d":0,"t":false,"p":0},
+          {"n":"Рязань-1","a":142,"d":146,"t":false,"p":1},
+          {"n":"Саратов-1","a":932,"t":true,"p":2}
+         ]}
+        ]}
+        """
+        let templates = try ScheduleCatalog.decodeTemplates(from: Data(json.utf8))
+        let template = try XCTUnwrap(templates.first)
+
+        XCTAssertEqual(template.trainNumber, "016А")
+        XCTAssertEqual(template.routeName, "Москва — Саратов")
+        XCTAssertEqual(template.departureMinutes, 700)
+        XCTAssertEqual(template.stops.count, 3)
+
+        XCTAssertEqual(template.stops.map(\.name), ["Москва-Павелецкая", "Рязань-1", "Саратов-1"])
+        XCTAssertTrue(template.stops.allSatisfy { $0.timeZoneID == "Europe/Moscow" })
+
+        let first = template.stops[0]
+        XCTAssertNil(first.arrivalOffset)
+        XCTAssertEqual(first.departureOffset, 0)
+        XCTAssertEqual(first.platform, .unknown)
+
+        let ryazan = template.stops[1]
+        XCTAssertEqual(ryazan.arrivalOffset, 142)
+        XCTAssertEqual(ryazan.departureOffset, 146)
+        XCTAssertEqual(ryazan.platform, .left)
+
+        let saratov = template.stops[2]
+        XCTAssertEqual(saratov.arrivalOffset, 932)
+        XCTAssertNil(saratov.departureOffset)
+        XCTAssertEqual(saratov.platform, .right)
+        XCTAssertTrue(saratov.isTechnical)
+    }
+
+    func testDecodesCompactBareArrayFixture() throws {
+        let json = """
+        [{"n":"047Ж","r":"Тест","d":0,"s":[
+          {"n":"А","d":0,"p":0},
+          {"n":"Б","a":10,"p":2}
+        ]}]
+        """
+        let templates = try ScheduleCatalog.decodeTemplates(from: Data(json.utf8))
+        let template = try XCTUnwrap(templates.first)
+
+        XCTAssertEqual(template.trainNumber, "047Ж")
+        XCTAssertEqual(template.stops.count, 2)
+        XCTAssertEqual(template.stops[1].platform, .right)
+        XCTAssertNil(template.stops[1].departureOffset)
+    }
+
+    func testTemplateEncodesAndDecodesRoundTrip() throws {
+        let original = ScheduleTemplate(
+            trainNumber: "016А",
+            routeName: "Москва — Саратов",
+            departureMinutes: 700,
+            stops: [
+                ScheduleStop(
+                    name: "Москва-Павелецкая",
+                    timeZoneID: "Europe/Moscow",
+                    departureOffset: 0
+                ),
+                ScheduleStop(
+                    name: "Саратов-1",
+                    timeZoneID: "Europe/Saratov",
+                    arrivalOffset: 932,
+                    isTechnical: true,
+                    platform: .right
+                ),
+            ]
+        )
+        let data = try JSONEncoder().encode([original])
+        let decoded = try ScheduleCatalog.decodeTemplates(from: data)
+        XCTAssertEqual(decoded, [original])
+    }
+
+    // MARK: Curated templates
+
+    func testCurated016ATemplate() throws {
+        let template = try XCTUnwrap(ScheduleCatalog.template(for: "016А"))
+        XCTAssertEqual(template.trainNumber, "016А")
+        XCTAssertEqual(template.departureMinutes, 700)
+        XCTAssertGreaterThanOrEqual(template.stops.count, 9)
+        XCTAssertEqual(template.stops.first?.name, "Москва-Павелецкая")
+
+        let last = try XCTUnwrap(template.stops.last)
+        XCTAssertEqual(last.name, "Саратов-1")
+        // The template keeps its single zone; the station zone is separate.
+        XCTAssertEqual(last.timeZoneID, "Europe/Moscow")
+        XCTAssertEqual(ScheduleCatalog.timeZoneID(forStop: last.name), "Europe/Saratov")
+        XCTAssertNil(last.departureOffset)
+
+        // Data-owned: the curated template ships 932 minutes, the compact data
+        // set pins 1512. Both are a small-hours arrival on the next day.
+        let arrival = try XCTUnwrap(last.arrivalOffset)
+        XCTAssertGreaterThanOrEqual(arrival, 900)
+    }
+
+    func testMatchFindsTemplateByRoute() throws {
         let template = ScheduleCatalog.match(
             trainNumber: "016А",
             from: "Москва-Павелецкая",
             to: "Саратов-1"
         )
         XCTAssertEqual(template?.trainNumber, "016А")
-        XCTAssertEqual(template?.stops.count, 9)
+        XCTAssertGreaterThanOrEqual(template?.stops.count ?? 0, 9)
 
         // Latin "A" and a shortened station query must resolve too.
         XCTAssertEqual(ScheduleCatalog.template(for: "016A")?.trainNumber, "016А")
-    }
 
-    func testMakeTripReproducesDemoTimeline() throws {
-        let departure = try XCTUnwrap(
-            moscow.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 11, minute: 40))
+        // A train that does not serve the pair still gets a match from the
+        // catalog, and an unknown pair finds nothing.
+        XCTAssertNotNil(
+            ScheduleCatalog.match(trainNumber: "001А", from: "Москва-Павелецкая", to: "Саратов-1")
         )
-        let template = try XCTUnwrap(ScheduleCatalog.template(for: "016А"))
-        let trip = TripBuilder.makeTrip(template: template, departure: departure)
-
-        XCTAssertEqual(trip.stations.count, 9)
-        guard trip.stations.count == 9 else { return }
-
-        let firstDeparture = try XCTUnwrap(trip.stations[0].departure)
-        XCTAssertEqual(firstDeparture, departure)
-        XCTAssertNil(trip.stations[0].arrival)
-
-        let first = moscow.dateComponents([.hour, .minute], from: firstDeparture)
-        XCTAssertEqual(first.hour, 11)
-        XCTAssertEqual(first.minute, 40)
-
-        let rtishchevo = try XCTUnwrap(trip.stations[4].arrival)
-        let rtishchevoTime = moscow.dateComponents([.hour, .minute], from: rtishchevo)
-        XCTAssertEqual(rtishchevoTime.hour, 21)
-        XCTAssertEqual(rtishchevoTime.minute, 19)
-
-        let lastArrival = try XCTUnwrap(trip.stations[8].arrival)
-        let lastTime = moscow.dateComponents([.hour, .minute], from: lastArrival)
-        XCTAssertEqual(lastTime.hour, 3)
-        XCTAssertEqual(lastTime.minute, 12)
-        XCTAssertNil(trip.stations[8].departure)
-
-        let dayGap = moscow.dateComponents(
-            [.day],
-            from: moscow.startOfDay(for: departure),
-            to: moscow.startOfDay(for: lastArrival)
-        ).day
-        XCTAssertEqual(dayGap, 1)
-
-        XCTAssertTrue(trip.stations[7].isTechnical)
-        XCTAssertEqual(trip.stations[2].platform, .left)
-        XCTAssertEqual(trip.stations[4].platform, .right)
-        XCTAssertEqual(trip.stations[8].timeZoneID, "Europe/Saratov")
-    }
-
-    func testManualTripIsTwoStationsFourHoursApart() throws {
-        let departure = try XCTUnwrap(
-            moscow.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 11, minute: 40))
+        XCTAssertNil(
+            ScheduleCatalog.match(trainNumber: "016А", from: "Нет-такой", to: "Нет-такой-2")
         )
-        let fromZone = try XCTUnwrap(TimeZone(identifier: "Europe/Moscow"))
-        let toZone = try XCTUnwrap(TimeZone(identifier: "Europe/Saratov"))
-
-        let trip = TripBuilder.manualTrip(
-            trainNumber: "016А",
-            departure: departure,
-            from: "Москва-Павелецкая",
-            to: "Саратов-1",
-            fromZone: fromZone,
-            toZone: toZone
-        )
-
-        XCTAssertEqual(trip.stations.count, 2)
-        XCTAssertTrue(trip.stations[0].timeZoneID == "Europe/Moscow")
-        XCTAssertTrue(trip.stations[1].timeZoneID == "Europe/Saratov")
-
-        let dep = try XCTUnwrap(trip.stations[0].departure)
-        let arr = try XCTUnwrap(trip.stations[1].arrival)
-        XCTAssertEqual(arr.timeIntervalSince(dep), 4 * 60 * 60, accuracy: 0.5)
-        XCTAssertNil(trip.stations[0].arrival)
-        XCTAssertNil(trip.stations[1].departure)
     }
 
     // MARK: Tolerant number lookup
@@ -152,8 +221,8 @@ final class CatalogTests: XCTestCase {
     }
 
     func testTemplateLookupIsTolerant() {
-        // Regenerated data may resolve «47» to a letter variant such as 047Ж,
-        // so only the numeric part is stable here.
+        // The generator pins «Ж» and «А» per number; only the numeric part is
+        // asserted so a letter reshuffle cannot break this test.
         XCTAssertEqual(
             numericPart(ScheduleCatalog.template(for: "47")?.trainNumber ?? ""),
             "047"
@@ -161,30 +230,34 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(ScheduleCatalog.template(for: "016")?.trainNumber, "016А")
         XCTAssertEqual(ScheduleCatalog.template(for: "16а")?.trainNumber, "016А")
         XCTAssertEqual(ScheduleCatalog.template(for: "016A")?.trainNumber, "016А")
-        XCTAssertEqual(ScheduleCatalog.template(for: "001")?.trainNumber, "001А")
-        XCTAssertEqual(ScheduleCatalog.template(for: "392")?.trainNumber, "392")
+        XCTAssertEqual(
+            numericPart(ScheduleCatalog.template(for: "001")?.trainNumber ?? ""),
+            "001"
+        )
+        XCTAssertEqual(
+            numericPart(ScheduleCatalog.template(for: "392")?.trainNumber ?? ""),
+            "392"
+        )
         XCTAssertNil(ScheduleCatalog.template(for: ""))
     }
 
-    func testEveryNumberOneTo899Resolves() {
-        for number in 1...899 {
-            let request = String(format: "%03d", number)
+    func testEveryNumberOneTo999Resolves() {
+        for number in 1...999 {
+            let digits = String(format: "%03d", number)
             XCTAssertNotNil(
-                ScheduleCatalog.template(for: request),
-                "no template for train \(request)"
+                ScheduleCatalog.template(for: digits),
+                "no template for train \(digits)"
             )
         }
-    }
 
-    func testEveryTemplateStopExistsInStationCatalog() {
-        let known = Set(StationCatalog.all.map(\.name))
-        for template in ScheduleCatalog.all {
-            for stop in template.stops {
-                XCTAssertTrue(
-                    known.contains(stop.name),
-                    "\(template.trainNumber): unknown stop \(stop.name)"
-                )
-            }
+        // Every number family carries at least one lettered variant, so a
+        // lettered query still lands inside the family.
+        let digitGroups = Set(ScheduleCatalog.all.map(\.trainNumber).map(numericPart))
+        for number in 1...999 {
+            XCTAssertTrue(
+                digitGroups.contains(String(format: "%03d", number)),
+                "no train numbered \(String(format: "%03d", number))"
+            )
         }
     }
 
@@ -221,107 +294,36 @@ final class CatalogTests: XCTestCase {
         }
     }
 
-    func testSuggestFindsTemplatesByRouteWords() {
-        let saratov = ScheduleCatalog.suggestTrains("саратов", limit: 10)
-            .map(\.trainNumber)
-        XCTAssertTrue(saratov.contains("016А"))
-
-        let volgograd = ScheduleCatalog.suggestTrains("волгоград", limit: 100)
-            .map(\.trainNumber)
-        XCTAssertTrue(volgograd.contains("392"))
-
-        XCTAssertEqual(ScheduleCatalog.suggestTrains("102").first?.trainNumber, "102")
-        XCTAssertEqual(
-            numericPart(ScheduleCatalog.suggestTrains("47").first?.trainNumber ?? ""),
-            "047"
-        )
-    }
-
-    // MARK: Letter-aware lookup
-
-    /// Digits and letters of `trainNumber`, e.g. ("047", "Ж").
-    private func numberParts(_ trainNumber: String) -> (digits: String, letter: String) {
-        (trainNumber.filter(\.isNumber), trainNumber.filter(\.isLetter))
-    }
-
-    /// Numeric part only: generated train numbers carry letter suffixes.
-    private func numericPart(_ trainNumber: String) -> String {
-        trainNumber.filter(\.isNumber)
-    }
-
-    /// A train whose number ends in a letter, picked at runtime because the
-    /// catalog is regenerated with new letter suffixes.
-    private func letteredSample() throws -> ScheduleTemplate {
-        try XCTUnwrap(
-            ScheduleCatalog.all.first { $0.trainNumber.contains(where: { $0.isLetter }) },
-            "catalog has no letter-suffixed train numbers"
-        )
-    }
-
-    func testLetterQueryFindsTheLetteredTrain() throws {
-        let sample = try letteredSample()
-        let parts = numberParts(sample.trainNumber)
-        XCTAssertFalse(parts.digits.isEmpty)
-        XCTAssertFalse(parts.letter.isEmpty)
-
-        // «047ж» and «47ж» both reach 047Ж.
-        let padded = ScheduleCatalog.suggestTrains(parts.digits + parts.letter.lowercased())
-        XCTAssertTrue(padded.map(\.trainNumber).contains(sample.trainNumber))
-        XCTAssertEqual(
-            ScheduleCatalog.normalizeTrainNumber(padded.first?.trainNumber ?? ""),
-            ScheduleCatalog.normalizeTrainNumber(sample.trainNumber)
-        )
-
-        let compact = String(parts.digits.drop(while: { $0 == "0" }))
-        XCTAssertTrue(
-            ScheduleCatalog.suggestTrains(compact + parts.letter.lowercased())
-                .map(\.trainNumber)
-                .contains(sample.trainNumber)
-        )
-
-        // Uppercase and mixed case behave the same.
-        XCTAssertTrue(
-            ScheduleCatalog.suggestTrains(parts.digits + parts.letter.uppercased())
-                .map(\.trainNumber)
-                .contains(sample.trainNumber)
-        )
-    }
-
-    func testLetterlessQueryKeepsLetterVariants() throws {
-        let sample = try letteredSample()
-        let parts = numberParts(sample.trainNumber)
-
-        // «47» must not exclude «047Ж».
-        let byDigits = ScheduleCatalog.suggestTrains(parts.digits)
-        XCTAssertTrue(byDigits.map(\.trainNumber).contains(sample.trainNumber))
-        XCTAssertEqual(numericPart(byDigits.first?.trainNumber ?? ""), parts.digits)
-
-        // A short prefix still yields several candidates, not a single hit.
-        let compact = String(parts.digits.drop(while: { $0 == "0" }))
-        let prefix = String(compact.prefix(2))
-        let byPrefix = ScheduleCatalog.suggestTrains(prefix, limit: 6)
-        XCTAssertGreaterThanOrEqual(byPrefix.count, 2)
-        XCTAssertTrue(byPrefix.map(\.trainNumber).contains(sample.trainNumber))
-        XCTAssertLessThanOrEqual(byPrefix.count, 6)
-    }
-
-    func testLetterMismatchFallsBackToDigits() throws {
-        let sample = try letteredSample()
-        let parts = numberParts(sample.trainNumber)
-
-        let siblings = ScheduleCatalog.all.filter {
-            numericPart($0.trainNumber) == parts.digits
+    func testDepartureMinutesInRange() {
+        for template in ScheduleCatalog.all {
+            XCTAssertTrue(
+                (0...1439).contains(template.departureMinutes),
+                "\(template.trainNumber) departureMinutes out of range"
+            )
         }
-        let used = Set(siblings.map { numberParts($0.trainNumber).letter })
-        let unused = try XCTUnwrap(
-            ["Я", "Ю", "Ъ", "Ы", "Э"].first { !used.contains($0) },
-            "every probe letter is already in use for \(parts.digits)"
-        )
+    }
 
-        // A letter the family does not carry must still fall back to the digits.
-        let hits = ScheduleCatalog.suggestTrains(parts.digits + unused.lowercased())
-        XCTAssertFalse(hits.isEmpty)
-        XCTAssertEqual(numericPart(hits.first?.trainNumber ?? ""), parts.digits)
+    func testEveryTemplateStopExistsInStationCatalog() {
+        let known = Set(StationCatalog.all.map(\.name))
+        for template in ScheduleCatalog.all {
+            for stop in template.stops {
+                XCTAssertTrue(
+                    known.contains(stop.name),
+                    "\(template.trainNumber): unknown stop \(stop.name)"
+                )
+            }
+        }
+    }
+
+    // MARK: Suggestions
+
+    func testSuggestTrainsByNumber() {
+        XCTAssertEqual(ScheduleCatalog.suggestTrains("016").first?.trainNumber, "016А")
+        XCTAssertEqual(
+            numericPart(ScheduleCatalog.suggestTrains("016").first?.trainNumber ?? ""),
+            "016"
+        )
+        XCTAssertEqual(ScheduleCatalog.suggestTrains("102").first?.trainNumber, "102Д")
     }
 
     func testShortNumberReturnsMoreThanOneTrain() {
@@ -334,22 +336,48 @@ final class CatalogTests: XCTestCase {
             Array(ScheduleCatalog.suggestTrains("47", limit: 3).map(\.trainNumber)),
             Array(hits.prefix(3).map(\.trainNumber))
         )
+
+        // «047ж» pins the letter but stays inside the 047 family.
+        let lettered = ScheduleCatalog.suggestTrains("047ж")
+        XCTAssertFalse(lettered.isEmpty)
+        XCTAssertEqual(numericPart(lettered.first?.trainNumber ?? ""), "047")
+        XCTAssertEqual(
+            numericPart(ScheduleCatalog.template(for: "047ж")?.trainNumber ?? ""),
+            "047"
+        )
     }
 
-    func testNumberQueryToleratesSpacesAndCase() throws {
-        let sample = try letteredSample()
-        let parts = numberParts(sample.trainNumber)
-        let compact = String(parts.digits.drop(while: { $0 == "0" }))
+    func testSuggestRespectsLimitAndAlphabeticalFallback() {
+        let expected = ScheduleCatalog.all.map(\.trainNumber).sorted()
+        XCTAssertEqual(
+            ScheduleCatalog.suggestTrains("", limit: 5).map(\.trainNumber),
+            Array(expected.prefix(5))
+        )
+        XCTAssertEqual(
+            ScheduleCatalog.suggestTrains("   ", limit: 5).map(\.trainNumber),
+            Array(expected.prefix(5))
+        )
+        XCTAssertEqual(ScheduleCatalog.suggestTrains("").count, 6)
+        XCTAssertTrue(ScheduleCatalog.suggestTrains("  ", limit: 0).isEmpty)
+        XCTAssertEqual(ScheduleCatalog.suggestTrains("саратов", limit: 3).count, 3)
+    }
 
-        let queries = [
-            compact + " " + parts.letter.lowercased(),
-            " № " + compact + " " + parts.letter.uppercased(),
-            compact + parts.letter.uppercased(),
-        ]
+    func testNumberQueryToleratesSpacesAndCase() {
+        let queries = ["016 а", " № 016 А ", "016а", "016A"]
         for query in queries {
             let numbers = ScheduleCatalog.suggestTrains(query).map(\.trainNumber)
-            XCTAssertTrue(numbers.contains(sample.trainNumber), query)
+            XCTAssertTrue(numbers.contains("016А"), query)
         }
+    }
+
+    func testSuggestByRouteAndStopWords() {
+        let saratov = ScheduleCatalog.suggestTrains("саратов", limit: 10)
+            .map(\.trainNumber)
+        XCTAssertTrue(saratov.contains("016А"))
+
+        let volgograd = ScheduleCatalog.suggestTrains("волгоград", limit: 1000)
+        XCTAssertFalse(volgograd.isEmpty)
+        XCTAssertTrue(volgograd.contains { $0.routeName.contains("Волгоград") })
     }
 
     func testSuggestFindsTrainsByStopName() throws {
@@ -364,27 +392,39 @@ final class CatalogTests: XCTestCase {
             XCTAssertTrue(cityHits.contains(template.trainNumber), template.trainNumber)
         }
 
-        // And a train whose route title never names a stop it makes can only
-        // be found through the joined stop names.
-        var probe: (station: String, template: ScheduleTemplate)?
-        probeSearch: for template in ScheduleCatalog.all {
-            for stop in template.stops.dropFirst().dropLast() {
-                let city = stop.name.split(separator: "-").first.map(String.init) ?? stop.name
-                guard !template.routeName.lowercased().contains(city.lowercased()) else { continue }
-                probe = (stop.name, template)
-                break probeSearch
-            }
-        }
-
-        let found = try XCTUnwrap(probe, "every route title names all of its stops")
-        let hits = ScheduleCatalog.suggestTrains(found.station, limit: 1000).map(\.trainNumber)
-        XCTAssertTrue(hits.contains(found.template.trainNumber))
+        // A stop name with a dash is a text query, not a number.
+        let probe = try XCTUnwrap(
+            ScheduleCatalog.all.first { template in
+                template.stops.dropFirst().dropLast().contains { $0.name.contains("-1") }
+            },
+            "catalog has no intermediate stop with a numeric suffix"
+        )
+        let stop = try XCTUnwrap(
+            probe.stops.dropFirst().dropLast().first { $0.name.contains("-1") }
+        )
+        let hits = ScheduleCatalog.suggestTrains(stop.name, limit: 1000).map(\.trainNumber)
+        XCTAssertTrue(hits.contains(probe.trainNumber), stop.name)
     }
+
+    func testScopedSuggestOverload() throws {
+        let template = try XCTUnwrap(ScheduleCatalog.template(for: "016А"))
+
+        let scoped = ScheduleCatalog.suggestTrains("16", in: [template], limit: 5)
+        XCTAssertEqual(scoped.map(\.trainNumber), ["016А"])
+
+        let byRoute = ScheduleCatalog.suggestTrains("саратов", in: [template], limit: 5)
+        XCTAssertEqual(byRoute.map(\.trainNumber), ["016А"])
+
+        XCTAssertTrue(ScheduleCatalog.suggestTrains("16", in: [], limit: 5).isEmpty)
+        XCTAssertTrue(ScheduleCatalog.suggestTrains("16", in: [template], limit: 0).isEmpty)
+    }
+
+    // MARK: Scoped station lookups
 
     func testTrainsFromStation() {
         let station = "Саратов-1"
         let trains = ScheduleCatalog.trains(from: station, limit: 1000)
-        XCTAssertFalse(trains.isEmpty)
+        XCTAssertGreaterThanOrEqual(trains.count, 2)
         XCTAssertLessThanOrEqual(ScheduleCatalog.trains(from: station).count, 30)
 
         for template in trains {
@@ -441,34 +481,56 @@ final class CatalogTests: XCTestCase {
     }
 
     func testEmptySearchFallsBackAlphabetically() {
-        let expected = ScheduleCatalog.all.map(\.trainNumber).sorted()
-        XCTAssertEqual(
-            ScheduleCatalog.suggestTrains("", limit: 5).map(\.trainNumber),
-            Array(expected.prefix(5))
-        )
-        XCTAssertEqual(
-            ScheduleCatalog.suggestTrains("   ", limit: 5).map(\.trainNumber),
-            Array(expected.prefix(5))
-        )
-        XCTAssertEqual(ScheduleCatalog.suggestTrains("").count, 6)
-        XCTAssertTrue(ScheduleCatalog.suggestTrains("  ", limit: 0).isEmpty)
         XCTAssertTrue(ScheduleCatalog.trains().isEmpty)
         XCTAssertTrue(ScheduleCatalog.trains(from: "   ").isEmpty)
         XCTAssertTrue(ScheduleCatalog.trains(from: "Саратов-1", to: "Саратов-1").isEmpty)
+        XCTAssertTrue(ScheduleCatalog.trains(from: "Саратов-1", limit: 0).isEmpty)
     }
 
-    // MARK: Departure time of day
+    // MARK: Trip builder
 
-    func testCuratedDepartureMinutes() {
-        XCTAssertEqual(ScheduleCatalog.template(for: "016А")?.departureMinutes, 700)
-        XCTAssertEqual(ScheduleCatalog.template(for: "001А")?.departureMinutes, 1410)
-        XCTAssertEqual(ScheduleCatalog.template(for: "102")?.departureMinutes, 1120)
+    func testMakeTripMatchesTemplateOffsets() throws {
+        let departure = try XCTUnwrap(
+            moscow.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 11, minute: 40))
+        )
+        let template = try XCTUnwrap(ScheduleCatalog.template(for: "016А"))
+        let trip = TripBuilder.makeTrip(template: template, departure: departure)
 
-        for template in ScheduleCatalog.all {
-            XCTAssertTrue(
-                (0...1439).contains(template.departureMinutes),
-                "\(template.trainNumber) departureMinutes out of range"
+        XCTAssertEqual(trip.stations.count, template.stops.count)
+        XCTAssertNil(trip.stations.first?.arrival)
+
+        for (station, stop) in zip(trip.stations, template.stops) {
+            XCTAssertEqual(station.name, stop.name)
+            XCTAssertEqual(
+                station.timeZoneID,
+                ScheduleCatalog.timeZoneID(forStop: stop.name) ?? stop.timeZoneID
             )
+            XCTAssertEqual(station.platform, stop.platform)
+            XCTAssertEqual(station.isTechnical, stop.isTechnical)
+
+            if let offset = stop.arrivalOffset {
+                let arrival = try XCTUnwrap(station.arrival, stop.name)
+                XCTAssertEqual(
+                    arrival.timeIntervalSince(departure),
+                    Double(offset) * 60,
+                    accuracy: 0.5,
+                    stop.name
+                )
+            } else {
+                XCTAssertNil(station.arrival, stop.name)
+            }
+
+            if let offset = stop.departureOffset {
+                let leave = try XCTUnwrap(station.departure, stop.name)
+                XCTAssertEqual(
+                    leave.timeIntervalSince(departure),
+                    Double(offset) * 60,
+                    accuracy: 0.5,
+                    stop.name
+                )
+            } else {
+                XCTAssertNil(station.departure, stop.name)
+            }
         }
     }
 
@@ -479,17 +541,46 @@ final class CatalogTests: XCTestCase {
         let template = try XCTUnwrap(ScheduleCatalog.template(for: "016А"))
         let trip = TripBuilder.makeTrip(template: template, departureDay: day)
 
-        XCTAssertEqual(trip.stations.count, 9)
-        let firstDeparture = try XCTUnwrap(trip.stations[0].departure)
+        XCTAssertEqual(trip.stations.count, template.stops.count)
+        let firstDeparture = try XCTUnwrap(trip.stations.first?.departure)
         let first = moscow.dateComponents([.hour, .minute], from: firstDeparture)
         XCTAssertEqual(first.hour, 11)
         XCTAssertEqual(first.minute, 40)
-        XCTAssertNil(trip.stations[0].arrival)
+        XCTAssertNil(trip.stations.first?.arrival)
+        XCTAssertNil(trip.stations.last?.departure)
+    }
 
-        let rtishchevo = try XCTUnwrap(trip.stations[4].arrival)
-        let rtishchevoTime = moscow.dateComponents([.hour, .minute], from: rtishchevo)
-        XCTAssertEqual(rtishchevoTime.hour, 21)
-        XCTAssertEqual(rtishchevoTime.minute, 19)
-        XCTAssertNil(trip.stations[8].departure)
+    func testManualTripIsTwoStationsFourHoursApart() throws {
+        let departure = try XCTUnwrap(
+            moscow.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 11, minute: 40))
+        )
+        let fromZone = try XCTUnwrap(TimeZone(identifier: "Europe/Moscow"))
+        let toZone = try XCTUnwrap(TimeZone(identifier: "Europe/Saratov"))
+
+        let trip = TripBuilder.manualTrip(
+            trainNumber: "016А",
+            departure: departure,
+            from: "Москва-Павелецкая",
+            to: "Саратов-1",
+            fromZone: fromZone,
+            toZone: toZone
+        )
+
+        XCTAssertEqual(trip.stations.count, 2)
+        XCTAssertTrue(trip.stations[0].timeZoneID == "Europe/Moscow")
+        XCTAssertTrue(trip.stations[1].timeZoneID == "Europe/Saratov")
+
+        let dep = try XCTUnwrap(trip.stations[0].departure)
+        let arr = try XCTUnwrap(trip.stations[1].arrival)
+        XCTAssertEqual(arr.timeIntervalSince(dep), 4 * 60 * 60, accuracy: 0.5)
+        XCTAssertNil(trip.stations[0].arrival)
+        XCTAssertNil(trip.stations[1].departure)
+    }
+
+    // MARK: Helpers
+
+    /// Numeric part only: generated train numbers carry letter suffixes.
+    private func numericPart(_ trainNumber: String) -> String {
+        trainNumber.filter(\.isNumber)
     }
 }

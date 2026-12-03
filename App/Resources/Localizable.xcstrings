@@ -12,6 +12,17 @@
         }
       }
     },
+    "%@ км": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ km"
+          }
+        }
+      }
+    },
     "%@ мин": {
       "localizations": {
         "en": {
@@ -60,6 +71,22 @@
         }
       }
     },
+    "%lld ост.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld stops"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ост."
+          }
+        }
+      }
+    },
     "016А": {
       "extractionState": "manual",
       "localizations": {
@@ -71,6 +98,28 @@
         }
       }
     },
+    "24-часовой формат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24-hour format"
+          }
+        }
+      }
+    },
+    "Konduktor %@ (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konduktor %@ (%@)"
+          }
+        }
+      }
+    },
     "Konduktor — экран блокировки": {
       "extractionState": "manual",
       "localizations": {
@@ -78,6 +127,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konduktor — lock screen"
+          }
+        }
+      }
+    },
+    "Автопрокрутка к текущей станции": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-scroll to the current stop"
           }
         }
       }
@@ -197,6 +257,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Version %@"
+          }
+        }
+      }
+    },
+    "Вибрация": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vibration"
           }
         }
       }
@@ -348,6 +419,17 @@
         }
       }
     },
+    "Выключены в системе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off in system"
+          }
+        }
+      }
+    },
     "Готово": {
       "extractionState": "manual",
       "localizations": {
@@ -371,6 +453,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "График не найден — времена вводятся вручную"
+          }
+        }
+      }
+    },
+    "ДАННЫЕ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DATA"
           }
         }
       }
@@ -548,6 +641,17 @@
         }
       }
     },
+    "Доступ к уведомлениям": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification access"
+          }
+        }
+      }
+    },
     "Екатеринбург": {
       "extractionState": "manual",
       "localizations": {
@@ -706,6 +810,28 @@
         }
       }
     },
+    "Запрещены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denied"
+          }
+        }
+      }
+    },
+    "Звук": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound"
+          }
+        }
+      }
+    },
     "Здесь появятся завершённые рейсы": {
       "extractionState": "manual",
       "localizations": {
@@ -787,6 +913,33 @@
         }
       }
     },
+    "История будет удалена без возможности восстановления.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History will be deleted permanently."
+          }
+        }
+      }
+    },
+    "КАРТА": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MAP"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "КАРТА"
+          }
+        }
+      }
+    },
     "Как добавить виджет": {
       "extractionState": "manual",
       "localizations": {
@@ -810,6 +963,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Калининград"
+          }
+        }
+      }
+    },
+    "Карта маршрута": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route map"
           }
         }
       }
@@ -842,6 +1006,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Красноярск"
+          }
+        }
+      }
+    },
+    "Крупный таймер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large timer"
           }
         }
       }
@@ -884,6 +1059,17 @@
         }
       }
     },
+    "МАРШРУТ НА КАРТЕ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ROUTE MAP"
+          }
+        }
+      }
+    },
     "Магадан": {
       "localizations": {
         "en": {
@@ -911,6 +1097,17 @@
         }
       }
     },
+    "Маршрут на карте недоступен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route map unavailable"
+          }
+        }
+      }
+    },
     "Маршрут не найден в офлайн-графике": {
       "localizations": {
         "en": {
@@ -923,6 +1120,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Маршрут не найден в офлайн-графике"
+          }
+        }
+      }
+    },
+    "Меньше анимаций": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce animations"
           }
         }
       }
@@ -1033,6 +1241,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start a trip to see the countdown to the next station"
+          }
+        }
+      }
+    },
+    "Не запрошены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not requested"
           }
         }
       }
@@ -1238,6 +1457,22 @@
         }
       }
     },
+    "Осталось %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ left"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталось %@"
+          }
+        }
+      }
+    },
     "Откройте приложение": {
       "extractionState": "manual",
       "localizations": {
@@ -1267,6 +1502,49 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open demo trip"
+          }
+        }
+      }
+    },
+    "Открыть карту на весь экран": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open map full screen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть карту на весь экран"
+          }
+        }
+      }
+    },
+    "Открыть настройки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "Открыть станцию": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open station"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть станцию"
           }
         }
       }
@@ -1386,6 +1664,39 @@
         }
       }
     },
+    "Очистить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
+    "Очистить историю": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history"
+          }
+        }
+      }
+    },
+    "Очистить историю?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history?"
+          }
+        }
+      }
+    },
     "ПЛАТФОРМА": {
       "extractionState": "manual",
       "localizations": {
@@ -1440,6 +1751,38 @@
         }
       }
     },
+    "Платформа слева": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platform on the left"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Платформа слева"
+          }
+        }
+      }
+    },
+    "Платформа справа": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platform on the right"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Платформа справа"
+          }
+        }
+      }
+    },
     "По GPS": {
       "extractionState": "manual",
       "localizations": {
@@ -1484,6 +1827,17 @@
         }
       }
     },
+    "Подтверждать завершение рейса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm trip completion"
+          }
+        }
+      }
+    },
     "Поезд": {
       "extractionState": "manual",
       "localizations": {
@@ -1517,6 +1871,17 @@
         }
       }
     },
+    "Показать весь маршрут": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show whole route"
+          }
+        }
+      }
+    },
     "Показывать время отправления": {
       "extractionState": "manual",
       "localizations": {
@@ -1524,6 +1889,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show departure time"
+          }
+        }
+      }
+    },
+    "Показывать технические станции": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show technical stops"
           }
         }
       }
@@ -1594,6 +1970,17 @@
         }
       }
     },
+    "РЕЙС": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TRIP"
+          }
+        }
+      }
+    },
     "РЕЙС ЗАВЕРШЁН": {
       "extractionState": "manual",
       "localizations": {
@@ -1617,6 +2004,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "РЖД"
+          }
+        }
+      }
+    },
+    "Разрешение системы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System permission"
+          }
+        }
+      }
+    },
+    "Разрешены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allowed"
           }
         }
       }
@@ -1741,6 +2150,17 @@
         }
       }
     },
+    "Сборка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build"
+          }
+        }
+      }
+    },
     "Сбросить": {
       "extractionState": "manual",
       "localizations": {
@@ -1759,6 +2179,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear “From”"
+          }
+        }
+      }
+    },
+    "Сбросить подсказки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset hints"
           }
         }
       }
@@ -1969,6 +2400,17 @@
         }
       }
     },
+    "Уведомления": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        }
+      }
+    },
     "Удалить": {
       "extractionState": "manual",
       "localizations": {
@@ -2076,6 +2518,22 @@
         }
       }
     },
+    "задержка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "delay"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "задержка"
+          }
+        }
+      }
+    },
     "из %@": {
       "extractionState": "manual",
       "localizations": {
@@ -2168,6 +2626,54 @@
         }
       }
     },
+    "рейс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trip"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "рейс"
+          }
+        }
+      }
+    },
+    "рейса": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trips"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "рейса"
+          }
+        }
+      }
+    },
+    "рейсов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trips"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "рейсов"
+          }
+        }
+      }
+    },
     "скоро": {
       "extractionState": "manual",
       "localizations": {
@@ -2175,6 +2681,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "soon"
+          }
+        }
+      }
+    },
+    "средняя задержка %@ мин": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "average delay %@ min"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "средняя задержка %@ мин"
           }
         }
       }

@@ -4,15 +4,23 @@ import Core
 /// Экран текущего рейса.
 struct TripScreen: View {
     @EnvironmentObject var store: TripStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var envReduceMotion
 
     var showSeconds: Bool = true
 
     @State private var isPillVisible = false
     @State private var didAutoScroll = false
     @State private var isConfirmingEnd = false
+    @State private var isShowingMap = false
 
     @AppStorage(StorageKey.hintWidget) private var hintWidgetDismissed = false
+
+    /// Автопрокрутка к текущей станции при открытии рейса.
+    @AppStorage(StorageKey.autoScroll) private var autoScroll = true
+    @AppStorage(StorageKey.reduceAnimations) private var reduceAnimations = false
+
+    /// Системный Reduce Motion или тумблер в настройках приложения.
+    private var reduceMotion: Bool { envReduceMotion || reduceAnimations }
 
     init(showSeconds: Bool = true) {
         self.showSeconds = showSeconds
@@ -49,6 +57,7 @@ struct TripScreen: View {
                     header(runtime)
                     hero(runtime)
                     infoCards(runtime)
+                    mapSection(runtime)
                     hintCard
                     routeCard(runtime)
                 }
@@ -75,6 +84,12 @@ struct TripScreen: View {
             .onChangeCompat(of: runtime.currentIndex) { _ in
                 resScroll(runtime, proxy: proxy)
             }
+            .fullScreenCover(isPresented: $isShowingMap) {
+                RouteMapFullScreen(
+                    runtime: runtime,
+                    onSelectStation: { store.selectedStationID = $0 }
+                )
+            }
         }
     }
 
@@ -84,7 +99,7 @@ struct TripScreen: View {
         HStack(alignment: .top, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 Text("Поезд \(runtime.trip.trainNumber)")
-                    .font(Metrics.headerFont)
+                    .font(Theme.Typo.title1)
                     .foregroundStyle(Theme.Color.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(Metrics.headerScale)
@@ -142,7 +157,7 @@ struct TripScreen: View {
         HeroCard(runtime: runtime, showSeconds: showSeconds)
             .id(Metrics.heroID)
             .background(heroFrameReader)
-            .padding(.top, Theme.Space.xl)
+            .padding(.top, Theme.Metric.sectionGap)
     }
 
     private var heroFrameReader: some View {
@@ -154,6 +169,28 @@ struct TripScreen: View {
         }
     }
 
+    // MARK: - Map
+
+    /// Секция «КАРТА» между карточками отправления и маршрутом: тап открывает полный экран.
+    private func mapSection(_ runtime: TripRuntime) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("КАРТА")
+                .sectionHeader()
+                .padding(.top, Theme.Metric.sectionGap)
+            RouteMapCard(
+                runtime: runtime,
+                height: Metrics.mapHeight,
+                interactive: false,
+                onSelectStation: { store.selectedStationID = $0 },
+                onOpen: { isShowingMap = true }
+            )
+            .task(id: runtime.trip.id) {
+                RouteGeometryLoader.shared.load(trip: runtime.trip)
+            }
+        }
+        .padding(.bottom, Theme.Metric.sectionGap)
+    }
+
     // MARK: - Info cards
 
     private func infoCards(_ runtime: TripRuntime) -> some View {
@@ -162,16 +199,18 @@ struct TripScreen: View {
                 caption: "Отправление",
                 value: departureTime(runtime),
                 symbol: nil,
-                detail: dwellText(runtime)
+                detail: scheduleText(runtime),
+                detail2: delayText(runtime)
             )
             InfoCard(
                 caption: "Платформа",
                 value: platformTitle(runtime),
                 symbol: platformSymbol(runtime),
-                detail: ""
+                detail: dwellText(runtime),
+                detail2: ""
             )
         }
-        .padding(.top, Theme.Space.m)
+        .padding(.top, Theme.Metric.sectionGap)
     }
 
     private func departureTime(_ runtime: TripRuntime) -> String {
@@ -179,6 +218,19 @@ struct TripScreen: View {
             return "—"
         }
         return TripFormat.clock(departure, in: station.station.timeZone)
+    }
+
+    /// «По графику 11:40» — время до применения задержки.
+    private func scheduleText(_ runtime: TripRuntime) -> String {
+        guard let station = departureRuntime(runtime),
+              let scheduled = station.station.departure else { return "" }
+        return "По графику " + TripFormat.clock(scheduled, in: station.station.timeZone)
+    }
+
+    /// «задержка +12 мин» — пусто, если задержки нет.
+    private func delayText(_ runtime: TripRuntime) -> String {
+        guard let delay = runtime.delay, delay.minutes != 0 else { return "" }
+        return "задержка " + TripFormat.signedMinutes(delay.minutes)
     }
 
     private func dwellText(_ runtime: TripRuntime) -> String {
@@ -244,7 +296,7 @@ struct TripScreen: View {
                 symbol: "lock.rectangle",
                 storageKey: StorageKey.hintWidget
             )
-            .padding(.top, Theme.Space.m)
+            .padding(.top, Theme.Metric.sectionGap)
         }
     }
 
@@ -264,6 +316,7 @@ struct TripScreen: View {
             }
         )
         .id(Metrics.routeID)
+        .padding(.top, Theme.Metric.sectionGap)
     }
 
     // MARK: - Mini pill
@@ -300,7 +353,7 @@ struct TripScreen: View {
     // MARK: - Auto scroll
 
     private func scheduleAutoScroll(_ runtime: TripRuntime, proxy: ScrollViewProxy) {
-        guard !didAutoScroll else { return }
+        guard autoScroll, !didAutoScroll else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: Metrics.autoScrollDelay)
             guard !didAutoScroll else { return }
@@ -317,7 +370,7 @@ struct TripScreen: View {
     }
 
     private func resScroll(_ runtime: TripRuntime, proxy: ScrollViewProxy) {
-        guard didAutoScroll, !store.demoFlags.scrolled,
+        guard autoScroll, didAutoScroll, !store.demoFlags.scrolled,
               let id = scrollTargetID(runtime) else { return }
         withAnimation(scrollAnimation) {
             proxy.scrollTo(id, anchor: .center)
@@ -348,53 +401,62 @@ struct TripScreen: View {
 
 // MARK: - Info card
 
-/// Пара «подпись — значение — сноска»: одинаковая высота у соседних карточек.
+/// Пара «подпись — значение — две сноски»: одинаковая высота у соседних карточек.
 private struct InfoCard: View {
     let caption: String
     let value: String
     let symbol: String?
     let detail: String
+    let detail2: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(caption)
-                .font(Metrics.infoCaptionFont)
+                .font(Theme.Typo.caption)
                 .textCase(.uppercase)
                 .tracking(Metrics.captionTracking)
                 .foregroundStyle(Theme.Color.textTertiary)
                 .lineLimit(1)
 
-            Spacer(minLength: Theme.Space.s)
-
             HStack(spacing: Theme.Space.xs) {
                 if let symbol = symbol {
                     Image(systemName: symbol)
-                        .font(Metrics.valueSymbolFont)
+                        .font(Theme.Typo.caption)
                         .foregroundStyle(Theme.Color.accent)
                 }
                 Text(value)
-                    .font(Metrics.infoValueFont)
+                    .font(Theme.Typo.headline)
                     .foregroundStyle(Theme.Color.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(Metrics.valueScale)
             }
+            .padding(.top, Theme.Space.xs)
 
             Text(detail)
                 .font(Theme.Typo.footnote)
                 .foregroundStyle(Theme.Color.textSecondary)
                 .lineLimit(1)
-                .padding(.top, Theme.Space.xs)
+                .minimumScaleFactor(Metrics.detailScale)
+                .padding(.top, Metrics.detailTop)
                 .opacity(detail.isEmpty ? 0 : 1)
+
+            Text(detail2)
+                .font(Theme.Typo.footnote)
+                .foregroundStyle(Theme.Color.textTertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(Metrics.detailScale)
+                .padding(.top, Metrics.detailTop)
+                .opacity(detail2.isEmpty ? 0 : 1)
         }
         .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, minHeight: Metrics.infoCardHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .padding(Theme.Space.l)
         .background(
-            RoundedRectangle(cornerRadius: Metrics.infoRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                 .fill(Theme.Color.surface2)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: Metrics.infoRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                 .strokeBorder(Theme.Color.stroke, lineWidth: Metrics.hairline)
         )
     }
@@ -417,16 +479,13 @@ private enum Metrics {
     static let heroID = "tripHero"
     static let routeID = "tripRouteCard"
 
-    static let headerFont = Font.system(size: 28, weight: .semibold)
     static let headerScale: CGFloat = 0.7
     static let captionTracking: CGFloat = 0.8
-    static let valueSymbolFont = Font.system(size: 17, weight: .semibold)
     static let valueScale: CGFloat = 0.7
-    static let infoCardHeight: CGFloat = 50
-    static let infoRadius: CGFloat = 20
-    static let infoCaptionFont = Font.system(size: 11, weight: .semibold)
-    static let infoValueFont = Font.system(size: 20, weight: .bold)
-    static let menuFont = Font.system(size: 20, weight: .regular)
+    static let detailScale: CGFloat = 0.85
+    static let detailTop: CGFloat = 2
+    static let mapHeight: CGFloat = 240
+    static let menuFont = Font.system(size: 18, weight: .regular)
     static let menuHit: CGFloat = 28
     static let hairline: CGFloat = 1
 
