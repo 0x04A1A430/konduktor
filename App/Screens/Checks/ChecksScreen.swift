@@ -24,21 +24,6 @@ private enum ChecksMetrics {
     static let iconSize: CGFloat = 22
 }
 
-// MARK: - Required tag
-
-/// Маленькая метка «обяз.» у незаполненной обязательной отметки.
-private struct RequiredTag: View {
-    var body: some View {
-        Text("обяз.")
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(Theme.Color.warning)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 2)
-            .background(Capsule(style: .continuous).fill(Theme.Color.warningSoft))
-            .accessibilityLabel(Text("обязательная отметка"))
-    }
-}
-
 // MARK: - Screen
 
 /// Вкладка «Учёт»: приёмка, путь и сдача вагона по активному рейсу.
@@ -313,9 +298,7 @@ struct ChecksScreen: View {
                         .foregroundStyle(Theme.Color.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    if item.isRequired && !checks.isComplete(item) {
-                        RequiredTag()
-                    }
+
                 }
 
                 if let hint = item.hint, !hint.isEmpty {

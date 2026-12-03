@@ -79,7 +79,7 @@ final class ChecklistStore: ObservableObject {
             tripID: trip.id,
             trainNumber: trip.trainNumber,
             entries: CheckEntry(values: [:], notes: [:], updatedAt: now),
-            openSections: Set(CheckSection.allCases),
+            openSections: [.acceptance],
             completedAt: nil
         )
         // Пустую форму на диск не пишем: файл появляется с первой отметкой.
@@ -198,7 +198,7 @@ final class ChecklistStore: ObservableObject {
         let timestamp = now
         mutateCurrent { wagon in
             wagon.entries = CheckEntry(values: [:], notes: [:], updatedAt: timestamp)
-            wagon.openSections = Set(CheckSection.allCases)
+            wagon.openSections = [.acceptance]
             wagon.completedAt = nil
         }
     }
