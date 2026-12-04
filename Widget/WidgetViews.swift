@@ -796,10 +796,9 @@ struct ActivityRenderState {
 /// она заливается системой, без пушей и обновлений контента.
 ///
 /// Окно есть и у фазы «в пути» — полосу заливает система по
-/// `segmentStart...segmentEnd`. На стоянке система заливать назад не умеет,
-/// поэтому полоса — стопка: полный акцентный капсул и растущая серая накрышка
-/// (`ProgressView(timerInterval:)` в цвете трека), которая съедает акцент к
-/// отправлению. Финиш и старые активности без окна — статическая
+/// `segmentStart...segmentEnd`. На стоянке то же системное окно, но
+/// `countsDown: true`: полоса убывает от полной к нулю к отправлению.
+/// Финиш и старые активности без окна — статическая
 /// `ProgressView(value:)` на той же высоте и с тем же треком. `GeometryReader`
 /// из `QuietProgressBar` здесь не годится: в регионах острова он не рисуется
 /// (AGENTS §11).
@@ -821,17 +820,14 @@ struct ActivityProgressBar: View {
                     .labelsHidden()
                     .tint(accent)
             } else if let dwell = render.dwellWindow {
-                // Стоянка: убывание полосы. `ProgressView(timerInterval:)`
-                // умеет только заливку вперёд, поэтому под серой накрышкой
-                // лежит полный акцентный капсул: накрышка растёт слева
-                // направо треком и визуально съедает акцент к отправлению.
-                ZStack {
-                    Capsule().fill(accent)
-                    ProgressView(timerInterval: dwell, countsDown: false)
-                        .progressViewStyle(.linear)
-                        .labelsHidden()
-                        .tint(QuietCards.track)
-                }
+                // Стоянка: та же системная полоса, что и в пути, но отсчёт
+                // вниз — она убывает от полной к нулю к отправлению. Никаких
+                // накрышек и второго слоя: трек рисует сама `ProgressView`,
+                // поэтому двойной дорожки не бывает.
+                ProgressView(timerInterval: dwell, countsDown: true)
+                    .progressViewStyle(.linear)
+                    .labelsHidden()
+                    .tint(accent)
             } else {
                 ProgressView(value: clampedStaticValue)
                     .progressViewStyle(.linear)
@@ -1041,14 +1037,18 @@ struct TripLiveActivityLockView: View {
     }
 
     /// Экран активен — обычный тикающий отсчёт (20:15, 1:02:33).
-    /// Always-On — грубые минуты («20 мин»), без посекундной перерисовки.
+    /// Always-On — грубые минуты («1 ч 20 мин», «20 мин», «<1 мин», «сейчас»),
+    /// без посекундной перерисовки. Только баннер блокировки: остров этот
+    /// флаг не читает и остаётся тикающим.
     @ViewBuilder
     private func timerText(_ render: ActivityRenderState) -> some View {
         if render.isStale || render.eventDate.timeIntervalSinceNow <= 0.5 {
             Text("—")
+        } else if luminanceReduced {
+            Text(remainingText(for: render))
         } else {
-            // Всегда нативный тикающий отсчёт: система сама решает, как часто
-            // его обновлять (в Always-On — реже), и это не будит дисплей.
+            // Нативный тикающий отсчёт: система сама решает, как часто его
+            // обновлять, и это не будит дисплей.
             Text(timerInterval: Date.now...render.eventDate, countsDown: true)
         }
     }
@@ -1072,15 +1072,20 @@ struct TripLiveActivityLockView: View {
 
     /// Строка 4: полоса 2.5pt. В пути её заливает система по
     /// `segmentStart...segmentEnd` (без обновлений контента), на стоянке она
-    /// убывает под серой накрышкой, на финише — статическая полная.
+    /// убывает, на финише — статическая полная. В Always-On полосы нет вовсе:
+    /// на экране 1 Гц она не читается и только заставляет систему перерисовывать
+    /// карточку. Остров этот гейт не трогает — там полоса остаётся всегда.
+    @ViewBuilder
     private func progressRow(_ render: ActivityRenderState) -> some View {
-        ActivityProgressBar(
-            state: state,
-            render: render,
-            accent: accent,
-            height: 2.5
-        )
-        .padding(.top, 4)
+        if !luminanceReduced {
+            ActivityProgressBar(
+                state: state,
+                render: render,
+                accent: accent,
+                height: 2.5
+            )
+            .padding(.top, 4)
+        }
     }
 
     /// Акцент из контента активности: не зависит от App Group и entitlement.

@@ -466,7 +466,7 @@ class Graph:
                 union(node_id, other)
         return find, union, parent
 
-    def bridge(self, max_gap_m=BRIDGE_MAX_M, verbose=True):
+    def bridge(self, max_gap_m=BRIDGE_MAX_M, verbose=True, only_endpoints=False):
         """Join the nearest node pair across components while the gap is small."""
         find, union, _ = self.components()
         sizes = {}
@@ -483,7 +483,8 @@ class Graph:
                              int(math.floor(lon / cell))), []).append(node_id)
 
         candidates = []
-        for node_id, point in self.nodes.items():
+        for node_id in (sorted(self.endpoints) if only_endpoints else self.nodes):
+            point = self.nodes[node_id]
             root = find(node_id)
             ci = int(math.floor(point[0] / cell))
             cj = int(math.floor(point[1] / cell))
@@ -531,13 +532,17 @@ class Graph:
                 stack.append(other)
         return seen
 
-    def fill_holes(self, max_gap_m=BRIDGE_MAX_M, local_m=HOLE_LOCAL_M, verbose=True):
+    def fill_holes(self, max_gap_m=BRIDGE_MAX_M, local_m=HOLE_LOCAL_M, verbose=True,
+                   restrict_points=None, restrict_m=20000.0):
         """Join way ends that are close in space but only connected the long way.
 
         Union-find bridging never sees these: both sides of the hole are already
         in one component because the network loops around. A way end is joined
         to the nearest node within `max_gap_m` when the local reach (paths that
         stay inside `local_m`) cannot get there.
+
+        `restrict_points` limits the way ends considered (used by the per-box
+        driver to keep the cost proportional to the stations being routed).
         """
         cell = 0.02  # ~2.2 km
         span = int(math.ceil(max_gap_m / (cell * 111320.0))) + 1
@@ -546,8 +551,35 @@ class Graph:
             grid.setdefault((int(math.floor(lat / cell)),
                              int(math.floor(lon / cell))), []).append(node_id)
 
+        allowed = None
+        if restrict_points:
+            allowed = set()
+            radius_cells = int(math.ceil(restrict_m / (cell * 111320.0))) + 1
+            wanted = {}
+            for point in restrict_points:
+                wanted.setdefault((int(math.floor(point[0] / cell)),
+                                   int(math.floor(point[1] / cell))), []).append(point)
+            for node_id in self.endpoints:
+                point = self.nodes.get(node_id)
+                if point is None:
+                    continue
+                centre = (int(math.floor(point[0] / cell)), int(math.floor(point[1] / cell)))
+                found = False
+                for dy in range(-radius_cells, radius_cells + 1):
+                    for dx in range(-radius_cells, radius_cells + 1):
+                        for other in wanted.get((centre[0] + dy, centre[1] + dx), ()):
+                            if haversine_m(point, other) <= restrict_m:
+                                found = True
+                                break
+                        if found:
+                            break
+                    if found:
+                        break
+                if found:
+                    allowed.add(node_id)
+
         added = []
-        for node_id in sorted(self.endpoints):
+        for node_id in sorted(self.endpoints if allowed is None else allowed):
             point = self.nodes.get(node_id)
             if point is None:
                 continue
@@ -1057,6 +1089,8 @@ def main(argv=None):
                         help="accept a same-name OSM station node this far from the table")
     parser.add_argument("--partial-out", default=None,
                         help="write routed points (not the bundle) for a later merge")
+    parser.add_argument("--graph-repair", choices=("full", "fast"), default="full",
+                        help="fast: bridge only way ends, fill holes only near the stations")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
 
@@ -1086,9 +1120,7 @@ def main(argv=None):
         print(f"graph: {graph.ways_used}/{graph.ways_total} ways, "
               f"{len(graph.nodes)} nodes, {edges} edges")
 
-    bridges = graph.bridge(BRIDGE_MAX_M, verbose=verbose)
-    holes = graph.fill_holes(BRIDGE_MAX_M, HOLE_LOCAL_M, verbose=verbose)
-
+    bridges = holes = None
     if station_nodes is None:
         if args.refetch_stations or not os.path.exists(STATIONS_RAW):
             fetch_station_nodes(graph.bbox, verbose=verbose)
@@ -1111,6 +1143,11 @@ def main(argv=None):
                                         accept_m=args.anchor_max_km * 1000.0)
     points = {name: record["new"] for name, record in records.items()}
     points = {name: point for name, point in points.items() if point is not None}
+
+    fast = args.graph_repair == "fast"
+    bridges = graph.bridge(BRIDGE_MAX_M, verbose=verbose, only_endpoints=fast)
+    holes = graph.fill_holes(BRIDGE_MAX_M, HOLE_LOCAL_M, verbose=verbose,
+                             restrict_points=list(points.values()) if fast else None)
 
     snaps = snap_stations(graph, points, verbose=verbose)
     anchors = anchors_for(points, snaps, graph.nodes)
