@@ -52,6 +52,11 @@ final class TripStore: ObservableObject {
     private let stationMemory: StationMemoryStore
     private var delay: Delay?
     private var timerCancellable: AnyCancellable?
+    /// Подписка на изменения настроек уведомлений: лиды и тумблеры меняются
+    /// в другом экране, и без пересборки очереди новое время не применялось.
+    private var defaultsObserver: NSObjectProtocol?
+    private var rescheduleWork: DispatchWorkItem?
+    private var lastNotifSignature: String = ""
 
     // MARK: Init
 
@@ -86,10 +91,14 @@ final class TripStore: ObservableObject {
 
         recompute()
         startTimer()
+        observeNotificationSettings()
     }
 
     deinit {
         timerCancellable?.cancel()
+        if let defaultsObserver {
+            NotificationCenter.default.removeObserver(defaultsObserver)
+        }
     }
 
     // MARK: Bootstrap
@@ -378,6 +387,43 @@ final class TripStore: ObservableObject {
     }
 
     // MARK: Notifications
+
+    /// Настройки уведомлений живут в `UserDefaults` и меняются на другом экране.
+    /// Ловим изменение и один раз (с задержкой) пересобираем очередь.
+    private func observeNotificationSettings() {
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            guard self.notificationsSettingsSignature() != self.lastNotifSignature else { return }
+            self.lastNotifSignature = self.notificationsSettingsSignature()
+
+            self.rescheduleWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                self?.rescheduleInBackground()
+            }
+            self.rescheduleWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+        }
+    }
+
+    /// Всё, что влияет на очередь: мастер, лиды, пять видов.
+    private func notificationsSettingsSignature() -> String {
+        let keys = [
+            StorageKey.notificationsEnabled,
+            StorageKey.leadArrival,
+            StorageKey.leadDeparture,
+            StorageKey.notifArrivalEnabled,
+            StorageKey.notifDepartureEnabled,
+            StorageKey.notifDelayEnabled,
+            StorageKey.notifStartEnabled,
+            StorageKey.notifFinishEnabled
+        ]
+        return keys.map { "\($0)=\(UserDefaults.standard.object(forKey: $0).map { "\($0)" } ?? "-")" }
+            .joined(separator: "|")
+    }
 
     private func requestAuthorizationAndReschedule() {
         Task { [weak self] in
