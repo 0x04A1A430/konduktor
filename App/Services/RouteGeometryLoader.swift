@@ -6,8 +6,10 @@ import Foundation
 
 /// Геометрия маршрута для карты: один провайдер за другим, без блокировки главного потока.
 ///
-/// Порядок попыток: удалённый сервис (если настроен `Config.shared.remoteBaseURL`),
-/// затем геометрия из бандла, и всегда — прямая линия по станциям.
+/// Порядок попыток: точная железнодорожная геометрия из `RailLegStore`
+/// (бандл `rail_legs.json`), затем удалённый сервис (если настроен
+/// `Config.shared.remoteBaseURL`), затем геометрия из бандла, и всегда —
+/// прямая линия по станциям.
 /// Загрузка на поездку одна: повторный `load(trip:)` для той же поездки
 /// ничего не перезапускает, а смена поездки отменяет предыдущую задачу.
 @MainActor
@@ -18,6 +20,8 @@ final class RouteGeometryLoader: ObservableObject {
 
     @Published private(set) var path: RoutePath?
     @Published private(set) var isLoading = false
+    /// `true` только когда `path` — точная железнодорожная линия из `RailLegStore`.
+    @Published private(set) var isRailAccurate = false
 
     private var requestedTripID: UUID?
     private var loadedTripID: UUID?
@@ -42,8 +46,9 @@ final class RouteGeometryLoader: ObservableObject {
             guard !Task.isCancelled else { return }
             guard let self, self.requestedTripID == snapshot.id else { return }
 
-            self.path = resolved
-            self.loadedTripID = resolved == nil ? nil : snapshot.id
+            self.path = resolved.path
+            self.isRailAccurate = resolved.isRail
+            self.loadedTripID = resolved.path == nil ? nil : snapshot.id
             self.isLoading = false
             self.task = nil
         }
@@ -57,25 +62,38 @@ final class RouteGeometryLoader: ObservableObject {
         loadedTripID = nil
         isLoading = false
         path = nil
+        isRailAccurate = false
     }
 
     // MARK: Providers
 
+    /// Результат цепочки: линия и то, пришла ли она из точной железнодорожной геометрии.
+    private struct Resolution: Sendable {
+        let path: RoutePath?
+        let isRail: Bool
+    }
+
     /// Цепочка провайдеров выполняется вне главного актора: сеть и файлы не держат UI.
-    nonisolated private static func resolve(trip: Trip) async -> RoutePath? {
+    nonisolated private static func resolve(trip: Trip) async -> Resolution {
+        // Точная геометрия по парам станций: бандл, синхронно и дёшево.
+        // Меньше двух точек — линия бесполезна, пропускаем к следующему источнику.
+        if let legs = RailLegStore.path(for: trip.stations), legs.count >= 2 {
+            return Resolution(path: RoutePath(points: legs, isSimplified: false), isRail: true)
+        }
+
         if let baseURL = Config.shared.remoteBaseURL {
             let remote = RemoteGeometryProvider(baseURL: baseURL, cacheDirectory: cacheDirectory)
             if let path = try? await remote.geometry(for: trip), path.points.count >= 2 {
-                return path
+                return Resolution(path: path, isRail: false)
             }
         }
 
         if let path = try? await BundledGeometryProvider().geometry(for: trip), path.points.count >= 2 {
-            return path
+            return Resolution(path: path, isRail: false)
         }
 
         // Прямая по станциям не может не получиться, но и её ошибку карта переживёт.
-        return try? await StraightGeometryProvider().geometry(for: trip)
+        return Resolution(path: try? await StraightGeometryProvider().geometry(for: trip), isRail: false)
     }
 
     /// Куда удалённый провайдер может класть кэш ответов.
