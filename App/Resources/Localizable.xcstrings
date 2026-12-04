@@ -3795,6 +3795,23 @@
         }
       }
     },
+    "Откройте Journey.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Journey."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте Journey."
+          }
+        }
+      }
+    },
     "Откройте приложение": {
       "extractionState": "manual",
       "localizations": {
