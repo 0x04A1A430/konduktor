@@ -382,6 +382,23 @@
         }
       }
     },
+    "%lldм": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldm"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldм"
+          }
+        }
+      }
+    },
     "(обязательно)": {
       "extractionState": "manual",
       "localizations": {
@@ -451,6 +468,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "<1 мин"
+          }
+        }
+      }
+    },
+    "<1м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1m"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1м"
           }
         }
       }

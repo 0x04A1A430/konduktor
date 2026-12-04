@@ -141,6 +141,58 @@ struct TripLiveActivityWidget: Widget {
     /// Цифры региона. Секунды тикают внутри `Text(timerInterval:)`, поэтому
     /// тик 30 с не нужен; расписания нет — «—».
     @ViewBuilder
+    /// Таймер региона — обычный текст, без `Text(timerInterval:)`.
+    ///
+    /// Системный интервальный текст в регионах Dynamic Island иногда не рисуется
+    /// вовсе (остаётся пустая пилюля с одной иконкой), поэтому считаем строку
+    /// сами: минуты, при часе и больше — часы и минуты. Значение обновляется
+    /// вместе с состоянием активности (смена станции, задержка).
+    private func countdown(
+        for context: ActivityViewContext<TripActivityAttributes>,
+        at date: Date
+    ) -> Text {
+        let render = ActivityRenderState(
+            attributes: context.attributes,
+            state: context.state,
+            at: date
+        )
+        guard !render.isStale else {
+            return Text("—").foregroundColor(QuietCards.textTertiary)
+        }
+        let remaining = render.eventDate.timeIntervalSince(date)
+        guard remaining > 0 else {
+            return Text("—").foregroundColor(QuietCards.textTertiary)
+        }
+        let minutes = Int((remaining / 60).rounded(.down))
+        let text: String
+        if minutes >= 60 {
+            text = "\(minutes / 60):" + String(format: "%02d", minutes % 60)
+        } else if minutes >= 1 {
+            text = "\(minutes)м"
+        } else {
+            text = "<1м"
+        }
+        return Text(text)
+            .foregroundColor(Color(hex: context.state.accentHex))
+    }
+
+    /// Станция региона: текущая на стоянке, следующая в пути. Расписания нет —
+    /// последняя известная из контента.
+    private func stationName(
+        for context: ActivityViewContext<TripActivityAttributes>,
+        at date: Date
+    ) -> String {
+        let render = ActivityRenderState(
+            attributes: context.attributes,
+            state: context.state,
+            at: date
+        )
+        return render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName
+    }
+
+    /// Цифры региона. Секунды тикают внутри `Text(timerInterval:)`, поэтому
+    /// тик 30 с не нужен; расписания нет — «—».
+    @ViewBuilder
     private func countdown(
         for context: ActivityViewContext<TripActivityAttributes>,
         at date: Date
