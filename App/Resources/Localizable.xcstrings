@@ -348,6 +348,23 @@
         }
       }
     },
+    "%lld ч %lld мин": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h %lld min"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ч %lld мин"
+          }
+        }
+      }
+    },
     "%lld/%lld": {
       "extractionState": "manual",
       "localizations": {
@@ -417,6 +434,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "24-hour format"
+          }
+        }
+      }
+    },
+    "<1 мин": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1 min"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1 мин"
           }
         }
       }
@@ -6702,6 +6736,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "сегодня"
+          }
+        }
+      }
+    },
+    "сейчас": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сейчас"
           }
         }
       }

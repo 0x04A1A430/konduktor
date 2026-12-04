@@ -899,22 +899,13 @@ struct TripLiveActivityLockView: View {
     /// сменяется на «ОБНОВИТЕ ПРИЛОЖЕНИЕ».
     private func timerRow(_ render: ActivityRenderState) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if render.isStale || render.eventDate.timeIntervalSinceNow <= 0.5 {
-                Text("—")
-                    .font(.system(size: 30, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(QuietCards.textTertiary)
-                    .lineLimit(1)
-                    .frame(width: 132, alignment: .leading)
-                    .layoutPriority(2)
-            } else {
-                Text(timerInterval: Date.now...render.eventDate, countsDown: true)
-                    .font(.system(size: 30, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(accent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(width: 132, alignment: .leading)
-                    .layoutPriority(2)
-            }
+            Text(remainingText(for: render))
+                .font(.system(size: 30, weight: .semibold).monospacedDigit())
+                .foregroundStyle(render.isStale ? QuietCards.textTertiary : accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 132, alignment: .leading)
+                .layoutPriority(2)
 
             Text(
                 render.isStale
@@ -925,12 +916,30 @@ struct TripLiveActivityLockView: View {
             .tracking(0.6)
             .foregroundStyle(QuietCards.textTertiary)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .truncationMode(.tail)
             .fixedSize(horizontal: false, vertical: true)
+            .minimumScaleFactor(0.7)
             .layoutPriority(0)
 
             Spacer(minLength: 0)
         }
+    }
+
+    /// Крупными минутами, без секунд: на экране блокировки и Always-On
+    /// секунды всё равно не читаются, а точный тик заставляет систему
+    /// перерисовывать карточку.
+    private func remainingText(for render: ActivityRenderState) -> LocalizedStringKey {
+        let seconds = render.eventDate.timeIntervalSinceNow
+        if render.isStale { return "—" }
+        if seconds <= 0 { return "сейчас" }
+        if seconds < 60 { return "<1 мин" }
+        let minutes = Int((seconds / 60).rounded(.up))
+        if minutes >= 60 {
+            let hours = minutes / 60
+            let rest = minutes % 60
+            return LocalizedStringKey("\(hours) ч \(rest) мин")
+        }
+        return LocalizedStringKey("\(minutes) мин")
     }
 
     /// Строка 4: полоса 2.5pt. В пути растёт по акценту, на стоянке идёт назад
