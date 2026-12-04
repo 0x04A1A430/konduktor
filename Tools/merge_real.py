@@ -45,6 +45,7 @@ import unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "Packages", "Core", "Sources", "Core", "Resources")
 REAL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "real_trains.json")
+DAYS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "train_days.json")
 SCHEDULES_PATH = os.path.join(RES, "schedules.json")
 STATIONS_PATH = os.path.join(RES, "stations.json")
 AUTHORED_SCRIPT = os.path.join(ROOT, "Tools", "gen_schedules.py")
@@ -138,6 +139,65 @@ def sort_key(train):
     number = train["n"]
     digits = "".join(ch for ch in number if ch.isdigit())
     return (digits, number)
+
+
+# --------------------------------------------------------------------------
+# Running days (optional Tools/train_days.json from fetch_days.py)
+# --------------------------------------------------------------------------
+
+def load_days():
+    """Run days keyed by train number, or ``None`` when the file is absent.
+
+    ``dy`` keeps the human string the API gave («28, 30 мая, …»), ``dm`` the
+    sorted ``MMDD`` integers (528, 601) the Swift model stores as a set, and
+    ``dw`` the ISO weekdays (1 Monday … 7 Sunday) of recurring patterns.
+    """
+    if not os.path.exists(DAYS_PATH):
+        return None
+    data = load_json(DAYS_PATH)
+    days = {}
+    for number, entry in (data.get("trains") or {}).items():
+        text = (entry.get("text") or "").strip()
+        marks = set()
+        for value in entry.get("dates") or []:
+            try:
+                month, day = str(value).split("-")
+                month, day = int(month), int(day)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= month <= 12 and 1 <= day <= 31:
+                marks.add(month * 100 + day)
+        weekdays = set()
+        for value in entry.get("wk") or []:
+            try:
+                weekday = int(value)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= weekday <= 7:
+                weekdays.add(weekday)
+        if text or marks or weekdays:
+            days[number] = {
+                "dy": text,
+                "dm": sorted(marks),
+                "dw": sorted(weekdays),
+            }
+    return days
+
+
+def annotate(train, days):
+    """Insert ``dy``/``dm``/``dw`` after ``z``; the rest of the key order is untouched."""
+    entry = days.get(train["n"]) if days else None
+    if not entry:
+        return train
+    out = {key: train[key] for key in ("n", "r", "d", "z")}
+    if entry["dy"]:
+        out["dy"] = entry["dy"]
+    if entry["dm"]:
+        out["dm"] = entry["dm"]
+    if entry["dw"]:
+        out["dw"] = entry["dw"]
+    out["s"] = train["s"]
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -264,6 +324,10 @@ def main():
         if reason:
             raise SystemExit("invalid train slipped through: %s %s" % (train["n"], reason))
 
+    days = load_days()
+    if days is not None:
+        trains = [annotate(train, days) for train in trains]
+
     stations, added = merge_stations(trains, load_stations())
 
     schedules_text = write_json(SCHEDULES_PATH, {"v": 1, "trains": trains})
@@ -279,6 +343,12 @@ def main():
     print("tutu templates        : %d" % len(tutu))
     print("authored templates    : %d %s" % (len(authored), sorted(authored_numbers)))
     print("merged templates      : %d" % len(trains))
+    if days is not None:
+        annotated = sum(1 for train in trains if "dm" in train or "dw" in train)
+        dated = sum(1 for train in trains if "dm" in train)
+        weekly = sum(1 for train in trains if "dw" in train)
+        print("day annotations       : %d / %d trains (dates %d, weekdays %d)"
+              % (annotated, len(trains), dated, weekly))
     print("stops                 : %d (unique names %d)" % (stops, len(names)))
     print("stations              : %d (added %d)" % (len(stations), len(added)))
     print("unresolved stops      : %d %s"

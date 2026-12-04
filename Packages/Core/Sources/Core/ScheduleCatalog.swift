@@ -126,30 +126,49 @@ public struct ScheduleTemplate: Codable, Hashable, Sendable {
     /// that stop's time zone (0...1439).
     public let departureMinutes: Int
     public let stops: [ScheduleStop]
+    /// Human wording of the train's running days as the source gave it
+    /// («28, 30 мая, 1 июня»). Absent when the timetable has no days data.
+    public let daysText: String?
+    /// Running days as `MMDD` integers (528 = May 28, 601 = June 1).
+    /// Empty means unknown, never "does not run".
+    public let runningDays: Set<Int>
+    /// Recurring weekdays as ISO numbers (1 Monday … 7 Sunday). Empty means
+    /// unknown. Explicit dates and weekdays are additive when both are known.
+    public let weekdays: Set<Int>
 
     public init(
         trainNumber: String,
         routeName: String,
         departureMinutes: Int = 0,
-        stops: [ScheduleStop]
+        stops: [ScheduleStop],
+        daysText: String? = nil,
+        runningDays: Set<Int> = [],
+        weekdays: Set<Int> = []
     ) {
         self.trainNumber = trainNumber
         self.routeName = routeName
         self.departureMinutes = departureMinutes
         self.stops = stops
+        self.daysText = daysText
+        self.runningDays = runningDays
+        self.weekdays = weekdays
     }
 
     // MARK: Codable
 
-    /// Long keys (`trainNumber`, `routeName`, `departureMinutes`, `stops`) or
-    /// compact ones (`n`, `r`, `d`, `s`) plus an optional template zone `z`
-    /// that every stop without its own zone inherits.
+    /// Long keys (`trainNumber`, `routeName`, `departureMinutes`, `stops`,
+    /// `daysText`, `runningDays`, `weekdays`) or compact ones (`n`, `r`, `d`,
+    /// `s`, `dy`, `dm`, `dw`) plus an optional template zone `z` that every
+    /// stop without its own zone inherits.
     private enum CodingKeys: String, CodingKey {
         case trainNumber, n
         case routeName, r
         case departureMinutes, d
         case stops, s
         case timeZoneID, tz, z
+        case daysText, dy
+        case runningDays, dm
+        case weekdays, dw
     }
 
     public init(from decoder: Decoder) throws {
@@ -165,6 +184,25 @@ public struct ScheduleTemplate: Codable, Hashable, Sendable {
         self.trainNumber = number
         self.routeName = try container.decodeFirstString([.routeName, .r]) ?? ""
         self.departureMinutes = try container.decodeFirstInt([.departureMinutes, .d]) ?? 0
+        self.daysText = try container.decodeFirstString([.daysText, .dy])
+
+        var days: Set<Int> = []
+        for key in [CodingKeys.runningDays, .dm] {
+            if let list = try container.decodeIfPresent([Int].self, forKey: key) {
+                days = Set(list.filter { (101...1231).contains($0) })
+                break
+            }
+        }
+        self.runningDays = days
+
+        var weekdays: Set<Int> = []
+        for key in [CodingKeys.weekdays, .dw] {
+            if let list = try container.decodeIfPresent([Int].self, forKey: key) {
+                weekdays = Set(list.filter { (1...7).contains($0) })
+                break
+            }
+        }
+        self.weekdays = weekdays
 
         var decodedStops: [ScheduleStop] = []
         for key in [CodingKeys.stops, .s] {
@@ -200,6 +238,13 @@ public struct ScheduleTemplate: Codable, Hashable, Sendable {
         try container.encode(trainNumber, forKey: .trainNumber)
         try container.encode(routeName, forKey: .routeName)
         try container.encode(departureMinutes, forKey: .departureMinutes)
+        try container.encodeIfPresent(daysText, forKey: .daysText)
+        if !runningDays.isEmpty {
+            try container.encode(runningDays.sorted(), forKey: .runningDays)
+        }
+        if !weekdays.isEmpty {
+            try container.encode(weekdays.sorted(), forKey: .weekdays)
+        }
         try container.encode(stops, forKey: .stops)
     }
 }
@@ -463,6 +508,60 @@ public enum ScheduleCatalog {
         }
 
         return nil
+    }
+
+    /// Whether `number` runs on a given month/day (year ignored).
+    ///
+    /// Matches the train through the same tolerant number lookup as
+    /// ``template(for:)``. Returns `nil` when the number is unknown or the
+    /// template has no days data — "unknown", not "does not run".
+    public static func runsOn(_ number: String, month: Int, day: Int) -> Bool? {
+        guard let template = template(for: number) else { return nil }
+        return runsOn(template, month: month, day: day)
+    }
+
+    /// Days check against a template already in hand.
+    ///
+    /// Only explicit dates can answer a date-only question; a template that
+    /// knows weekdays but no dates returns `nil` here (use the weekday
+    /// overload).
+    static func runsOn(_ template: ScheduleTemplate, month: Int, day: Int) -> Bool? {
+        guard (1...12).contains(month), (1...31).contains(day) else { return nil }
+        guard !template.runningDays.isEmpty else { return nil }
+        return template.runningDays.contains(month * 100 + day)
+    }
+
+    /// Whether `number` runs on a weekday (ISO 1 Monday … 7 Sunday) and/or date.
+    ///
+    /// Explicit dates and recurring weekdays are additive: a template with
+    /// `dm` = [528] and `dw` = [4] runs on May 28 and on every Thursday.
+    /// Returns `nil` when the template carries neither dates nor weekdays.
+    public static func runsOn(
+        _ number: String,
+        weekday: Int,
+        month: Int,
+        day: Int
+    ) -> Bool? {
+        guard let template = template(for: number) else { return nil }
+        return runsOn(template, weekday: weekday, month: month, day: day)
+    }
+
+    static func runsOn(
+        _ template: ScheduleTemplate,
+        weekday: Int,
+        month: Int,
+        day: Int
+    ) -> Bool? {
+        guard (1...7).contains(weekday),
+              (1...12).contains(month),
+              (1...31).contains(day)
+        else { return nil }
+        guard !template.runningDays.isEmpty || !template.weekdays.isEmpty else {
+            return nil
+        }
+        if template.runningDays.contains(month * 100 + day) { return true }
+        if template.weekdays.contains(weekday) { return true }
+        return false
     }
 
     // MARK: Matching

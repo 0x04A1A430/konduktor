@@ -15,5 +15,6 @@ artifacts/
 __pycache__/
 
 Tools/.overpass_cache/
+Tools/.cache/
 Tools/rail_geometry/
 Tools/*.bak
