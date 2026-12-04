@@ -319,14 +319,14 @@ private enum Metrics {
     static let stationTop: CGFloat = 2
     static let captionTop: CGFloat = 8
 
-    static let timerHeight: CGFloat = 76
+    static let timerHeight: CGFloat = 86
     static let timerScale: CGFloat = 0.5
     static let timerTop: CGFloat = 4
     static let timerAnimation: Double = 0.25
 
     /// Кегль таймера и ширина его колонки.
-    static let timerLargeSize: CGFloat = 64
-    static let timerCompactSize: CGFloat = 40
+    static let timerLargeSize: CGFloat = 74
+    static let timerCompactSize: CGFloat = 46
     /// Самая длинная строка формата `TripFormat.countdown`: «1:12:40».
     static let timerSample = "88:88:88"
 

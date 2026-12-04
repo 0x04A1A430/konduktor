@@ -837,6 +837,9 @@ struct RouteMapCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var loader = RouteGeometryLoader.shared
+    /// Обозначения карты Apple: значки POI и дома. Тумблер в настройках,
+    /// на наши точки и подписи не влияет.
+    @AppStorage(StorageKey.mapLabels) private var showsMapAnnotations = false
 
     init(
         runtime: TripRuntime,
@@ -912,6 +915,7 @@ struct RouteMapCard: View {
                 insets: insets,
                 colorScheme: colorScheme,
                 reduceMotion: reduceMotion,
+                showsMapAnnotations: showsMapAnnotations,
                 onSelectStation: onSelectStation
             )
         }
@@ -1017,6 +1021,9 @@ struct RouteMapSurface: UIViewRepresentable {
     /// Оставлен для вызовов и обвязки: сама карта всегда тёмная (см. makeUIView).
     let colorScheme: ColorScheme
     let reduceMotion: Bool
+    /// Обозначения карты Apple: значки POI, дома. Пробки, компас и масштаб
+    /// выключены всегда — это обвязка, а не данные.
+    let showsMapAnnotations: Bool
     let selection: RouteMapSelection?
     let onSelectStation: ((UUID) -> Void)?
     let onOpenStation: ((UUID) -> Void)?
@@ -1032,6 +1039,7 @@ struct RouteMapSurface: UIViewRepresentable {
         insets: UIEdgeInsets,
         colorScheme: ColorScheme,
         reduceMotion: Bool = false,
+        showsMapAnnotations: Bool = true,
         selection: RouteMapSelection? = nil,
         onSelectStation: ((UUID) -> Void)? = nil,
         onOpenStation: ((UUID) -> Void)? = nil,
@@ -1046,6 +1054,7 @@ struct RouteMapSurface: UIViewRepresentable {
         self.insets = insets
         self.colorScheme = colorScheme
         self.reduceMotion = reduceMotion
+        self.showsMapAnnotations = showsMapAnnotations
         self.selection = selection
         self.onSelectStation = onSelectStation
         self.onOpenStation = onOpenStation
@@ -1071,22 +1080,12 @@ struct RouteMapSurface: UIViewRepresentable {
 
         // Базовая карта Apple в тёмном оформлении: без сторонних тайлов.
         map.mapType = .standard
-        let configuration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
-        configuration.pointOfInterestFilter = .excludingAll
-        configuration.showsTraffic = false
-        map.preferredConfiguration = configuration
-
-        map.pointOfInterestFilter = .excludingAll
-        map.showsCompass = false
-        map.showsScale = false
         map.showsUserLocation = false
-        map.showsBuildings = false
-        map.showsTraffic = false
-        map.isRotateEnabled = false
-        map.isPitchEnabled = false
+        applyMapAnnotations(showsMapAnnotations, to: map)
 
         context.coordinator.map = map
         context.coordinator.attach(to: map)
+        context.coordinator.appliedMapAnnotations = showsMapAnnotations
         return map
     }
 
@@ -1108,6 +1107,12 @@ struct RouteMapSurface: UIViewRepresentable {
         map.isRotateEnabled = false
         map.isPitchEnabled = false
 
+        // Тумблер «Обозначения карты» меняется на живую, без пересборки вью.
+        if coordinator.appliedMapAnnotations != showsMapAnnotations {
+            coordinator.appliedMapAnnotations = showsMapAnnotations
+            applyMapAnnotations(showsMapAnnotations, to: map)
+        }
+
         coordinator.sync(
             map: map,
             snapshot: snapshot,
@@ -1117,6 +1122,27 @@ struct RouteMapSurface: UIViewRepresentable {
             insets: insets,
             selection: selection
         )
+    }
+
+    /// Обозначения карты Apple: значки POI и дома. Пробки, компас, масштаб и
+    /// наклон не включаются никогда — это обвязка, а не данные. Конфигурацию
+    /// собираем заново: так фильтр гарантированно доезжает до карты.
+    private func applyMapAnnotations(_ shows: Bool, to map: MKMapView) {
+        let configuration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
+        configuration.pointOfInterestFilter = shows ? .includingAll : .excludingAll
+        configuration.showsTraffic = false
+        map.preferredConfiguration = configuration
+
+        // Сначала признак, потом фильтр: `showsPointsOfInterest` сбрасывает
+        // фильтр POI, если поставить его последним.
+        map.showsPointsOfInterest = shows
+        map.pointOfInterestFilter = shows ? .includingAll : .excludingAll
+        map.showsBuildings = shows
+        map.showsTraffic = false
+        map.showsCompass = false
+        map.showsScale = false
+        map.isRotateEnabled = false
+        map.isPitchEnabled = false
     }
 
     static func dismantleUIView(_ map: MKMapView, coordinator: Coordinator) {
@@ -1157,6 +1183,9 @@ extension RouteMapSurface {
         var interactive = false
         var followsSegment = false
         var reduceMotion = false
+        /// Последнее применённое значение «Обозначения карты»: пересобираем
+        /// конфигурацию только когда тумблер реально поменялся.
+        var appliedMapAnnotations: Bool?
 
         private var appliedPath: [Coordinate]?
         private var appliedSegmentPaths: [[Coordinate]] = []
@@ -1530,12 +1559,10 @@ extension RouteMapSurface {
 
                 let point = map.convert(station.coordinate, toPointTo: map)
                 let extent = view.labelExtent
-                let box = CGRect(
-                    x: point.x - extent.width / 2,
-                    y: point.y - RouteMapStationImage.labelGap - extent.height,
-                    width: max(extent.width, 1),
-                    height: max(extent.height, 1)
-                )
+                // Подпись ещё не измерена — раскладку решает следующий проход.
+                guard extent.width > 0, extent.height > 0 else { continue }
+                // Та же геометрия, что у плашки: её низ — на центре точки.
+                let box = RouteMapStationImage.labelFrame(for: extent, centre: point)
                 candidates.append((station.pin, view, box))
             }
             guard !candidates.isEmpty else { return }
@@ -1814,29 +1841,31 @@ final class StationCalloutAnnotation: NSObject, MKAnnotation {
 
 // MARK: - Station marker
 
-/// Точка станции — единственное, что рисуется картинкой: круг 14 pt с кольцом
-/// 2.5 pt или ромб 8 pt у технической стоянки. Подпись живёт отдельной вьюхой,
+/// Точка станции — единственное, что рисуется картинкой: круг 11 pt с кольцом
+/// 1.5 pt или ромб 6 pt у технической стоянки. Подпись живёт отдельной вьюхой,
 /// поэтому её можно прятать и показывать без перерисовки точки.
 enum RouteMapStationImage {
 
-    /// Обычная станция: круг 14 pt с кольцом 2.5 pt.
-    static let dotDiameter: CGFloat = 14
-    static let dotRing: CGFloat = 2.5
-    /// Текущая и следующая: 18 pt с кольцом 3 pt.
-    static let focusDiameter: CGFloat = 18
-    static let focusRing: CGFloat = 3
-    /// Техническая стоянка: квадрат 8 pt, повёрнутый на 45°.
-    static let diamondSide: CGFloat = 8
+    /// Обычная станция: круг 11 pt с кольцом 1.5 pt.
+    static let dotDiameter: CGFloat = 11
+    static let dotRing: CGFloat = 1.5
+    /// Текущая и следующая: 14 pt с кольцом 2 pt.
+    static let focusDiameter: CGFloat = 14
+    static let focusRing: CGFloat = 2
+    /// Техническая стоянка: квадрат 6 pt, повёрнутый на 45°.
+    static let diamondSide: CGFloat = 6
 
     /// Волос фона вокруг ромба: акцентный ромб на акцентной линии сливался бы.
     private static let diamondCasing: CGFloat = 1.5
 
-    /// Подпись станции: 10 pt semibold капсом, без плашки.
+    /// Подпись станции: 10 pt semibold капсом, на плашке фона.
     static let labelFont = UIFont.systemFont(ofSize: 10, weight: .semibold)
     static let labelTracking: CGFloat = 0.4
     static let labelMaxWidth: CGFloat = 128
-    /// Низ подписи — на 6 pt выше центра точки.
-    static let labelGap: CGFloat = 6
+    /// Плашка подписи: 2 pt по бокам и 1 pt сверху и снизу от глифов.
+    static let labelBackingPaddingX: CGFloat = 2
+    static let labelBackingPaddingY: CGFloat = 1
+    static let labelBackingRadius: CGFloat = 2
     /// Сторона вьюхи аннотации: сама точка меньше, нужен запас под палец.
     static let hitSide: CGFloat = 30
 
@@ -1849,6 +1878,20 @@ enum RouteMapStationImage {
         case .passed, .upcoming:
             return dotDiameter
         }
+    }
+
+    /// Прямоугольник плашки в координатах вьюхи аннотации: центр точки — в
+    /// `centre`, низ глифов — ровно на нём. Подпись поднимается от узла и лежит
+    /// на линии, а плашка не даёт линии пройти сквозь буквы.
+    static func labelFrame(for textSize: CGSize, centre: CGPoint) -> CGRect {
+        let width = textSize.width + labelBackingPaddingX * 2
+        let height = textSize.height + labelBackingPaddingY * 2
+        return CGRect(
+            x: centre.x - width / 2,
+            y: centre.y - textSize.height - labelBackingPaddingY,
+            width: width,
+            height: height
+        )
     }
 
     static func render(kind: RouteMapPin.Kind, palette: RouteMapPalette) -> UIImage {
@@ -1916,6 +1959,8 @@ final class StationMarkerView: MKAnnotationView {
 
     private let dotView = UIImageView()
     private let nameLabel = UILabel()
+    /// Плашка фона только под глифами: линия проходит под ней, а не через буквы.
+    private let labelBacking = UIView()
 
     private var pin: RouteMapPin?
     /// Подпись разрешена этой станции: карточка разрешает только опорным.
@@ -1941,8 +1986,13 @@ final class StationMarkerView: MKAnnotationView {
         // Системный балун не нужен: своя подпись и свой чип.
         canShowCallout = false
 
-        dotView.isUserInteractionEnabled = false
-        addSubview(dotView)
+        // Снизу вверх: плашка, буквы, точка. Подпись поднимается из узла,
+        // поэтому сама точка остаётся целой и читается поверх плашки.
+        labelBacking.isUserInteractionEnabled = false
+        labelBacking.layer.cornerRadius = RouteMapStationImage.labelBackingRadius
+        labelBacking.layer.cornerCurve = .continuous
+        labelBacking.isHidden = true
+        addSubview(labelBacking)
 
         nameLabel.font = RouteMapStationImage.labelFont
         nameLabel.textAlignment = .center
@@ -1950,12 +2000,11 @@ final class StationMarkerView: MKAnnotationView {
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.backgroundColor = .clear
         nameLabel.isUserInteractionEnabled = false
-        nameLabel.layer.masksToBounds = false
-        nameLabel.layer.shadowOffset = .zero
-        nameLabel.layer.shadowOpacity = 1
-        nameLabel.layer.shadowRadius = 1.5
         nameLabel.isHidden = true
         addSubview(nameLabel)
+
+        dotView.isUserInteractionEnabled = false
+        addSubview(dotView)
     }
 
     required init?(coder: NSCoder) {
@@ -1972,12 +2021,15 @@ final class StationMarkerView: MKAnnotationView {
     func reveal() {
         guard !allowsLabel else { return }
         allowsLabel = true
+        labelBacking.isHidden = false
         nameLabel.isHidden = false
     }
 
     /// Решение о густоте принимает координатор: тут только исполнение.
     func setLabelHidden(_ hidden: Bool) {
-        nameLabel.isHidden = hidden || !allowsLabel
+        let hiding = hidden || !allowsLabel
+        labelBacking.isHidden = hiding
+        nameLabel.isHidden = hiding
     }
 
     private func apply(palette: RouteMapPalette) {
@@ -2001,8 +2053,8 @@ final class StationMarkerView: MKAnnotationView {
                 .foregroundColor: tint
             ]
         )
-        // Один мягкий ореол фоном вместо плашки: буква читается и на линии.
-        nameLabel.layer.shadowColor = palette.bg.withAlphaComponent(0.9).cgColor
+        // Плашка ровно под глифами: линия идёт под ней, а не сквозь буквы.
+        labelBacking.backgroundColor = palette.bg
 
         let maxWidth = RouteMapStationImage.labelMaxWidth
         let measured = nameLabel.sizeThatFits(
@@ -2012,13 +2064,21 @@ final class StationMarkerView: MKAnnotationView {
         let height = ceil(RouteMapStationImage.labelFont.lineHeight)
         labelExtent = CGSize(width: width, height: height)
 
-        let centre = RouteMapStationImage.hitSide / 2
-        nameLabel.frame = CGRect(
-            x: centre - width / 2,
-            y: centre - RouteMapStationImage.labelGap - height,
-            width: width,
-            height: height
+        // Низ подписи — на центре точки: буквы поднимаются от узла, плашка
+        // ложится на линию.
+        let backing = RouteMapStationImage.labelFrame(
+            for: labelExtent,
+            centre: CGPoint(
+                x: RouteMapStationImage.hitSide / 2,
+                y: RouteMapStationImage.hitSide / 2
+            )
         )
+        labelBacking.frame = backing
+        nameLabel.frame = backing.insetBy(
+            dx: RouteMapStationImage.labelBackingPaddingX,
+            dy: RouteMapStationImage.labelBackingPaddingY
+        )
+        labelBacking.isHidden = !allowsLabel
         nameLabel.isHidden = !allowsLabel
 
         isAccessibilityElement = true

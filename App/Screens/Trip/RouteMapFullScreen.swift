@@ -14,6 +14,8 @@ struct RouteMapFullScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var loader = RouteGeometryLoader.shared
+    /// Обозначения карты Apple: то же значение, что читает карточка.
+    @AppStorage(StorageKey.mapLabels) private var showsMapAnnotations = false
 
     /// Камера держит текущий перегон, пока пользователь сам не сдвинул карту.
     @State private var followsTrain = true
@@ -96,6 +98,7 @@ struct RouteMapFullScreen: View {
             insets: mapInsets,
             colorScheme: colorScheme,
             reduceMotion: reduceMotion,
+            showsMapAnnotations: showsMapAnnotations,
             selection: selection(for: snapshot),
             onSelectStation: { stationID in
                 selectedStationID = stationID

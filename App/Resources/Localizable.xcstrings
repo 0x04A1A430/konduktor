@@ -1275,6 +1275,12 @@
             "state": "translated",
             "value": "UNTIL TRIP END"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ДО КОНЦА РЕЙСА"
+          }
         }
       }
     },
@@ -1302,6 +1308,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "UNTIL ARRIVAL"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ДО ПРИБЫТИЯ"
           }
         }
       }
@@ -3208,6 +3220,12 @@
             "state": "translated",
             "value": "UPDATE THE APP"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ОБНОВИТЕ ПРИЛОЖЕНИЕ"
+          }
         }
       }
     },
@@ -3279,6 +3297,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "DELAYS BY TRIP"
+          }
+        }
+      }
+    },
+    "Обозначения карты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map labels"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обозначения карты"
           }
         }
       }
@@ -5408,6 +5443,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скорость %@ км/ч · по графику"
+          }
+        }
+      }
+    },
+    "Скрывает значки POI, дома и пробки карты Apple. Названия городов и дорог карта рисует сама — их API скрыть не даёт.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hides POI icons, buildings and traffic on the Apple map. The map still draws city and road names — its API gives no way to hide them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрывает значки POI, дома и пробки карты Apple. Названия городов и дорог карта рисует сама — их API скрыть не даёт."
           }
         }
       }

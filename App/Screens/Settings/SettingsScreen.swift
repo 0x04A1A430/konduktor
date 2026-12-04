@@ -300,6 +300,7 @@ struct SettingsScreen: View {
     @AppStorage(StorageKey.showTechnical) private var showTechnical = true
     @AppStorage(StorageKey.autoScroll) private var autoScroll = true
     @AppStorage(StorageKey.showMap) private var showMap = true
+    @AppStorage(StorageKey.mapLabels) private var showsMapAnnotations = false
     @AppStorage(StorageKey.confirmEnd) private var confirmEnd = true
 
     // Подсказки
@@ -525,6 +526,10 @@ struct SettingsScreen: View {
 
         SettingsSeparator()
 
+        mapLabelsRow
+
+        SettingsSeparator()
+
         SettingsToggleRow(
             symbol: "checkmark.seal",
             title: "Подтверждать завершение рейса",
@@ -534,6 +539,37 @@ struct SettingsScreen: View {
         SettingsSeparator()
 
         demoRow
+    }
+
+    /// Обозначения карты Apple: тумблер и одна строка пояснения под ним.
+    private var mapLabelsRow: some View {
+        HStack(spacing: SettingsMetrics.iconGap) {
+            Image(systemName: "mappin.and.ellipse")
+                .font(.system(size: SettingsMetrics.iconSize, weight: .regular))
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(width: SettingsMetrics.iconSize)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Обозначения карты")
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.Color.textPrimary)
+
+                Text("Скрывает значки POI, дома и пробки карты Apple. Названия городов и дорог карта рисует сама — их API скрыть не даёт.")
+                    .font(Theme.Typo.footnote)
+                    .foregroundStyle(Theme.Color.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: Theme.Space.s)
+
+            Toggle("Обозначения карты", isOn: $showsMapAnnotations)
+                .labelsHidden()
+                .tint(Theme.Color.accent)
+        }
+        .padding(.horizontal, Theme.Space.card)
+        .padding(.vertical, Theme.Space.s)
+        .frame(maxWidth: .infinity, minHeight: Theme.Metric.settingsRow, alignment: .leading)
     }
 
     /// «Открыть демо-рейс»: только когда активного рейса нет, иначе подпись под строкой.

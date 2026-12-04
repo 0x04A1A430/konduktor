@@ -71,12 +71,11 @@ struct TripLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
-                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        Text(TripCountdown.text(until: context.state.eventDate, now: timeline.date))
-                            .font(.system(size: 22, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Color(hex: context.state.accentHex))
-                            .lineLimit(1)
-                    }
+                    Text(timerInterval: Date.now...max(Date.now, context.state.eventDate), countsDown: true)
+                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Color(hex: context.state.accentHex))
+                        .lineLimit(1)
+                        .fixedSize()
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
@@ -97,13 +96,11 @@ struct TripLiveActivityWidget: Widget {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color(hex: context.state.accentHex))
             } compactTrailing: {
-                TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                    Text(TripCountdown.text(until: context.state.eventDate, now: timeline.date))
-                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(Color(hex: context.state.accentHex))
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+                Text(timerInterval: Date.now...max(Date.now, context.state.eventDate), countsDown: true)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color(hex: context.state.accentHex))
+                    .lineLimit(1)
+                    .fixedSize()
             } minimal: {
                 Image(systemName: "tram.fill")
                     .foregroundStyle(Color(hex: context.state.accentHex))
