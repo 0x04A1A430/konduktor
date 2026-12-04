@@ -43,9 +43,14 @@ public enum RailLegStore {
             // A technical stop that repeats the previous name is a zero-length
             // hop: no leg is stored for it.
             if from == to { continue }
-            guard let leg = leg(from: from, to: to, table: table) else {
+            guard let rawLeg = leg(from: from, to: to, table: table) else {
                 return nil
             }
+            // Перегон, который в графе уехал крюком (перепутанный узел,
+            // объезд через соседний регион), рисуется прямой: лучше честная
+            // прямая между станциями, чем линия в сторону на сотню км.
+            let leg = plausible(rawLeg)
+            guard leg.count >= 2 else { return nil }
             if let last = result.last, last == leg.first {
                 result.append(contentsOf: leg.dropFirst())
             } else {
@@ -69,6 +74,22 @@ public enum RailLegStore {
         }
         return cleaned.count >= 2 ? cleaned : nil
     }
+
+    /// Отбраковка «крюков»: путь не должен быть длиннее прямого расстояния
+    /// между концами больше чем в `maxDetourRatio` раз. Такой перегон в графе
+    /// склеен не туда, и на карте он уводит линию в чужую сторону.
+    static func plausible(_ leg: [Coordinate]) -> [Coordinate] {
+        guard leg.count >= 2, let head = leg.first, let tail = leg.last else { return leg }
+        let direct = RouteGeometry.distanceKilometres(head, tail)
+        guard direct > 0.5 else { return leg }
+        let length = RouteGeometry.totalKilometres(leg)
+        guard length / direct > maxDetourRatio else { return leg }
+        return [head, tail]
+    }
+
+    /// Порог крюка: реальные объезды (обход узла, петля реки) укладываются в
+    /// 1,6; всё, что длиннее, — ошибка склейки графа.
+    static let maxDetourRatio: Double = 1.6
 
     // MARK: Leg lookup
 
