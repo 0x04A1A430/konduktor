@@ -58,9 +58,12 @@ struct TripLiveActivityWidget: Widget {
             // тинт залил бы баннер во всю ширину, и карточка пропала бы.
             .activityBackgroundTint(.clear)
         } dynamicIsland: { context in
+            // Остров — отдельный тумблер: система не даёт убрать саму пилюлю,
+            // но содержимое можно погасить, и она остаётся пустой.
+            let islandOn = (AppGroup.defaults.object(forKey: "trip.island") as? Bool) ?? true
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 4) {
+                    if islandOn { HStack(spacing: 4) {
                         Image(systemName: "tram.fill")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundColor(Color(hex: context.state.accentHex))
@@ -70,18 +73,20 @@ struct TripLiveActivityWidget: Widget {
                                 .foregroundColor(QuietCards.textPrimary)
                                 .lineLimit(1)
                         }
-                    }
+                    } }
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
                     // Ширина фиксирована: остров не должен расти от «1:02:33»,
                     // а длинный текст ужимается масштабом. `fixedSize` здесь
                     // запрещён — он бы вернул обратное поведение.
-                    countdown(for: context, at: Date.now)
-                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .frame(width: 92, alignment: .trailing)
+                    if islandOn {
+                        countdown(for: context, at: Date.now)
+                            .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(width: 92, alignment: .trailing)
+                    }
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
@@ -91,7 +96,7 @@ struct TripLiveActivityWidget: Widget {
                         state: context.state,
                         at: now
                     )
-                    VStack(alignment: .leading, spacing: 4) {
+                    if islandOn { VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             Text(render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName)
                                 .font(.system(size: 13, weight: .semibold))
@@ -117,20 +122,24 @@ struct TripLiveActivityWidget: Widget {
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 4)
-                }
+                    } }
             } compactLeading: {
                 // Фиксированные рамки: остров не растягивается по тексту и
                 // всегда остаётся компактной пилюлей.
-                Image(systemName: "tram.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(Color(hex: context.state.accentHex))
-                    .frame(width: 16, height: 16)
+                if islandOn {
+                    Image(systemName: "tram.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Color(hex: context.state.accentHex))
+                        .frame(width: 16, height: 16)
+                }
             } compactTrailing: {
-                countdown(for: context, at: Date.now)
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(width: 40, alignment: .trailing)
+                if islandOn {
+                    countdown(for: context, at: Date.now)
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: 40, alignment: .trailing)
+                }
             } minimal: {
                 Image(systemName: "tram.fill")
                     .foregroundColor(Color(hex: context.state.accentHex))

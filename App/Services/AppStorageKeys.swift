@@ -75,6 +75,8 @@ enum StorageKey {
     static let showMap = "trip.showMap"
     /// Live Activity и Dynamic Island: можно выключить целиком.
     static let liveActivityEnabled = "trip.liveActivity"
+    /// Показывать содержимое в Dynamic Island (сам остров система не убирает).
+    static let islandEnabled = "trip.island"
     /// Обозначения карты Apple (значки POI, дома) на карте маршрута.
     /// По умолчанию включены; пробки, компас и масштаб выключены всегда.
     static let mapLabels = "trip.mapLabels"

@@ -14,6 +14,8 @@ struct AppearanceSettingsScreen: View {
     @AppStorage(StorageKey.language) private var languageRaw = AppLanguage.system.rawValue
     @AppStorage(StorageKey.bigTimer) private var bigTimer = false
     @AppStorage(StorageKey.reduceAnimations) private var reduceAnimations = false
+    @AppStorage(StorageKey.liveActivityEnabled) private var liveActivityEnabled = true
+    @AppStorage(StorageKey.islandEnabled) private var islandEnabled = true
 
     @State private var isShowingLanguageAlert = false
     @State private var isShowingColorPicker = false
@@ -91,6 +93,20 @@ struct AppearanceSettingsScreen: View {
         }
 
         SettingsSeparator()
+
+        SettingsToggleRow(
+            symbol: "rectangle.on.rectangle",
+            title: "Live Activity",
+            isOn: $liveActivityEnabled
+        )
+
+        SettingsSeparator()
+
+        SettingsToggleRow(
+            symbol: "platter.filled.top.iphone",
+            title: "Остров вверху экрана",
+            isOn: $islandEnabled
+        )
 
         // Второй кусок — отдельным Group: у ViewBuilder лимит десять детей.
         Group {
