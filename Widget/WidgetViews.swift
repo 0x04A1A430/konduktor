@@ -863,13 +863,14 @@ struct ActivityCountdownText: View {
                 Text("сейчас")
                     .foregroundColor(accent)
             case .counting(let end):
-                if luminanceReduced {
-                    Text(TripActivityCountdown.coarseText(until: end, from: date))
-                        .foregroundColor(accent)
-                } else {
-                    Text(timerInterval: date...end, countsDown: true)
-                        .foregroundColor(accent)
-                }
+                // Один и тот же системный таймер на активном экране и в
+                // Always-On. Грубые минуты, посчитанные на дате отрисовки,
+                // застывали: экран блокировки не перерисовывает вью, и при
+                // пробуждении рядом с ними появлялся совсем другой отсчёт.
+                // Системный `Text(timerInterval:)` обновляется сам — в
+                // Always-On реже, на активном экране каждую секунду.
+                Text(timerInterval: date...end, countsDown: true)
+                    .foregroundColor(accent)
             }
         }
         .lineLimit(1)
