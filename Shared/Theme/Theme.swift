@@ -137,7 +137,6 @@ enum Theme {
         /// Фон верх экрана = bg.
         static let bgTop = bg
         /// Низ экрана = bgSecondary.
-        static let bgBottom = bgSecondary
         /// Панель = elevated.
         static let surface = elevated
         /// Выбранное = selected.
@@ -145,7 +144,6 @@ enum Theme {
         /// Карточка = bgSecondary.
         static let surface3 = bgSecondary
         /// Самая тихая линия = borderSubtle.
-        static let surface4 = borderSubtle
         /// Вложенный блок на поверхности.
         static let raised = bgSecondary
         /// Шторка = elevated.
@@ -161,17 +159,11 @@ enum Theme {
         /// Разделитель строк (старое имя).
         static let separator = borderSubtle
         /// Тонкая линия акцентной направляющей.
-        static let borderStrong = border
 
         // MARK: Легаси-свечения (плоские тона, без градиентов)
 
         /// Оставлено для совместимости: плоский слабый акцент, не ореол.
-        static var glowAccent: SwiftUI.Color { accent.opacity(0.04) }
         /// Оставлено для совместимости: плоский нейтральный тон.
-        static let glowBlue = adaptiveColor(
-            light: 0x5E6069, lightAlpha: 0.03,
-            dark: 0xA7A9B4, darkAlpha: 0.03
-        )
 
         // MARK: Текст
 
@@ -202,7 +194,6 @@ enum Theme {
         /// Акцентная «вода» — синоним accentSubtle (сплошная заливка).
         static var accentSoft: SwiftUI.Color { accentSubtle }
         /// Синоним accentSubtle для заливок-подсветок.
-        static var wash: SwiftUI.Color { accentSubtle }
         /// Цвет полосы у текущей строки.
         static var bar: SwiftUI.Color { accent }
 
@@ -245,15 +236,9 @@ enum Theme {
 
         /// secondary: нейтральный поддерживающий тон.
         static let secondary = textSecondary
-        static let onSecondary = bgSecondary
-        static let secondaryContainer = surfaceSubtle
-        static let onSecondaryContainer = textPrimary
 
         /// tertiary: самый тихий нейтральный тон.
         static let tertiary = textTertiary
-        static let onTertiary = bgSecondary
-        static let tertiaryContainer = surfaceSubtle
-        static let onTertiaryContainer = textSecondary
 
         /// Контейнеры поверхности (M3): от фона к самой заметной плашке.
         static let surfaceContainerLowest = bg
@@ -265,18 +250,11 @@ enum Theme {
         /// Контур 1pt всех карточек и полей.
         static let outlineVariant = borderSubtle
         /// Контейнер ошибки: красный 12%.
-        static let errorContainer = errorSoft
-        static var onError: SwiftUI.Color { onAccent }
 
         // MARK: Тени (только шторки и диалоги)
 
         /// Основная мягкая тень: black .08 светлая, .25 тёмная.
-        static let elevatedShadow = shadowSoft
         /// Плотная тень у кромки.
-        static let elevatedShadowTight = adaptiveColor(
-            light: 0x000000, lightAlpha: 0.04,
-            dark: 0x000000, darkAlpha: 0.14
-        )
 
         /// Совместимость: у героя больше нет тени.
         static let heroShadow = adaptiveColor(
