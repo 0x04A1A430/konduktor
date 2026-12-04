@@ -224,9 +224,18 @@ enum RouteMapComposer {
                 hasApproximateStations = true
                 continue
             }
-            guard let point = coordinate(at: fraction, on: points) else { continue }
-            if scope == .essential, !essential.contains(index) { continue }
+            // Точка станции ставится по её собственным координатам, а не по
+            // проекции на линию: иначе, если рельсы обходят город, маркер
+            // сползает к ближайшей точке пути (так «Саратов-1» уезжал под
+            // Шевыревку). Проекция остаётся только запасным вариантом.
             let station = runtime.trip.stations[index]
+            let stationPoint = station.coordinate
+                ?? RouteGeometry.point(forStation: station.name).map {
+                    Coordinate(latitude: $0.latitude, longitude: $0.longitude)
+                }
+            let point = stationPoint ?? coordinate(at: fraction, on: points)
+            guard let point else { continue }
+            if scope == .essential, !essential.contains(index) { continue }
             let anchor = index == runtime.currentIndex
                 || index == runtime.nextIndex
                 || index == lastIndex
