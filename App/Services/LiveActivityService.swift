@@ -284,8 +284,17 @@ final class LiveActivityService {
             end = runtime.stations.compactMap(\.departure).first { $0 > runtime.now }
         }
 
-        guard let start, let end, end > start else { return nil }
-        return (start, end)
+        if let start, let end, end > start { return (start, end) }
+
+        // Страховка: полоса обязана двигаться, даже если в расписании нет
+        // соседних дат (например, у рейса осталась одна станция). Тогда окно —
+        // весь рейс: от первого отправления до последнего прибытия.
+        let departures = runtime.stations.compactMap(\.departure)
+        let arrivals = runtime.stations.compactMap(\.arrival)
+        guard let first = departures.first,
+              let last = arrivals.last ?? departures.last,
+              last > first else { return nil }
+        return (first, last)
     }
 
     /// Остаток стоянки 1 → 0: сколько запланированной стоянки ещё впереди.
