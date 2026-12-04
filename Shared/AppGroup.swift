@@ -4,7 +4,7 @@
 //
 //  Single resolution point for the App Group identifier. The value comes from
 //  the built Info.plist (`AppGroupIdentifier`), which Xcode expands from the
-//  `AppGroupIdentifier` build setting (`group.$(AppIdentifierPrefix)ru.konduktor.app`)
+//  `AppGroupIdentifier` build setting (`group.$(AppIdentifierPrefix)ru.journey.app`)
 //  and therefore carries the team prefix of the signing identity.
 //
 //  Re-signed builds (AltStore/SideStore and friends) may replace the
@@ -22,7 +22,7 @@ public enum AppGroup {
     /// Last-resort literal, also written to Info.plist as
     /// `AppGroupIdentifierFallback` so the value survives builds with an empty
     /// `AppIdentifierPrefix` (simulator, unsigned CI, sideload).
-    private static let literalFallback = "group.ru.konduktor.app"
+    private static let literalFallback = "group.ru.journey.app"
 
     private static let resolution: (identifier: String, container: URL?) = resolve()
 

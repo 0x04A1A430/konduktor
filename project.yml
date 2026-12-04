@@ -1,7 +1,7 @@
 name: Konduktor
 
 options:
-  bundleIdPrefix: ru.konduktor
+  bundleIdPrefix: ru.journey
   developmentLanguage: ru
   deploymentTarget:
     iOS: "16.0"
@@ -65,18 +65,18 @@ targets:
         # Xcode expands the build setting (with the team prefix) at build time;
         # the fallback keeps a usable literal for builds without a team prefix.
         AppGroupIdentifier: "$(AppGroupIdentifier)"
-        AppGroupIdentifierFallback: "group.ru.konduktor.app"
+        AppGroupIdentifierFallback: "group.ru.journey.app"
     entitlements:
       path: App/App.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.$(AppIdentifierPrefix)ru.konduktor.app
+          - group.$(AppIdentifierPrefix)ru.journey.app
         com.apple.developer.usernotifications.time-sensitive: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ru.konduktor.app
+        PRODUCT_BUNDLE_IDENTIFIER: ru.journey.app
         # Shared with the Widget target; Info.plist expands it into AppGroupIdentifier.
-        AppGroupIdentifier: "group.$(AppIdentifierPrefix)ru.konduktor.app"
+        AppGroupIdentifier: "group.$(AppIdentifierPrefix)ru.journey.app"
         # Target is named App, but the shipped product (and module) must be Konduktor:
         # CI packages Konduktor.app and AppTests does `@testable import Konduktor`.
         PRODUCT_NAME: Konduktor
@@ -88,7 +88,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         # Version is bumped by hand (MARKETING_VERSION); the build number comes
         # from the CI run number (CURRENT_PROJECT_VERSION overridden in build.yml).
-        MARKETING_VERSION: "1.1"
+        MARKETING_VERSION: "1.2"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
       - package: Core
@@ -116,20 +116,20 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
         # Same App Group contract as the App target (see Shared/AppGroup.swift).
         AppGroupIdentifier: "$(AppGroupIdentifier)"
-        AppGroupIdentifierFallback: "group.ru.konduktor.app"
+        AppGroupIdentifierFallback: "group.ru.journey.app"
     entitlements:
       path: Widget/Widget.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.$(AppIdentifierPrefix)ru.konduktor.app
+          - group.$(AppIdentifierPrefix)ru.journey.app
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ru.konduktor.app.widget
+        PRODUCT_BUNDLE_IDENTIFIER: ru.journey.app.widget
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: NO
         # Kept in sync with the App target: widget version must match the host.
-        MARKETING_VERSION: "1.1"
+        MARKETING_VERSION: "1.2"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
       - package: Core
@@ -142,7 +142,7 @@ targets:
       - path: AppTests
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ru.konduktor.app.tests
+        PRODUCT_BUNDLE_IDENTIFIER: ru.journey.app.tests
         GENERATE_INFOPLIST_FILE: YES
         # App product is Konduktor (see App target), so pin the host explicitly
         # instead of relying on the target name.

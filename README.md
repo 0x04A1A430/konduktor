@@ -8,7 +8,7 @@
 - Тёмная тема всегда (`UIUserInterfaceStyle: Dark`), без светлой.
 - Интерфейс на русском, английские переводы лежат в строковом каталоге.
 - Отображаемое имя на домашнем экране — «Journey.» (`CFBundleDisplayName`); продукт, модуль и
-  bundle id остались `Konduktor` / `ru.konduktor.app` ради подписи и CI.
+  bundle id остались `Konduktor` / `ru.journey.app` ради подписи и CI.
 
 ## Архитектура
 

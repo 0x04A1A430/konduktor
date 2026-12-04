@@ -37,7 +37,7 @@ final class LiveActivityService {
     /// игнорируется.
     private var isRefreshingAppearance = false
 
-    private let logger = Logger(subsystem: "ru.konduktor.app", category: "LiveActivity")
+    private let logger = Logger(subsystem: "ru.journey.app", category: "LiveActivity")
 
     private init() {}
 
