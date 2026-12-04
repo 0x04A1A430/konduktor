@@ -787,6 +787,95 @@ struct ActivityRenderState {
     var isPaused: Bool { isDwelling || phase == .finished }
 }
 
+/// Правило таймера Live Activity — одно на баннер блокировки и на регионы
+/// острова, чтобы две вьюхи не показывали разные значения в одну и ту же минуту.
+///
+/// `Text(timerInterval:)` тикает сам и на нуле замирает на «0:00»: система не
+/// будит приложение в блокировке, и замороженный ноль может висеть на экране
+/// до следующего обновления контента. Поэтому за `grace` секунд до события
+/// цифры заменяются словом «сейчас», а дальше `derivedState(at:)` уже отдаёт
+/// следующее событие — отсчёт начинается заново.
+@available(iOS 16.2, *)
+enum TripActivityCountdown {
+    /// Запас на «сейчас»: столько секунд по обе стороны от момента события
+    /// цифр нет. Таймер, у которого осталось меньше, всё равно успел бы
+    /// дотикать до «0:00».
+    static let grace: TimeInterval = 30
+
+    enum Phase: Equatable {
+        /// Данных нет: активность начата прошлой версией приложения.
+        case unknown
+        /// Событие наступило (остаток в пределах ±grace) — «сейчас».
+        case now
+        /// До события больше `grace` — тикающий отсчёт до `end`.
+        case counting(to: Date)
+        /// Событие прошло больше `grace` назад, а следующего в расписании нет
+        /// (конец рейса): считать некуда.
+        case ended
+    }
+
+    static func phase(of render: ActivityRenderState, at date: Date) -> Phase {
+        if render.isStale { return .unknown }
+        let remaining = render.eventDate.timeIntervalSince(date)
+        if remaining > grace { return .counting(to: render.eventDate) }
+        if remaining > -grace { return .now }
+        return .ended
+    }
+
+    /// Грубые минуты для Always-On: без посекундного тика. «сейчас» и «—»
+    /// сюда не попадают — их выбирает `phase(of:at:)`.
+    static func coarseText(until end: Date, from date: Date) -> LocalizedStringKey {
+        let seconds = end.timeIntervalSince(date)
+        if seconds < 60 { return "<1 мин" }
+        let minutes = Int((seconds / 60).rounded(.up))
+        if minutes >= 60 {
+            return LocalizedStringKey("\(minutes / 60) ч \(minutes % 60) мин")
+        }
+        return LocalizedStringKey("\(minutes) мин")
+    }
+}
+
+/// Таймер Live Activity: единая вью для строки 3 баннера и обоих регионов
+/// острова. Кегль, слот и приоритет задаёт вызывающий — здесь только правило:
+/// «—» без данных, «сейчас» в окне события, иначе тикающий отсчёт. В Always-On
+/// (экран 1 Гц) вместо посекундного тика — грубые минуты: и баннер, и остров
+/// читают `isLuminanceReduced` сами, поэтому в одну и ту же минуту они
+/// показывают одно и то же (раньше остров тикал секундами, а баннер считал
+/// минуты — отсюда «0:00» против «3 мин»).
+@available(iOS 16.2, *)
+struct ActivityCountdownText: View {
+    let render: ActivityRenderState
+    /// Момент отрисовки. Он же начало системного таймера: при новом рендере
+    /// отсчёт пересчитывается от текущего времени.
+    let date: Date
+    /// Цвет цифр — акцент рейса из контента активности.
+    let accent: Color
+
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+
+    var body: some View {
+        Group {
+            switch TripActivityCountdown.phase(of: render, at: date) {
+            case .unknown, .ended:
+                Text("—")
+                    .foregroundColor(QuietCards.textTertiary)
+            case .now:
+                Text("сейчас")
+                    .foregroundColor(accent)
+            case .counting(let end):
+                if luminanceReduced {
+                    Text(TripActivityCountdown.coarseText(until: end, from: date))
+                        .foregroundColor(accent)
+                } else {
+                    Text(timerInterval: date...end, countsDown: true)
+                        .foregroundColor(accent)
+                }
+            }
+        }
+        .lineLimit(1)
+    }
+}
+
 /// Полоса прогресса Live Activity — общая для баннера и нижнего региона острова.
 ///
 /// `QuietProgressBar` рисует долю через `Rectangle` и `GeometryReader`: система
@@ -798,14 +887,26 @@ struct ActivityRenderState {
 /// Окно есть и у фазы «в пути» — полосу заливает система по
 /// `segmentStart...segmentEnd`. На стоянке то же системное окно, но
 /// `countsDown: true`: полоса убывает от полной к нулю к отправлению.
-/// Финиш и старые активности без окна — статическая
-/// `ProgressView(value:)` на той же высоте и с тем же треком. `GeometryReader`
+/// Всё остальное (до отправления, финиш, старые активности без окна) —
+/// статическая `ProgressView(value:)` на том же треке. `GeometryReader`
 /// из `QuietProgressBar` здесь не годится: в регионах острова он не рисуется
 /// (AGENTS §11).
+///
+/// Два случая пустой полосы, из-за которых она пропадала или выглядела серой:
+///  1. системная `ProgressView(timerInterval:)` с уже истёкшим окном не рисует
+///     ничего — ни заливки, ни собственного трека; окно берётся из
+///     `ContentState`, а он в блокировке приходит редко и легко отстаёт;
+///  2. статическая доля 0 («до отправления» и старая активность без расписания)
+///     давала пустой трек без единого пикселя заливки.
+/// Поэтому окна проверяются на момент отрисовки, а статическая полоса у
+/// активного рейса получает минимальную видимую заливку.
 @available(iOS 16.2, *)
 struct ActivityProgressBar: View {
     let state: TripActivityAttributes.ContentState
     let render: ActivityRenderState
+    /// Момент отрисовки: по нему проверяется, что окно системной полосы ещё
+    /// идёт. Без этой проверки истёкшее окно оставляло полностью пустое место.
+    let date: Date
     /// Цвет заливки: акцент рейса. Стоянка тоже начинается акцентом — его
     /// съедает накрышка; серая на стоянке только статическая доля без окна.
     let accent: Color
@@ -813,13 +914,13 @@ struct ActivityProgressBar: View {
 
     var body: some View {
         Group {
-            if let window {
+            if let window = window {
                 // В пути: акцент заливает полосу слева направо, ведёт система.
                 ProgressView(timerInterval: window, countsDown: false)
                     .progressViewStyle(.linear)
                     .labelsHidden()
                     .tint(accent)
-            } else if let dwell = render.dwellWindow {
+            } else if let dwell = dwellWindow {
                 // Стоянка: та же системная полоса, что и в пути, но отсчёт
                 // вниз — она убывает от полной к нулю к отправлению. Никаких
                 // накрышек и второго слоя: трек рисует сама `ProgressView`,
@@ -829,7 +930,7 @@ struct ActivityProgressBar: View {
                     .labelsHidden()
                     .tint(accent)
             } else {
-                ProgressView(value: clampedStaticValue)
+                ProgressView(value: staticValue)
                     .progressViewStyle(.linear)
                     .labelsHidden()
                     .tint(render.isPaused ? QuietCards.textTertiary : accent)
@@ -844,20 +945,36 @@ struct ActivityProgressBar: View {
     }
 
     /// Окно движения полосы вперёд. Только «в пути»: на стоянке полоса убывает
-    /// (там `render.dwellWindow`), а до отправления окно из сервиса — весь
-    /// рейс, и полоса врала бы, поехав задолго до старта.
+    /// (там `dwellWindow`), а до отправления окно из сервиса — весь рейс, и
+    /// полоса врала бы, поехав задолго до старта. Окно, которое уже кончилось
+    /// или ещё не началось, системной полосе не отдаём: она рисует по нему
+    /// пустое место, и полоса «исчезает».
     private var window: ClosedRange<Date>? {
         guard !render.isStale, render.phase == .inTransit else { return nil }
         guard let start = state.segmentStart,
               let end = state.segmentEnd,
-              end > start else { return nil }
+              end > start,
+              date >= start, date < end else { return nil }
         return start...end
     }
 
-    /// Значение на момент отрисовки: для стоянки, финиша и старых активностей
-    /// это та доля, которую раньше считала заливка.
-    private var clampedStaticValue: Double {
-        min(max(render.progress, 0), 1)
+    /// Окно стоянки: то же условие по времени — истёкшее окно не рисуется.
+    private var dwellWindow: ClosedRange<Date>? {
+        guard let dwell = render.dwellWindow, date < dwell.upperBound else { return nil }
+        return dwell
+    }
+
+    /// Статическая доля на момент отрисовки.
+    ///
+    /// Ноль оставлял на экране голый серый трек, поэтому у активного рейса
+    /// заливка не меньше 2 %: трек читается как трек, а не как пустое место.
+    /// Финиш — полная полоса, устаревшие данные — пустой трек (это честное
+    /// «неизвестно»), но он виден благодаря подложке.
+    private var staticValue: Double {
+        if render.isStale { return 0 }
+        let clamped = min(max(render.progress, 0), 1)
+        if render.phase == .finished { return 1 }
+        return max(clamped, 0.02)
     }
 }
 
@@ -904,10 +1021,12 @@ extension TripActivityAttributes.ContentState {
 ///  3. таймер 30pt в слоте 132pt, за ним подпись фазы капсом;
 ///  4. полоса 2.5pt.
 ///
-/// Всё, что зависит от времени, считается по расписанию из атрибутов на каждом
-/// Каждый вызов `ActivityKit` без анимаций: приложение в блокировке не просыпается,
-/// поэтому карточка сама переключается на следующую станцию, когда событие
-/// прошло. Секунды таймера тикают внутри `Text(timerInterval:)` нативно.
+/// Всё, что зависит от времени, считается по расписанию из атрибутов на момент
+/// отрисовки: приложение в блокировке не просыпается, поэтому карточка сама
+/// переключается на следующую станцию, когда событие прошло. Секунды таймера
+/// тикают внутри `Text(timerInterval:)` нативно, а последние полминуты до
+/// события и полминуты после него цифры заменены словом «сейчас» — «0:00»
+/// на экране не остаётся никогда.
 /// «ОБНОВИТЕ ПРИЛОЖЕНИЕ» — только когда расписания в активности нет вовсе
 /// (её начала прошлая версия приложения).
 @available(iOS 16.2, *)
@@ -915,8 +1034,9 @@ struct TripLiveActivityLockView: View {
     let state: TripActivityAttributes.ContentState
     let attributes: TripActivityAttributes
 
-    /// Always-On (экран в режиме 1 Гц): показываем грубые минуты, чтобы не
-    /// заставлять систему перерисовывать карточку каждую секунду.
+    /// Always-On (экран в режиме 1 Гц): полосы в карточке нет вовсе, а таймер
+    /// показывает грубые минуты вместо посекундного тика — это правило живёт
+    /// в `ActivityCountdownText` и читается им из того же окружения.
     @Environment(\.isLuminanceReduced) private var luminanceReduced
 
     var body: some View {
@@ -938,8 +1058,8 @@ struct TripLiveActivityLockView: View {
         VStack(alignment: .leading, spacing: 6) {
             trainRow
             stationRow(render)
-            timerRow(render)
-            progressRow(render)
+            timerRow(render, at: date)
+            progressRow(render, at: date)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1006,17 +1126,22 @@ struct TripLiveActivityLockView: View {
     }
 
     /// Строка 3: таймер в фиксированном слоте 132pt, подпись фазы — сразу за
-    /// ним на той же базовой линии. Данных нет — вместо цифр «—», а подпись
-    /// сменяется на «ОБНОВИТЕ ПРИЛОЖЕНИЕ».
-    private func timerRow(_ render: ActivityRenderState) -> some View {
+    /// ним на той же базовой линии. Цифры и «сейчас» приходят из
+    /// `ActivityCountdownText` — того же правила, что и в острове, поэтому
+    /// баннер и остров не расходятся в одну минуту. Данных нет — «—», а
+    /// подпись сменяется на «ОБНОВИТЕ ПРИЛОЖЕНИЕ».
+    private func timerRow(_ render: ActivityRenderState, at date: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            timerText(render)
-                .font(.system(size: 30, weight: .semibold).monospacedDigit())
-                .foregroundStyle(render.isStale ? QuietCards.textTertiary : accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(width: 132, alignment: .leading)
-                .layoutPriority(2)
+            ActivityCountdownText(
+                render: render,
+                date: date,
+                accent: accent
+            )
+            .font(.system(size: 30, weight: .semibold).monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(width: 132, alignment: .leading)
+            .layoutPriority(2)
 
             Text(
                 render.isStale
@@ -1036,51 +1161,18 @@ struct TripLiveActivityLockView: View {
         }
     }
 
-    /// Экран активен — обычный тикающий отсчёт (20:15, 1:02:33).
-    /// Always-On — грубые минуты («1 ч 20 мин», «20 мин», «<1 мин», «сейчас»),
-    /// без посекундной перерисовки. Только баннер блокировки: остров этот
-    /// флаг не читает и остаётся тикающим.
-    @ViewBuilder
-    private func timerText(_ render: ActivityRenderState) -> some View {
-        if render.isStale || render.eventDate.timeIntervalSinceNow <= 0.5 {
-            Text("—")
-        } else if luminanceReduced {
-            Text(remainingText(for: render))
-        } else {
-            // Нативный тикающий отсчёт: система сама решает, как часто его
-            // обновлять, и это не будит дисплей.
-            Text(timerInterval: Date.now...render.eventDate, countsDown: true)
-        }
-    }
-
-    /// Крупными минутами, без секунд: на экране блокировки и Always-On
-    /// секунды всё равно не читаются, а точный тик заставляет систему
-    /// перерисовывать карточку.
-    private func remainingText(for render: ActivityRenderState) -> LocalizedStringKey {
-        let seconds = render.eventDate.timeIntervalSinceNow
-        if render.isStale { return "—" }
-        if seconds <= 0 { return "сейчас" }
-        if seconds < 60 { return "<1 мин" }
-        let minutes = Int((seconds / 60).rounded(.up))
-        if minutes >= 60 {
-            let hours = minutes / 60
-            let rest = minutes % 60
-            return LocalizedStringKey("\(hours) ч \(rest) мин")
-        }
-        return LocalizedStringKey("\(minutes) мин")
-    }
-
     /// Строка 4: полоса 2.5pt. В пути её заливает система по
     /// `segmentStart...segmentEnd` (без обновлений контента), на стоянке она
     /// убывает, на финише — статическая полная. В Always-On полосы нет вовсе:
     /// на экране 1 Гц она не читается и только заставляет систему перерисовывать
     /// карточку. Остров этот гейт не трогает — там полоса остаётся всегда.
     @ViewBuilder
-    private func progressRow(_ render: ActivityRenderState) -> some View {
+    private func progressRow(_ render: ActivityRenderState, at date: Date) -> some View {
         if !luminanceReduced {
             ActivityProgressBar(
                 state: state,
                 render: render,
+                date: date,
                 accent: accent,
                 height: 2.5
             )

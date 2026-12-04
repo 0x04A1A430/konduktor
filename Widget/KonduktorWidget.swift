@@ -85,10 +85,11 @@ struct TripLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
+                    let now = Date.now
                     let render = ActivityRenderState(
                         attributes: context.attributes,
                         state: context.state,
-                        at: Date.now
+                        at: now
                     )
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -109,6 +110,7 @@ struct TripLiveActivityWidget: Widget {
                         ActivityProgressBar(
                             state: context.state,
                             render: render,
+                            date: now,
                             accent: Color(hex: context.state.accentHex),
                             height: 2.5
                         )
@@ -139,32 +141,29 @@ struct TripLiveActivityWidget: Widget {
 
     // MARK: Regions
 
-    /// Станция региона: текущая на стоянке, следующая в пути. Расписания нет —
-    /// последняя известная из контента.
-    
-    /// Таймер региона — обычный текст, без `Text(timerInterval:)`.
+    /// Таймер региона. Считается тем же `ActivityRenderState(at:)` и тем же
+    /// правилом `ActivityCountdownText`, что и карточка блокировки: иначе
+    /// остров и баннер в одну и ту же минуту показывали разные значения
+    /// (остров замирал на «0:00», карточка пересчитывала минуты).
     ///
-    /// Системный интервальный текст в регионах Dynamic Island иногда не рисуется
-    /// вовсе (остаётся пустая пилюля с одной иконкой), поэтому считаем строку
-    /// сами: минуты, при часе и больше — часы и минуты. Значение обновляется
-    /// вместе с состоянием активности (смена станции, задержка).
+    /// Обычный текст, а не `Text(timerInterval:)` напрямую: системный
+    /// интервальный текст в регионах Dynamic Island иногда не рисуется вовсе
+    /// (остаётся пустая пилюля с одной иконкой). Само правило внутри решает,
+    /// когда тикать, а когда писать «сейчас»/«—».
     private func countdown(
         for context: ActivityViewContext<TripActivityAttributes>,
         at date: Date
-    ) -> Text {
-        let render = ActivityRenderState(
-            attributes: context.attributes,
-            state: context.state,
-            at: date
+    ) -> some View {
+        ActivityCountdownText(
+            render: ActivityRenderState(
+                attributes: context.attributes,
+                state: context.state,
+                at: date
+            ),
+            date: date,
+            accent: Color(hex: context.state.accentHex)
         )
-        let remaining = render.eventDate.timeIntervalSince(date)
-        if render.isStale || remaining <= 0 {
-            return Text("—").foregroundColor(QuietCards.textSecondary)
-        }
-        return Text(timerInterval: Date.now...render.eventDate, countsDown: true)
-            .foregroundColor(Color(hex: context.state.accentHex))
     }
-
 
 }
 
