@@ -106,6 +106,30 @@ final class RailLegStoreTests: XCTestCase {
         XCTAssertEqual(path, leg)
     }
 
+    func testCityLoopUnderNewCeilingIsKept() throws {
+        // Саратов-1 → Саратов-2: the rail loop is ~2x the straight line, which
+        // used to be flattened at 1.6.
+        let head = coord(51.5422, 45.9982)
+        let tail = coord(51.5267, 45.9913)
+        let mid = coord(51.5520, 45.9975)
+        let leg = [head, mid, tail]
+        let direct = RouteGeometry.distanceKilometres(head, tail)
+        let ratio = RouteGeometry.totalKilometres(leg) / direct
+        XCTAssertGreaterThan(ratio, 1.6)
+        XCTAssertLessThanOrEqual(ratio, RailLegStore.maxDetourRatio)
+        XCTAssertEqual(RailLegStore.plausible(leg), leg)
+    }
+
+    func testDetourBeyondCeilingIsFlattened() throws {
+        let head = coord(0.0, 0.0)
+        let tail = coord(0.0, 1.0)
+        let leg = [head, coord(1.3, 0.5), tail]
+        let direct = RouteGeometry.distanceKilometres(head, tail)
+        let ratio = RouteGeometry.totalKilometres(leg) / direct
+        XCTAssertGreaterThan(ratio, RailLegStore.maxDetourRatio)
+        XCTAssertEqual(RailLegStore.plausible(leg), [head, tail])
+    }
+
     func testReversalAndForwardLookupAgree() throws {
         let leg = [coord(52.02780, 47.80070), coord(52.03800, 47.31000)]
         let store = try table(["Балаково|Вольск-2": PolylineCodec.encode(leg)])
