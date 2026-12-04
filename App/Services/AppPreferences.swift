@@ -31,8 +31,6 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Значение справа в строке: название языка на нём самом.
-    var displayName: String { title }
 
     /// Код для `AppleLanguages`; nil — следовать системе.
     var code: String? {

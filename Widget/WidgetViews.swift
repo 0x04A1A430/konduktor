@@ -780,10 +780,6 @@ extension TripActivityAttributes.ContentState {
         return min(max(progress, 0), 1)
     }
 
-    /// Стоянка или финиш: полоса серая, движение остановилось.
-    var progressBarPaused: Bool {
-        isDwelling || phase == .finished
-    }
 }
 
 /// Баннер Live Activity на экране блокировки — плавающая карточка.

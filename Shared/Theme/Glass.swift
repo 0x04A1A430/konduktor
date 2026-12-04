@@ -18,10 +18,6 @@ enum Platform {
         SharedDefaultsKey.bool(forKey: SharedDefaultsKey.glassEnabled, default: true)
     }
 
-    static var isIOS16_4: Bool {
-        if #available(iOS 16.4, *) { return true }
-        return false
-    }
 }
 
 // MARK: - Glass surface

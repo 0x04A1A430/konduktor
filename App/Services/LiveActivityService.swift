@@ -132,21 +132,6 @@ final class LiveActivityService {
         }
     }
 
-    /// Снимает все активности сразу, без финального состояния.
-    func endAllImmediately() {
-        lastUpdate = nil
-        lastRuntime = nil
-        lastDelayMinutes = 0
-        guard #available(iOS 16.2, *) else { return }
-        let activities = Activity<TripActivityAttributes>.activities
-        guard !activities.isEmpty else { return }
-
-        Task {
-            for activity in activities {
-                await activity.end(nil, dismissalPolicy: .immediate)
-            }
-        }
-    }
 
     // MARK: - Apply
 

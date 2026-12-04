@@ -16,11 +16,6 @@ struct DemoFlags: Equatable {
 @MainActor
 final class TripStore: ObservableObject {
 
-    enum StatusKind: Equatable {
-        case onTime
-        case late(Int)
-        case ahead(Int)
-    }
 
     // MARK: Published state
 
@@ -162,15 +157,7 @@ final class TripStore: ObservableObject {
         runtime?.nextStation
     }
 
-    var statusKind: StatusKind {
-        if delayMinutes > 0 { return .late(delayMinutes) }
-        if delayMinutes < 0 { return .ahead(-delayMinutes) }
-        return .onTime
-    }
 
-    var statusText: String {
-        TripFormat.signedMinutes(delayMinutes)
-    }
 
     // MARK: Clock
 
@@ -306,34 +293,8 @@ final class TripStore: ObservableObject {
         rescheduleInBackground()
     }
 
-    func addStation(_ station: Station) {
-        guard let current = trip else { return }
-        var updated = current
-        updated.stations.append(station)
-        // Добавленная вручную станция тоже подхватывает память по имени.
-        updated = StationMemoryMerging.apply(memory: stationMemory.entries, to: updated)
-        self.trip = updated
-        recompute()
-        persistAndReloadWidgets()
-    }
 
-    func removeStation(id: UUID) {
-        guard let current = trip else { return }
-        var updated = current
-        updated.stations.removeAll { $0.id == id }
-        self.trip = updated
-        recompute()
-        persistAndReloadWidgets()
-    }
 
-    func moveStation(from: IndexSet, to: Int) {
-        guard let current = trip else { return }
-        var updated = current
-        updated.stations.move(fromOffsets: from, toOffset: to)
-        self.trip = updated
-        recompute()
-        persistAndReloadWidgets()
-    }
 
     // MARK: History
 
