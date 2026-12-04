@@ -5731,6 +5731,23 @@
         }
       }
     },
+    "Техническая стоянка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Technical stop"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Техническая стоянка"
+          }
+        }
+      }
+    },
     "Томск": {
       "localizations": {
         "en": {
