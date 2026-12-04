@@ -80,31 +80,6 @@ struct TripLiveActivityWidget: Widget {
                         .fixedSize()
                 }
 
-                DynamicIslandExpandedRegion(.bottom) {
-                    let render = ActivityRenderState(
-                        attributes: context.attributes,
-                        state: context.state,
-                        at: Date.now
-                    )
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(QuietCards.textPrimary)
-                            .lineLimit(1)
-
-                        QuietProgressBar(
-                            value: render.progress,
-                            height: 2.5,
-                            cornerRadius: 1.25,
-                            track: QuietCards.track,
-                            accent: render.isPaused
-                                ? QuietCards.textTertiary
-                                : Color(hex: context.state.accentHex)
-                        )
-                    }
-                    .padding(.horizontal, 4)
-                    .padding(.top, 2)
-                }
             } compactLeading: {
                 Image(systemName: "tram.fill")
                     .font(.system(size: 13, weight: .semibold))
