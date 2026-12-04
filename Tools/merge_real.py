@@ -44,7 +44,7 @@ import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "Packages", "Core", "Sources", "Core", "Resources")
-REAL_PATH = os.path.join(RES, "real_trains.json")
+REAL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "real_trains.json")
 SCHEDULES_PATH = os.path.join(RES, "schedules.json")
 STATIONS_PATH = os.path.join(RES, "stations.json")
 AUTHORED_SCRIPT = os.path.join(ROOT, "Tools", "gen_schedules.py")

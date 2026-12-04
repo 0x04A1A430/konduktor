@@ -79,7 +79,7 @@ struct DelaySheet: View {
         .background(Theme.Color.sheet.ignoresSafeArea())
         .presentationDetents([.height(DelaySheetMetrics.sheetHeight)])
         .sheetBackground()
-        .onChange(of: mode) { _ in
+        .onChangeCompat(of: mode) { _ in
             isHolding = false
             stopRepeating()
         }

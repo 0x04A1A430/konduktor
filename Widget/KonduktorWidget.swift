@@ -154,11 +154,11 @@ struct TripLiveActivityWidget: Widget {
             at: date
         )
         guard !render.isStale else {
-            return Text("—").foregroundColor(QuietCards.textTertiary)
+            return Text("—").foregroundStyle(QuietCards.textTertiary)
         }
         let remaining = render.eventDate.timeIntervalSince(date)
         guard remaining > 0 else {
-            return Text("—").foregroundColor(QuietCards.textTertiary)
+            return Text("—").foregroundStyle(QuietCards.textTertiary)
         }
         let minutes = Int((remaining / 60).rounded(.down))
         let text: String
@@ -170,7 +170,7 @@ struct TripLiveActivityWidget: Widget {
             text = "<1м"
         }
         return Text(text)
-            .foregroundColor(Color(hex: context.state.accentHex))
+            .foregroundStyle(Color(hex: context.state.accentHex))
     }
 
 }

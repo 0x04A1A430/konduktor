@@ -64,7 +64,7 @@ struct RouteMapFullScreen: View {
             }
         }
         .onAppear { loader.load(trip: runtime.trip) }
-        .onChange(of: runtime.trip.id) { _ in loader.load(trip: runtime.trip) }
+        .onChangeCompat(of: runtime.trip.id) { _ in loader.load(trip: runtime.trip) }
     }
 
     // MARK: Layers

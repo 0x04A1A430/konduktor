@@ -805,7 +805,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stations", default="", help="station list file (or comma separated names)")
     parser.add_argument("--out", default=os.path.join(
-        ROOT, "Packages/Core/Sources/Core/Resources/real_trains.json"))
+        ROOT, "Tools/real_trains.json"))
     parser.add_argument("--report", default=os.path.join(ROOT, "Tools/tutu_report.md"))
     parser.add_argument("--limit", type=int, default=0, help="debug: cap the number of route pages")
     args = parser.parse_args(argv)

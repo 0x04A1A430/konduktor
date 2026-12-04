@@ -74,9 +74,9 @@ struct DelayGPSPanel: View {
         .onDisappear {
             location.reset()
         }
-        .onChange(of: gpsEnabled) { _ in syncTracking() }
-        .onChange(of: location.authorization) { _ in syncTracking() }
-        .onChange(of: location.samples.count) { _ in now = Date() }
+        .onChangeCompat(of: gpsEnabled) { _ in syncTracking() }
+        .onChangeCompat(of: location.authorization) { _ in syncTracking() }
+        .onChangeCompat(of: location.samples.count) { _ in now = Date() }
     }
 
     // MARK: Permission states

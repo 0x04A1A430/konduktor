@@ -269,7 +269,7 @@ struct AppearanceSettingsScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.Color.sheet)
         .safeAreaInset(edge: .bottom, spacing: 0) { doneBar }
-        .onChange(of: draftColor) { newValue in
+        .onChangeCompat(of: draftColor) { newValue in
             applyCustom(newValue)
         }
         .presentationDetents([.height(CustomColorMetrics.sheetHeight)])

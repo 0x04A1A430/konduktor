@@ -944,7 +944,7 @@ struct RouteMapCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Карта маршрута")
         .onAppear { loader.load(trip: runtime.trip) }
-        .onChange(of: runtime.trip.id) { _ in loader.load(trip: runtime.trip) }
+        .onChangeCompat(of: runtime.trip.id) { _ in loader.load(trip: runtime.trip) }
     }
 
     // MARK: Layers
@@ -1193,9 +1193,6 @@ struct RouteMapSurface: UIViewRepresentable {
         configuration.showsTraffic = false
         map.preferredConfiguration = configuration
 
-        // Сначала признак, потом фильтр: `showsPointsOfInterest` сбрасывает
-        // фильтр POI, если поставить его последним.
-        map.showsPointsOfInterest = shows
         map.pointOfInterestFilter = shows ? .includingAll : .excludingAll
         map.showsBuildings = shows
         map.showsTraffic = false
