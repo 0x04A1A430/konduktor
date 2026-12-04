@@ -130,18 +130,7 @@ struct TripLiveActivityWidget: Widget {
 
     /// Станция региона: текущая на стоянке, следующая в пути. Расписания нет —
     /// последняя известная из контента.
-    private func stationName(
-        for context: ActivityViewContext<TripActivityAttributes>,
-        at date: Date
-    ) -> String {
-        let render = ActivityRenderState(
-            attributes: context.attributes,
-            state: context.state,
-            at: date
-        )
-        return render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName
-    }
-
+    
     /// Таймер региона — обычный текст, без `Text(timerInterval:)`.
     ///
     /// Системный интервальный текст в регионах Dynamic Island иногда не рисуется

@@ -1,3 +1,4 @@
+import ActivityKit
 import SwiftUI
 
 @main
@@ -37,6 +38,9 @@ struct KonduktorApp: App {
         SharedDefaultsKey.syncFromStandard()
         // Один раз за запуск: недельная уборка кэшей (рейс и история не трогаются).
         CacheMaintenance.runIfNeeded()
+        // Активность прошлой сборки держит старую вёрстку в острове: раз на
+        // новую сборку гасим все, иначе обновлённый layout не появится.
+        Self.endActivitiesOncePerBuild()
         // Язык пишется в AppleLanguages только при изменении — применится после рестарта.
         AppLanguage.applyFromDefaults()
     }
