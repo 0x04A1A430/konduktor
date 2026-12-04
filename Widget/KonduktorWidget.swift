@@ -63,11 +63,11 @@ struct TripLiveActivityWidget: Widget {
                     HStack(spacing: 4) {
                         Image(systemName: "tram.fill")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color(hex: context.state.accentHex))
+                            .foregroundColor(Color(hex: context.state.accentHex))
                         if !context.attributes.trainNumber.isEmpty {
                             Text(context.attributes.trainNumber)
                                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(QuietCards.textPrimary)
+                                .foregroundColor(QuietCards.textPrimary)
                                 .lineLimit(1)
                         }
                     }
@@ -89,7 +89,7 @@ struct TripLiveActivityWidget: Widget {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(QuietCards.textPrimary)
+                            .foregroundColor(QuietCards.textPrimary)
                             .lineLimit(1)
 
                         QuietProgressBar(
@@ -110,7 +110,7 @@ struct TripLiveActivityWidget: Widget {
                 // всегда остаётся компактной пилюлей.
                 Image(systemName: "tram.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(hex: context.state.accentHex))
+                    .foregroundColor(Color(hex: context.state.accentHex))
                     .frame(width: 16, height: 16)
             } compactTrailing: {
                 countdown(for: context, at: Date.now)
@@ -120,7 +120,7 @@ struct TripLiveActivityWidget: Widget {
                     .frame(width: 40, alignment: .trailing)
             } minimal: {
                 Image(systemName: "tram.fill")
-                    .foregroundStyle(Color(hex: context.state.accentHex))
+                    .foregroundColor(Color(hex: context.state.accentHex))
             }
             .keylineTint(Color(hex: context.state.accentHex))
         }
@@ -147,11 +147,11 @@ struct TripLiveActivityWidget: Widget {
             at: date
         )
         guard !render.isStale else {
-            return Text("—").foregroundStyle(QuietCards.textTertiary)
+            return Text("—").foregroundColor(QuietCards.textTertiary)
         }
         let remaining = render.eventDate.timeIntervalSince(date)
         guard remaining > 0 else {
-            return Text("—").foregroundStyle(QuietCards.textTertiary)
+            return Text("—").foregroundColor(QuietCards.textTertiary)
         }
         let minutes = Int((remaining / 60).rounded(.down))
         let text: String
@@ -163,7 +163,7 @@ struct TripLiveActivityWidget: Widget {
             text = "<1м"
         }
         return Text(text)
-            .foregroundStyle(Color(hex: context.state.accentHex))
+            .foregroundColor(Color(hex: context.state.accentHex))
     }
 
 }
