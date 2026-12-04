@@ -308,6 +308,19 @@ public struct TripActivityAttributes: ActivityAttributes {
         try container.encode(stops, forKey: .stops)
     }
 
+    /// Совпадает ли расписание: активность переиспользуем, когда поезд тот же
+    /// и границы остановок не сдвинулись. Сравнивать целиком нельзя —
+    /// `ActivityAttributes` не `Equatable`.
+    public func matches(_ other: TripActivityAttributes) -> Bool {
+        guard trainNumber == other.trainNumber,
+              routeTitle == other.routeTitle,
+              stops.count == other.stops.count else { return false }
+        guard let a = stops.first, let b = other.stops.first,
+              let ay = stops.last, let by = other.stops.last else { return true }
+        return a.name == b.name && a.arrival == b.arrival && a.departure == b.departure
+            && ay.name == by.name && ay.arrival == by.arrival && ay.departure == by.departure
+    }
+
     // MARK: - Derived state
 
     /// Текущее состояние рейса на момент `date`. `nil` — расписания в

@@ -1743,7 +1743,7 @@ extension RouteMapSurface {
                 }
                 // Сжимаем до 0.8, длинный хвост режем многоточием; места под
                 // плашку меньше 44 pt — подпись не рисуем вовсе.
-                guard let plate = plate(forTextWidth: candidate.textWidth, limit: limit) else {
+                guard let plate = labelPlate(forTextWidth: candidate.textWidth, limit: limit) else {
                     candidate.view.setLabelHidden(true)
                     continue
                 }
@@ -1758,14 +1758,10 @@ extension RouteMapSurface {
                     continue
                 }
 
-                // Край кадра: подпись прижимается внутрь, но точка должна
-                // остаться под плашкой — иначе подпись «оторвалась» от станции.
+                // Край кадра: подпись целиком прижимается внутрь, а если она
+                // шире кадра с отступами — не рисуем (проверено выше).
                 let centreX = min(max(point.x, minCentre), maxCentre)
                 let offsetX = centreX - point.x
-                guard abs(offsetX) <= half else {
-                    candidate.view.setLabelHidden(true)
-                    continue
-                }
 
                 let radius = RouteMapStationImage.radius(for: pin.kind)
                 let layout = RouteMapStationImage.labelLayout(
@@ -1804,7 +1800,7 @@ extension RouteMapSurface {
             let scale: CGFloat
         }
 
-        private func plate(forTextWidth textWidth: CGFloat, limit: CGFloat) -> LabelPlate? {
+        private func labelPlate(forTextWidth textWidth: CGFloat, limit: CGFloat) -> LabelPlate? {
             guard limit >= RouteMapStationImage.labelMinPlateWidth else { return nil }
             let padX = RouteMapStationImage.labelBackingPaddingX
 
@@ -2313,11 +2309,11 @@ final class StationMarkerView: MKAnnotationView {
         apply(palette: palette)
     }
 
-    /// Тап по станции раскрывает подпись, если она уступила соседям.
+    /// Тап по станции раскрывает подпись, если она уступила соседям. Показ —
+    /// на следующем проходе координатора: плашка сначала получает ширину.
     func reveal() {
         guard !allowsLabel else { return }
         allowsLabel = true
-        setLabelHidden(false)
     }
 
     /// Решение о густоте принимает координатор: тут только исполнение.

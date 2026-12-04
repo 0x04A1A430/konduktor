@@ -160,7 +160,7 @@ final class LiveActivityService {
             await extra.end(nil, dismissalPolicy: .immediate)
         }
 
-        if current.attributes == attributes {
+        if current.attributes.matches(attributes) {
             await current.update(content)
         } else {
             // Атрибуты неизменяемы, а расписание и поезд могли поменяться
