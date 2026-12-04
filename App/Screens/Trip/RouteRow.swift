@@ -103,19 +103,57 @@ struct RouteRow: View {
         .allowsHitTesting(false)
     }
 
+    @ViewBuilder
     private func railSegment(from: CGPoint, to: CGPoint, style: RailStyle) -> some View {
-        Path { path in
+        let line = Path { path in
             path.move(to: from)
             path.addLine(to: to)
         }
-        .stroke(
-            style.color,
-            style: StrokeStyle(
-                lineWidth: Metrics.railLineWidth,
-                lineCap: .round,
-                dash: style.dash
+
+        // Пунктир живёт только в пути, и только он дышит временем.
+        if style.flows {
+            FlowingDash(path: line, style: style, paused: reduceMotion)
+        } else {
+            line.stroke(
+                style.color,
+                style: StrokeStyle(
+                    lineWidth: Metrics.railLineWidth,
+                    lineCap: .round,
+                    dash: style.dash
+                )
             )
-        )
+        }
+    }
+
+    /// Пунктирный пролёт «откуда уехали → куда едем»: штрихи ползут вниз, к следующей станции.
+    /// Фаза считается от абсолютного времени, а не от появления строки, поэтому половины
+    /// пролёта в двух соседних строках идут синхронно и после переиспользования ячейки.
+    private struct FlowingDash: View {
+        let path: Path
+        let style: RailStyle
+        let paused: Bool
+
+        var body: some View {
+            TimelineView(.animation(minimumInterval: Metrics.dashFrameInterval, paused: paused)) { context in
+                path.stroke(
+                    style.color,
+                    style: StrokeStyle(
+                        lineWidth: Metrics.railLineWidth,
+                        lineCap: .round,
+                        dash: style.dash,
+                        dashPhase: phase(at: context.date)
+                    )
+                )
+            }
+        }
+
+        /// Отрицательная фаза тянет рисунок штрихов вперёд по линии, то есть вниз — к следующей
+        /// станции. Положительная дала бы движение вверх, к уже пройденной.
+        private func phase(at date: Date) -> CGFloat {
+            guard !paused else { return 0 }
+            let travelled = date.timeIntervalSinceReferenceDate * Metrics.dashSpeed
+            return -CGFloat(travelled.truncatingRemainder(dividingBy: Double(Metrics.dashCycle)))
+        }
     }
 
     /// Узел: текущий — accent 8pt с кольцом 1.5pt, только что пройденный — accent 45%,
@@ -334,6 +372,11 @@ extension RouteRow {
             default: return []
             }
         }
+
+        /// Единственный пролёт, который живёт во времени: в пути штрихи ползут к следующей станции.
+        var flows: Bool {
+            self == .currentLeg
+        }
     }
 }
 
@@ -352,6 +395,12 @@ extension RouteRow {
         static let railLineWidth: CGFloat = 1
         /// Штрих 4pt, просвет 3pt — только у пролёта в пути.
         static let railDash: [CGFloat] = [4, 3]
+        /// Длина полного цикла пунктира: 4 + 3 = 7pt.
+        static var dashCycle: CGFloat { railDash.reduce(0, +) }
+        /// Скорость штрихов у пролёта в пути: 14 pt/s — один цикл за полсекунды.
+        static let dashSpeed: Double = 14
+        /// 30 кадров в секунду хватает ползущим штрихам и не жжёт батарею.
+        static let dashFrameInterval: Double = 1.0 / 30
         /// Пройденный пролёт: сплошной, третичный, наполовину прозрачный.
         static let travelledOpacity: Double = 0.5
         /// Пролёт «откуда уехали → куда едем»: акцент на 55%.

@@ -236,18 +236,24 @@ final class TripStore: ObservableObject {
 
     // MARK: Reverse trip
 
-    /// Обратный рейс по последнему завершённому: станции в обратном порядке,
-    /// отправление через `turnaround` после прибытия.
+    /// Обратный рейс по последнему завершённому: настоящий обратный поезд из
+    /// графика, а если такого нет — зеркало рейса со станциями в обратном
+    /// порядке и отправлением через `turnaround` после прибытия.
     var canStartReverseTrip: Bool {
         trip == nil && lastFinishedTrip != nil
     }
 
     func startReverseTrip(turnaround: TimeInterval = 30 * 60) {
         guard let finished = lastFinishedTrip else { return }
-        let reversed = TripReversal.reversed(finished, turnaround: turnaround)
+        let reverse = ReverseTripResolver.reverseTrip(
+            of: finished,
+            after: clock.now,
+            templates: ScheduleCatalog.all,
+            timeZone: .current
+        ) ?? TripReversal.reversed(finished, turnaround: turnaround)
         lastFinishedTrip = nil
         // `startTrip` уже накладывает память станций на обратный рейс.
-        startTrip(reversed)
+        startTrip(reverse)
     }
 
     func setDelay(_ minutes: Int) {

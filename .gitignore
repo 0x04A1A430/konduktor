@@ -13,3 +13,7 @@ xcuserdata/
 .env
 artifacts/
 __pycache__/
+
+Tools/.overpass_cache/
+Tools/rail_geometry/
+Tools/*.bak

@@ -73,17 +73,42 @@ struct TripScreen: View {
         store.startReverseTrip(turnaround: Metrics.reverseTurnaround)
     }
 
-    /// «Поезд возвращается: 016А Саратов-1 → Москва-Павелецкая, отправление в 03:42».
+    /// «Обратный рейс 047Й, отправление 19:05» для настоящего обратного поезда,
+    /// иначе «Поезд возвращается: 016А Саратов-1 → Москва-Павелецкая,
+    /// отправление в 03:42».
     @ViewBuilder
     private var reversePromptMessage: some View {
         if let preview = reversePreview {
-            Text("Поезд возвращается: \(preview.trainNumber) \(preview.from) → \(preview.to), отправление в \(preview.departure)")
+            if preview.isRealTrain {
+                Text("Обратный рейс \(preview.trainNumber), отправление \(preview.departure)")
+            } else {
+                Text("Поезд возвращается: \(preview.trainNumber) \(preview.from) → \(preview.to), отправление в \(preview.departure)")
+            }
         }
     }
 
     /// Обратный рейс по текущему — только для показа в подтверждении.
     private var reversePreview: ReversePreview? {
         guard let trip = store.trip else { return nil }
+
+        // Настоящий обратный поезд из графика: 047Ж → 047Й.
+        if let real = ReverseTripResolver.reverseTrip(
+            of: trip,
+            after: store.now,
+            templates: ScheduleCatalog.all,
+            timeZone: .current
+        ),
+           let first = real.stations.first,
+           let departure = first.departure {
+            return ReversePreview(
+                trainNumber: real.trainNumber,
+                from: first.name,
+                to: real.stations.last?.name ?? first.name,
+                departure: TripFormat.clock(departure, in: first.timeZone),
+                isRealTrain: true
+            )
+        }
+
         let reversed = TripReversal.reversed(trip, turnaround: Metrics.reverseTurnaround)
         guard let first = reversed.stations.first,
               let last = reversed.stations.last,
@@ -94,7 +119,8 @@ struct TripScreen: View {
             trainNumber: reversed.trainNumber,
             from: first.name,
             to: last.name,
-            departure: TripFormat.clock(departure, in: first.timeZone)
+            departure: TripFormat.clock(departure, in: first.timeZone),
+            isRealTrain: false
         )
     }
 
@@ -524,6 +550,8 @@ private struct ReversePreview {
     let from: String
     let to: String
     let departure: String
+    /// true — настоящий обратный поезд из графика, false — зеркало рейса.
+    let isRealTrain: Bool
 }
 
 // MARK: - Metrics

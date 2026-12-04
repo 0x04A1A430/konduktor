@@ -3311,6 +3311,23 @@
         }
       }
     },
+    "Обратный рейс %@, отправление %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return train %@, departing at %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обратный рейс %@, отправление %@"
+          }
+        }
+      }
+    },
     "Омск": {
       "localizations": {
         "en": {
