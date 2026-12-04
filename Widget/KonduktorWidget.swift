@@ -106,18 +106,9 @@ struct TripLiveActivityWidget: Widget {
                     .padding(.top, 2)
                 }
             } compactLeading: {
-                HStack(spacing: 4) {
-                    Image(systemName: "tram.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(hex: context.state.accentHex))
-                    if !context.attributes.trainNumber.isEmpty {
-                        Text(context.attributes.trainNumber)
-                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(QuietCards.textPrimary)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(hex: context.state.accentHex))
             } compactTrailing: {
                 countdown(for: context, at: Date.now)
                     .font(.system(size: 13, weight: .semibold).monospacedDigit())
