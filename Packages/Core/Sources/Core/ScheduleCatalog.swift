@@ -244,6 +244,22 @@ private extension UInt8 {
 /// lookups then only read the prepared store and never decode again.
 public enum ScheduleCatalog {
 
+    // MARK: Bundled data version
+
+    /// Date the bundled timetable was last merged, ISO `yyyy-MM-dd`.
+    ///
+    /// `Resources/schedules.json` carries no date of its own — `Tools/merge_real.py`
+    /// writes a bare `{"v":1,"trains":[…]}` envelope — so the date of the last
+    /// merge lives here. Re-run the generator and bump this constant in the same
+    /// commit (the script prints the resulting bytes/md5 in its summary).
+    public static let dataVersionDate = "2026-12-04"
+
+    /// The same date in words: «4 декабря 2026».
+    ///
+    /// Kept beside ``dataVersionDate`` so a view can show an "as of" date
+    /// without building a formatter or calling `Date()`. Update both together.
+    public static let dataVersionDateHuman = "4 декабря 2026"
+
     /// Every template, sorted by numeric part and letter suffix.
     public static var all: [ScheduleTemplate] { store.templates }
 

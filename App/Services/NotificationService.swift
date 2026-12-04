@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import UserNotifications
 import Core
 
@@ -118,8 +119,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
     /// All notifications owned by the app start with this prefix.
     static let identifierPrefix = "trip-"
 
-    /// Hard product cap from the spec (§ notifications: 64). Scheduling the next 12 events
-    /// covers the near horizon of a route and keeps the pending queue quiet.
+    /// Hard product cap: сколько ожидающих запросов держим в iOS одновременно.
+    /// Очередь не одноразовая: после каждого сработавшего баннера `NotificationPlanner`
+    /// и добор (`armRefill`) ставят следующее окно из `cap` событий.
     static let maxScheduledEvents = 12
 
     /// Fire dates closer than this are dropped: UNTimeIntervalNotificationTrigger needs > 0.
@@ -131,14 +133,51 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
     /// Время последнего показа баннера по рейсу (только main actor).
     private var lastPosted: [UUID: Date] = [:]
 
+    /// Вход последнего планирования. По нему добор пересобирает очередь без
+    /// участия UI: `TripStore` тикает каждую секунду, но не пересобирает уведомления.
+    private struct PlanInputs {
+        let trip: Trip
+        let delay: Delay?
+        let leadArrival: Int
+        let leadDeparture: Int
+    }
+
+    private var lastInputs: PlanInputs?
+
+    /// Ожидающий добор очереди: просыпается в `plan.refreshAt`.
+    private var refillTask: Task<Void, Never>?
+
+    /// С какими датами мы сами поставили запросы. Пересчёт дат у `UNNotificationRequest`
+    /// не читается, поэтому сдвиг (задержка, новые лиды) виден только по этой карте.
+    private var scheduledDates: [String: Date] = [:]
+
+    /// Возврат приложения на передний план: очередь сдвигаем сразу.
+    private var activeObserver: NSObjectProtocol?
+
+    /// Часы для добора. Инъекция, чтобы планирование не зависело от `Date()`
+    /// в тестах; в приложении — системное время.
+    private let clock: () -> Date
+
     /// Сдвиг для кнопки «Ещё 5 минут».
     static let snoozeInterval: TimeInterval = 5 * 60
 
-    override init() {
+    init(clock: @escaping () -> Date = { Date() }) {
+        self.clock = clock
         super.init()
+
         UNUserNotificationCenter.current().delegate = self
         // Старт приложения: категории должны быть на месте до первого показа.
         Self.registerCategories()
+        // В фоне процесс спит — очередь добираем на возврате в приложение.
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.refillFromLastInputs()
+            }
+        }
     }
 
     // MARK: Authorization
@@ -176,22 +215,34 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
         case .authorized, .provisional, .ephemeral:
             break
         default:
+            stopRefilling()
             return
         }
 
         // Мастер-тумблер выключен: гасим то, что уже стоит в очереди.
         guard Self.masterEnabled else {
+            stopRefilling()
             await Self.removeNotifications(prefix: Self.identifierPrefix, center: center)
             return
         }
 
-        let planned = Self.plannedNotifications(
+        let candidates = Self.plannedNotifications(
             trip: trip,
             delay: delay,
             now: now,
             leadArrival: leadArrival,
             leadDeparture: leadDeparture
         )
+        // Лимит и порядок — в чистом планировщике ядра: он же говорит, когда
+        // окно из `maxScheduledEvents` снова надо добрать.
+        let plan = NotificationPlanner.plan(
+            candidates: candidates.map { NotificationCandidate(id: $0.id, fireDate: $0.fireDate) },
+            now: now,
+            cap: Self.maxScheduledEvents,
+            minimumLead: Self.minimumLead
+        )
+        let plannedIDs = Set(plan.events.map(\.id))
+        let planned = candidates.filter { plannedIDs.contains($0.id) }
         let desiredIDs = Set(planned.map(\.id))
 
         let pending = await center.pendingNotificationRequests()
@@ -204,14 +255,83 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
             center.removePendingNotificationRequests(withIdentifiers: Array(stale))
         }
 
-        for item in planned where !pendingIDs.contains(item.id) {
+        for item in planned {
+            // Уже стоит и дата та же — не трогаем. Дату запроса из прошлого запуска
+            // прочитать нельзя, поэтому неизвестную не переставляем.
+            if let known = scheduledDates[item.id] {
+                if abs(known.timeIntervalSince(item.fireDate)) < 1 {
+                    continue
+                }
+            } else if pendingIDs.contains(item.id) {
+                continue
+            }
+
             let content = Self.content(for: item)
 
             let interval = max(item.fireDate.timeIntervalSince(now), Self.minimumLead)
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
             let request = UNNotificationRequest(identifier: item.id, content: content, trigger: trigger)
+            // Тот же идентификатор заменяет старый запрос — дата сдвигается без дубля.
             try? await center.add(request)
+            scheduledDates[item.id] = item.fireDate
         }
+
+        scheduledDates = scheduledDates.filter { desiredIDs.contains($0.key) }
+
+        // Рейс ещё не кончился: запоминаем вход и ставим добор на момент первого баннера.
+        lastInputs = PlanInputs(
+            trip: trip,
+            delay: delay,
+            leadArrival: leadArrival,
+            leadDeparture: leadDeparture
+        )
+        armRefill(for: plan)
+    }
+
+    // MARK: Refill
+
+    /// Гасит добор и забывает вход планирования — очередь больше не поддерживается.
+    private func stopRefilling() {
+        refillTask?.cancel()
+        refillTask = nil
+        lastInputs = nil
+        scheduledDates.removeAll()
+    }
+
+    /// Ставит добор очереди на `plan.refreshAt` — момент, когда первый баннер
+    /// батча уже сработал и окно из `cap` событий надо сдвинуть на следующее.
+    /// Пока приложение живо, длинный рейс не упирается в лимит в 12 событий.
+    private func armRefill(for plan: NotificationPlan) {
+        refillTask?.cancel()
+        refillTask = nil
+
+        guard let refreshAt = plan.refreshAt else { return }
+        // Клампим: битая дата в рейсе не должна переполнить наносекунды.
+        let interval = min(
+            max(refreshAt.timeIntervalSince(clock()), Self.minimumLead),
+            30.0 * 24 * 60 * 60
+        )
+        refillTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+            } catch {
+                // Отмена (`cancelAll`, новый план) — добор не нужен.
+                return
+            }
+            guard let self else { return }
+            await self.refillFromLastInputs()
+        }
+    }
+
+    private func refillFromLastInputs() async {
+        guard let inputs = lastInputs else { return }
+        await reschedule(
+            trip: inputs.trip,
+            delay: inputs.delay,
+            now: clock(),
+            leadArrival: inputs.leadArrival,
+            leadDeparture: inputs.leadDeparture
+        )
     }
 
     // MARK: Immediate posts
@@ -296,6 +416,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
     }
 
     func postTripFinished(trip: Trip, stationCount: Int, now: Date) {
+        // Рейс кончился: добирать больше нечего, даже если сам баннер выключен.
+        stopRefilling()
+
         let center = UNUserNotificationCenter.current()
         let prefix = Self.tripPrefix(tripID: trip.id)
         var request: UNNotificationRequest?
@@ -330,6 +453,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
     // MARK: Cancel
 
     func cancelAll() {
+        stopRefilling()
         Task { await Self.removeNotifications(prefix: Self.identifierPrefix) }
     }
 
@@ -505,12 +629,16 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
             }
         }
 
-        let threshold = now.addingTimeInterval(minimumLead)
-        let upcoming = items
-            .filter { $0.fireDate > threshold && $0.kind.isEnabled }
-            .sorted { $0.fireDate < $1.fireDate }
-
-        return Array(upcoming.prefix(maxScheduledEvents))
+        // Порядок и лимит — забота `NotificationPlanner`: здесь отдаём всё будущее,
+        // включая события за пределами текущего окна из `maxScheduledEvents`.
+        return items
+            .filter { $0.kind.isEnabled }
+            .sorted {
+                if $0.fireDate != $1.fireDate {
+                    return $0.fireDate < $1.fireDate
+                }
+                return $0.id < $1.id
+            }
     }
 
     // MARK: Content

@@ -76,8 +76,11 @@ struct RouteMapFullScreen: View {
             map(snapshot)
             VStack(spacing: 0) {
                 topBar(
-                    approximate: snapshot?.isApproximate ?? false,
-                    gaps: snapshot?.gapCount ?? 0
+                    accuracy: MapAccuracy.resolve(
+                        path: loader.path,
+                        isRailAccurate: loader.isRailAccurate,
+                        snapshot: snapshot
+                    )
                 )
                 Spacer(minLength: 0)
 
@@ -124,7 +127,7 @@ struct RouteMapFullScreen: View {
     // MARK: Header
 
     /// Плоская шапка, не стекло: фон 92 %, волос под ней.
-    private func topBar(approximate: Bool, gaps: Int) -> some View {
+    private func topBar(accuracy: MapAccuracy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.xs) {
                 Button {
@@ -146,16 +149,11 @@ struct RouteMapFullScreen: View {
                     .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 0)
+
+                MapAccuracyChip(accuracy: accuracy)
+                    .padding(.trailing, Theme.Space.inline)
             }
             .frame(height: 56)
-
-            if approximate {
-                schematicLine(gaps: gaps)
-                    .font(Theme.Typo.footnote)
-                    .foregroundStyle(Theme.Color.textSecondary)
-                    .padding(.leading, Theme.Space.screen)
-                    .padding(.bottom, Theme.Space.s)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
@@ -168,12 +166,6 @@ struct RouteMapFullScreen: View {
                 .fill(Theme.Color.borderSubtle)
                 .frame(height: 1)
         }
-    }
-
-    private func schematicLine(gaps: Int) -> Text {
-        gaps > 0
-            ? Text("Схема: часть пути не показана")
-            : Text("Схема: линия упрощена")
     }
 
     // MARK: Bottom

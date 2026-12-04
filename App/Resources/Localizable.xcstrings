@@ -1331,6 +1331,23 @@
         }
       }
     },
+    "График вшит в приложение и не требует интернета.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The timetable ships with the app and needs no internet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "График вшит в приложение и не требует интернета."
+          }
+        }
+      }
+    },
     "График не найден — времена вводятся вручную": {
       "localizations": {
         "en": {
@@ -1673,6 +1690,23 @@
         }
       }
     },
+    "Долгое нажатие: +5 минут": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long press: +5 minutes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Долгое нажатие: +5 минут"
+          }
+        }
+      }
+    },
     "Доступ к уведомлениям": {
       "extractionState": "manual",
       "localizations": {
@@ -1697,6 +1731,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Доступно на iOS 26"
+          }
+        }
+      }
+    },
+    "Другая дата": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another date"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другая дата"
           }
         }
       }
@@ -3142,6 +3193,23 @@
         }
       }
     },
+    "Недавние маршруты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent routes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недавние маршруты"
+          }
+        }
+      }
+    },
     "Неизвестно": {
       "extractionState": "manual",
       "localizations": {
@@ -4324,6 +4392,23 @@
         }
       }
     },
+    "Повторить рейс": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat trip"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить рейс"
+          }
+        }
+      }
+    },
     "Поделиться историей": {
       "extractionState": "manual",
       "localizations": {
@@ -4673,6 +4758,23 @@
         }
       }
     },
+    "Последний рейс": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last trip"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний рейс"
+          }
+        }
+      }
+    },
     "Последняя очистка: %@ · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -4987,6 +5089,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allow location access"
+          }
+        }
+      }
+    },
+    "Расписание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timetable"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расписание"
           }
         }
       }
@@ -6615,6 +6734,23 @@
         }
       }
     },
+    "онлайн · tutu.ru": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "online · tutu.ru"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "онлайн · tutu.ru"
+          }
+        }
+      }
+    },
     "осталось %@ %@": {
       "localizations": {
         "en": {
@@ -6649,6 +6785,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "departure"
+          }
+        }
+      }
+    },
+    "офлайн-график · tutu.ru недоступен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "offline timetable · tutu.ru unavailable"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "офлайн-график · tutu.ru недоступен"
+          }
+        }
+      }
+    },
+    "офлайн-график от %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "offline timetable of %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "офлайн-график от %@"
           }
         }
       }
@@ -6811,6 +6981,23 @@
         }
       }
     },
+    "прямая": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "straight"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "прямая"
+          }
+        }
+      }
+    },
     "рейс": {
       "localizations": {
         "en": {
@@ -6855,6 +7042,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "рейсов"
+          }
+        }
+      }
+    },
+    "рельсы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rails"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "рельсы"
           }
         }
       }

@@ -774,6 +774,29 @@ struct SettingsScreen: View {
             title: "Кэш маршрутов",
             detail: "Автоматический сброс раз в неделю"
         )
+
+        SettingsSeparator()
+
+        scheduleRow
+    }
+
+    /// «Расписание»: вшитый график и дата его сборки. Только чтение.
+    private var scheduleRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsDetailRow(
+                symbol: "calendar",
+                title: "Расписание",
+                detail: "офлайн-график от \(ScheduleCatalog.dataVersionDateHuman)"
+            )
+
+            Text("График вшит в приложение и не требует интернета.")
+                .font(Theme.Typo.caption)
+                .foregroundStyle(Theme.Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, SettingsMetrics.textInset)
+                .padding(.trailing, Theme.Space.card)
+                .padding(.bottom, Theme.Space.s)
+        }
     }
 
     // MARK: - О приложении

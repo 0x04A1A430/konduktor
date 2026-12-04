@@ -634,10 +634,47 @@ struct NewTripScreen: View {
     private var trainResultsBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             tutuHeader
+                .padding(.bottom, 2)
+
+            sourceLine
                 .padding(.bottom, 6)
 
             tutuBody
         }
+    }
+
+    /// Статус источника: живой tutu.ru либо явная подпись об ошибке,
+    /// когда ниже показан вшитый график.
+    private var sourceLineText: String {
+        if case .failed = tutuState {
+            return "офлайн-график · tutu.ru недоступен"
+        }
+        return "онлайн · tutu.ru"
+    }
+
+    /// Тихая строка источника: 11 pt, третичный тон, без цвета статуса.
+    private var sourceLine: some View {
+        Text(LocalizedStringKey(sourceLineText))
+            .font(Theme.Typo.caption)
+            .foregroundStyle(Theme.Color.textTertiary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+    }
+
+    /// «04.12» из ISO-даты каталога: без `Date()` и форматтеров.
+    private var bundledDataShortDate: String {
+        let parts = ScheduleCatalog.dataVersionDate.split(separator: "-")
+        guard parts.count == 3 else { return ScheduleCatalog.dataVersionDate }
+        return "\(parts[2]).\(parts[1])"
+    }
+
+    /// «офлайн-график от 04.12» над строками вшитого расписания.
+    private var bundledSourceLabel: some View {
+        Text(LocalizedStringKey("офлайн-график от \(bundledDataShortDate)"))
+            .font(Theme.Typo.caption)
+            .foregroundStyle(Theme.Color.textTertiary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
     }
 
     private func trainRow(
@@ -770,12 +807,11 @@ struct NewTripScreen: View {
         return calendar.date(from: parts) ?? departureDay
     }
 
+    /// Заголовок блока: источник («онлайн» или «офлайн») живёт строкой ниже,
+    /// чтобы название и статус не дублировались чипом.
     private var tutuHeader: some View {
-        HStack(spacing: Theme.Space.s) {
-            SectionLabel("Поезда · tutu")
-            Chip(text: "онлайн", tone: .accent)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        SectionLabel("Поезда · tutu")
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -898,11 +934,9 @@ struct NewTripScreen: View {
     /// Офлайн-график ниже живого блока: ошибка или ручной выбор пользователя.
     private var tutuOfflineFallback: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Показан офлайн-график")
-                .font(Theme.Typo.footnote)
-                .foregroundStyle(Theme.Color.textTertiary)
+            bundledSourceLabel
                 .padding(.top, 8)
-                .padding(.bottom, 6)
+                .padding(.bottom, 4)
 
             offlinePanel
         }
@@ -1054,6 +1088,9 @@ struct NewTripScreen: View {
                 .padding(.bottom, 10)
 
             SectionLabel("График")
+                .padding(.bottom, 2)
+
+            bundledSourceLabel
                 .padding(.bottom, 6)
 
             Panel(padding: 0) {

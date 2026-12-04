@@ -173,6 +173,10 @@ final class TripStore: ObservableObject {
     func refresh() {
         now = clock.now
         recompute()
+        // Очередь уведомлений могла опустеть, пока приложение не работало:
+        // планировщик выдаёт события пачками по лимиту, и фон не всегда
+        // успевает его дозаправить. Пересобираем при каждом возврате в актив.
+        rescheduleInBackground()
     }
 
     // MARK: Trip lifecycle

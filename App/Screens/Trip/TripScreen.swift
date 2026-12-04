@@ -261,7 +261,11 @@ struct TripScreen: View {
         HeroCard(
             runtime: runtime,
             showSeconds: showSeconds,
-            onStatusTap: { store.isShowingDelaySheet = true }
+            onStatusTap: { store.isShowingDelaySheet = true },
+            onQuickDelay: {
+                Haptics.impact()
+                store.setDelay(store.delayMinutes + 5)
+            }
         )
         .id(Metrics.heroID)
         .background(heroFrameReader)

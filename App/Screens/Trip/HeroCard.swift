@@ -28,6 +28,8 @@ struct HeroCard: View {
     let showSeconds: Bool
     /// Тап по статусу открывает шторку задержки (обработчик снаружи).
     let onStatusTap: (() -> Void)?
+    /// Долгое нажатие на статус — быстрая прибавка задержки без шторки.
+    let onQuickDelay: (() -> Void)?
 
     @State private var displayedTime: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,11 +41,13 @@ struct HeroCard: View {
     init(
         runtime: TripRuntime,
         showSeconds: Bool = true,
-        onStatusTap: (() -> Void)? = nil
+        onStatusTap: (() -> Void)? = nil,
+        onQuickDelay: (() -> Void)? = nil
     ) {
         self.runtime = runtime
         self.showSeconds = showSeconds
         self.onStatusTap = onStatusTap
+        self.onQuickDelay = onQuickDelay
         _displayedTime = State(
             initialValue: CountdownText.make(runtime.countdown, showSeconds: showSeconds)
         )
@@ -113,6 +117,11 @@ struct HeroCard: View {
             Spacer(minLength: Theme.Space.s)
 
             StatusChip(delayMinutes: runtime.delay?.minutes ?? 0, onTap: onStatusTap)
+                .contentShape(Rectangle())
+                .accessibilityHint("Долгое нажатие: +5 минут")
+                .onLongPressGesture(minimumDuration: Metrics.longPress) {
+                    onQuickDelay?()
+                }
         }
     }
 
@@ -343,6 +352,9 @@ private enum Metrics {
     static let arrivalTop: CGFloat = 2
     static let progressTop: CGFloat = 14
     static let microTop: CGFloat = 16
+
+    /// Порог долгого нажатия на статус (быстрая задержка +5 мин).
+    static let longPress: Double = 0.5
 
     static let barHeight: CGFloat = 3
     static let dot: CGFloat = 6

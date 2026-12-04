@@ -141,6 +141,85 @@ struct RouteMapSnapshot {
     var isApproximate: Bool { isSimplified || gapCount > 0 || hasApproximateStations }
 }
 
+// MARK: - Accuracy
+
+/// Насколько линия на карте честная. Обычный случай — рельсы из `RailLegStore`,
+/// и он не носит обвязки: чип появляется только когда геометрия приблизительная.
+enum MapAccuracy {
+    /// Точная железнодорожная линия без починок и разрывов.
+    case rails
+    /// Линия из рельсов, но упрощённая или с переставленными точками.
+    case schematic
+    /// Прямая между станциями: точной геометрии не нашлось.
+    case straight
+
+    /// Подпись чипа. У `rails` она есть, но сам чип не показывается.
+    var title: LocalizedStringKey {
+        switch self {
+        case .rails: return "рельсы"
+        case .schematic: return "схема"
+        case .straight: return "прямая"
+        }
+    }
+
+    /// Чип виден только у приблизительной линии: точные рельсы молчат.
+    var isVisible: Bool { self != .rails }
+
+    /// `RoutePath.isSimplified` — это и есть фолбэк `StraightGeometryProvider`:
+    /// рельсов не нашлось, линия идёт прямыми по станциям. `snapshot.isSimplified`
+    /// для этого не годится — композер поднимает тот же флаг и после починки шипов.
+    static func resolve(
+        path: RoutePath?,
+        isRailAccurate: Bool,
+        snapshot: RouteMapSnapshot?
+    ) -> MapAccuracy {
+        guard let path, path.points.count >= 2 else { return .straight }
+        // Прямая: ни рельсов, ни другой геометрии — только упрощённый фолбэк.
+        if path.isSimplified, !isRailAccurate { return .straight }
+        // Рельсы есть, но линия упрощена или композер починил шипы.
+        if path.isSimplified { return .schematic }
+        guard let snapshot else { return .schematic }
+        if snapshot.isSimplified || snapshot.hasApproximateStations || snapshot.gapCount > 0 {
+            return .schematic
+        }
+        return .rails
+    }
+}
+
+/// Чип точности: 11 pt semibold, радиус 6, поля 6/3 — те же размеры, что у
+/// обвязки карты. Радиуса 6 в `Theme.Radius` нет (ближайшие 3 и 8), поэтому
+/// число живёт здесь, а не в вью.
+private enum MapAccuracyChipMetrics {
+    static let font = Font.system(size: 11, weight: .semibold)
+    static let radius: CGFloat = 6
+    static let horizontal: CGFloat = Theme.Space.inline
+    static let vertical: CGFloat = 3
+}
+
+/// Маленький чип в углу карты. У `rails` его нет.
+struct MapAccuracyChip: View {
+    let accuracy: MapAccuracy
+
+    var body: some View {
+        if accuracy.isVisible {
+            Text(accuracy.title)
+                .font(MapAccuracyChipMetrics.font)
+                .foregroundColor(Theme.Color.accentText)
+                .lineLimit(1)
+                .padding(.horizontal, MapAccuracyChipMetrics.horizontal)
+                .padding(.vertical, MapAccuracyChipMetrics.vertical)
+                .background(
+                    RoundedRectangle(
+                        cornerRadius: MapAccuracyChipMetrics.radius,
+                        style: .continuous
+                    )
+                    .fill(Theme.Color.accentSoft)
+                )
+                .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 // MARK: - Composer
 
 /// Снимок строится одинаково для карточки и для полноэкранного режима.
@@ -998,16 +1077,31 @@ struct RouteMapCard: View {
 
     // MARK: Chrome
 
-    /// На карточке остаётся только кнопка «на весь экран»: подписи и бейдж
-    /// сверху убраны — карта говорит сама за себя.
+    /// На карточке сверху только чип точности (когда линия приблизительная):
+    /// подписи станций убраны — карта говорит сама за себя.
     private func chrome(_ snapshot: RouteMapSnapshot) -> some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
+            MapAccuracyChip(accuracy: accuracy(snapshot))
+                .padding(Theme.Space.m)
+                // Чип не перехватывает тап: по карточке он по-прежнему открывает карту.
+                .allowsHitTesting(false)
+
             if onOpen != nil {
                 expandButton
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(Theme.Space.m)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// Точность считаем от загруженного пути и от того, что композер починил.
+    private func accuracy(_ snapshot: RouteMapSnapshot) -> MapAccuracy {
+        MapAccuracy.resolve(
+            path: loader.path,
+            isRailAccurate: loader.isRailAccurate,
+            snapshot: snapshot
+        )
     }
 
     private var expandButton: some View {
