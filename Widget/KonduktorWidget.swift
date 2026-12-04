@@ -103,7 +103,7 @@ struct TripLiveActivityWidget: Widget {
                                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                                 .foregroundColor(QuietCards.textTertiary)
                                 .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
+                                .minimumScaleFactor(0.8)
                         }
 
                         QuietProgressBar(
@@ -116,8 +116,8 @@ struct TripLiveActivityWidget: Widget {
                                 : Color(hex: context.state.accentHex)
                         )
                     }
-                    .padding(.horizontal, 4)
-                    .padding(.top, 2)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 4)
                 }
             } compactLeading: {
                 // Фиксированные рамки: остров не растягивается по тексту и

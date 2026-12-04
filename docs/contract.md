@@ -1,4 +1,4 @@
-# Konduktor — internal build contract (source of truth for all code lanes)
+# Journey. — internal build contract (source of truth for all code lanes)
 
 Everyone codes against THIS file. Do not invent alternative names. If something is missing,
 use the closest name here and note the gap in `docs/decisions.md` (append-only, one line per decision).
