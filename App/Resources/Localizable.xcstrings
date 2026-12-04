@@ -625,6 +625,23 @@
         }
       }
     },
+    "Live Activity и остров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activity and Island"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activity и остров"
+          }
+        }
+      }
+    },
     "tutu.ru не вернул поездов": {
       "extractionState": "manual",
       "localizations": {

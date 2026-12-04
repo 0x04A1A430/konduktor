@@ -73,6 +73,8 @@ enum StorageKey {
     /// Автопрокрутка к текущей станции.
     static let autoScroll = "trip.autoScroll"
     static let showMap = "trip.showMap"
+    /// Live Activity и Dynamic Island: можно выключить целиком.
+    static let liveActivityEnabled = "trip.liveActivity"
     /// Обозначения карты Apple (значки POI, дома) на карте маршрута.
     /// По умолчанию включены; пробки, компас и масштаб выключены всегда.
     static let mapLabels = "trip.mapLabels"

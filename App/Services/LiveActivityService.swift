@@ -53,6 +53,13 @@ final class LiveActivityService {
     /// Запускает или обновляет Live Activity по текущему состоянию рейса.
     /// Вызывать, когда рейс активен; при завершённом/пустом рейсе активность закрывается.
     func startOrUpdate(runtime: TripRuntime, delayMinutes: Int) {
+        // Пользователь может выключить Live Activity и остров целиком:
+        // тогда активность не создаём и уже показанную снимаем.
+        guard UserDefaults.standard.object(forKey: StorageKey.liveActivityEnabled) as? Bool ?? true else {
+            end()
+            return
+        }
+
         guard #available(iOS 16.2, *) else { return }
         guard runtime.hasActiveTrip, runtime.phase != .finished else {
             end()

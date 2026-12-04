@@ -300,6 +300,7 @@ struct SettingsScreen: View {
     @AppStorage(StorageKey.showTechnical) private var showTechnical = true
     @AppStorage(StorageKey.autoScroll) private var autoScroll = true
     @AppStorage(StorageKey.showMap) private var showMap = true
+    @AppStorage(StorageKey.liveActivityEnabled) private var liveActivityEnabled = true
     @AppStorage(StorageKey.mapLabels) private var showsMapAnnotations = false
     @AppStorage(StorageKey.confirmEnd) private var confirmEnd = true
 
@@ -523,6 +524,14 @@ struct SettingsScreen: View {
         SettingsSeparator()
 
         SettingsToggleRow(symbol: "map", title: "Карта маршрута", isOn: $showMap)
+
+        SettingsSeparator()
+
+        SettingsToggleRow(
+            symbol: "platter.filled.top.iphone",
+            title: "Live Activity и остров",
+            isOn: $liveActivityEnabled
+        )
 
         SettingsSeparator()
 
