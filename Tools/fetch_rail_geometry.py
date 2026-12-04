@@ -918,9 +918,13 @@ def write_coord_updates(path, updates):
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
     payload = json.loads(text)
-    dry = json.dumps(payload, indent=0, separators=(",", ":"),
-                     ensure_ascii=False, sort_keys=True) + "\n"
-    if dry != text:
+    dry = json.dumps(payload, separators=(",", ":"),
+                     ensure_ascii=False, sort_keys=True)
+    if dry == text:
+        trailing = ""
+    elif dry + "\n" == text:
+        trailing = "\n"
+    else:
         raise SystemExit("station_coords.json does not match gen_coords.py's format; not writing")
 
     changed = []
@@ -932,8 +936,8 @@ def write_coord_updates(path, updates):
         changed.append((name, old, payload[name]))
     if not changed:
         return changed
-    data = json.dumps(payload, indent=0, separators=(",", ":"),
-                      ensure_ascii=False, sort_keys=True) + "\n"
+    data = json.dumps(payload, separators=(",", ":"),
+                      ensure_ascii=False, sort_keys=True) + trailing
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         handle.write(data)
@@ -1087,6 +1091,8 @@ def main(argv=None):
                         help="minLon,minLat,maxLon,maxLat: box the source is clipped to")
     parser.add_argument("--anchor-max-km", type=float, default=ANCHOR_ACCEPT_M / 1000.0,
                         help="accept a same-name OSM station node this far from the table")
+    parser.add_argument("--anchor-map", default=None,
+                        help="JSON {station: [lat, lon]} overriding the re-anchored points")
     parser.add_argument("--partial-out", default=None,
                         help="write routed points (not the bundle) for a later merge")
     parser.add_argument("--graph-repair", choices=("full", "fast"), default="full",
@@ -1141,8 +1147,25 @@ def main(argv=None):
         station_nodes = load_station_nodes(STATIONS_RAW)
     records, moved, rejected = reanchor(catalog, names, station_nodes, verbose=verbose,
                                         accept_m=args.anchor_max_km * 1000.0)
-    points = {name: record["new"] for name, record in records.items()}
-    points = {name: point for name, point in points.items() if point is not None}
+    # A rejected re-anchor must not move the station: `record["new"]` is the
+    # nearest same-name node even when it is hundreds of km away, and routing
+    # from there silently links two unrelated stations of the same name.
+    points = {}
+    for name, record in records.items():
+        if record["accepted"]:
+            points[name] = record["new"]
+            continue
+        fallback = catalog.point(name)
+        if fallback is not None:
+            points[name] = fallback
+    if args.anchor_map:
+        with open(args.anchor_map, encoding="utf-8") as handle:
+            override = json.load(handle)
+        for name, point in override.items():
+            if name in names and isinstance(point, list) and len(point) == 2:
+                points[name] = (float(point[0]), float(point[1]))
+        if verbose:
+            print(f"anchor map: {sum(1 for name in override if name in points)} override(s)")
 
     fast = args.graph_repair == "fast"
     bridges = graph.bridge(BRIDGE_MAX_M, verbose=verbose, only_endpoints=fast)
