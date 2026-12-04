@@ -255,6 +255,7 @@ final class LiveActivityService {
     /// `runtime.stations`: движок уже сдвинул их на опоздание, и виджету не надо
     /// ничего пересчитывать. Расписание неизменяемо, поэтому едет в атрибутах,
     /// а не в `ContentState`, который обновляется каждые 30 с.
+    @available(iOS 16.1, *)
     private static func stops(for runtime: TripRuntime) -> [TripActivityAttributes.Stop] {
         runtime.stations.map { station in
             TripActivityAttributes.Stop(

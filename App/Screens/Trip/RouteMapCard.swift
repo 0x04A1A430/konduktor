@@ -1666,36 +1666,44 @@ extension RouteMapSurface {
         /// Один проход по видимым станциям: спроецировать точки, отсортировать
         /// по важности и оставить подписи, которые никого не перекрывают.
         private func applyLabelVisibility(_ map: MKMapView) {
-            guard map.bounds.width >= 1, map.bounds.height >= 1 else { return }
+            let bounds = map.bounds
+            guard bounds.width >= 1, bounds.height >= 1 else { return }
 
-            var candidates: [(pin: RouteMapPin, view: StationMarkerView, box: CGRect)] = []
+            // Плашка целиком живёт в кадре: по 16 pt от левого и правого края.
+            let limit = min(
+                RouteMapStationImage.labelMaxWidth,
+                bounds.width - RouteMapStationImage.labelEdgeInset * 2
+            )
+
+            var candidates: [(pin: RouteMapPin, view: StationMarkerView, textWidth: CGFloat)] = []
             for annotation in map.annotations {
                 guard let station = annotation as? StationAnnotation,
-                      let view = map.view(for: station) as? StationMarkerView,
-                      view.allowsLabel else { continue }
-
-                let point = map.convert(station.coordinate, toPointTo: map)
-                let extent = view.labelExtent
-                // Подпись ещё не измерена — раскладку решает следующий проход.
-                guard extent.width > 0, extent.height > 0 else { continue }
-                // Та же геометрия, что у плашки: низ над точкой, с учётом наклона.
-                let box = RouteMapStationImage.labelLayout(
-                    for: extent,
-                    centre: point,
-                    dotRadius: RouteMapStationImage.radius(for: station.pin.kind),
-                    rotation: station.pin.labelRotation
-                ).bounds
-                candidates.append((station.pin, view, box))
+                      let view = map.view(for: station) as? StationMarkerView else { continue }
+                // Текст ещё не измерен — раскладку решит следующий проход.
+                guard view.allowsLabel, view.naturalLabelWidth > 0 else {
+                    view.setLabelHidden(true)
+                    continue
+                }
+                candidates.append((station.pin, view, view.naturalLabelWidth))
             }
             guard !candidates.isEmpty else { return }
 
+            // Меньше 44 pt на плашку — это уже не текст: подписи не рисуем.
+            guard limit >= RouteMapStationImage.labelMinPlateWidth else {
+                for candidate in candidates { candidate.view.setLabelHidden(true) }
+                return
+            }
+
+            let lastOrder = candidates.map { $0.pin.order }.max() ?? Int.max
             // Важные первыми: выбранная, затем текущая/следующая/конечная,
             // затем по порядку в маршруте. Остальные уступают им место.
             candidates.sort { lhs, rhs in
                 let lhsPinned = isPinned(lhs.pin)
                 let rhsPinned = isPinned(rhs.pin)
                 if lhsPinned != rhsPinned { return lhsPinned }
-                if lhs.pin.isAnchor != rhs.pin.isAnchor { return lhs.pin.isAnchor }
+                let lhsRank = priority(lhs.pin, lastOrder: lastOrder)
+                let rhsRank = priority(rhs.pin, lastOrder: lastOrder)
+                if lhsRank != rhsRank { return lhsRank < rhsRank }
                 return lhs.pin.order < rhs.pin.order
             }
 
@@ -1719,41 +1727,120 @@ extension RouteMapSurface {
             kept.reserveCapacity(candidates.count)
 
             for candidate in candidates {
-                guard mode != .anchors || candidate.pin.isAnchor || isPinned(candidate.pin) else {
+                let pin = candidate.pin
+                guard mode != .anchors || pin.isAnchor || isPinned(pin) else {
                     candidate.view.setLabelHidden(true)
                     continue
                 }
                 // Лишние подписи в среднем зуме и потолок на карточке.
-                guard !thinned.contains(candidate.pin.id), kept.count < maxLabels else {
+                guard !thinned.contains(pin.id), kept.count < maxLabels else {
                     candidate.view.setLabelHidden(true)
                     continue
                 }
+                guard visible.contains(MKMapPoint(pin.coordinate)) else {
+                    candidate.view.setLabelHidden(true)
+                    continue
+                }
+                // Сжимаем до 0.8, длинный хвост режем многоточием; места под
+                // плашку меньше 44 pt — подпись не рисуем вовсе.
+                guard let plate = plate(forTextWidth: candidate.textWidth, limit: limit) else {
+                    candidate.view.setLabelHidden(true)
+                    continue
+                }
+
+                let point = map.convert(pin.coordinate, toPointTo: map)
+                let half = plate.size.width / 2
+                let minCentre = RouteMapStationImage.labelEdgeInset + half
+                let maxCentre = bounds.width - RouteMapStationImage.labelEdgeInset - half
+                // Плашка шире кадра с отступами — не влезает даже по центру.
+                guard minCentre <= maxCentre else {
+                    candidate.view.setLabelHidden(true)
+                    continue
+                }
+
+                // Край кадра: подпись прижимается внутрь, но точка должна
+                // остаться под плашкой — иначе подпись «оторвалась» от станции.
+                let centreX = min(max(point.x, minCentre), maxCentre)
+                let offsetX = centreX - point.x
+                guard abs(offsetX) <= half else {
+                    candidate.view.setLabelHidden(true)
+                    continue
+                }
+
+                let radius = RouteMapStationImage.radius(for: pin.kind)
+                let layout = RouteMapStationImage.labelLayout(
+                    for: plate.size,
+                    centre: point,
+                    dotRadius: radius
+                )
+                let box = layout.bounds.offsetBy(dx: offsetX, dy: 0)
+                // Инвариант: низ плашки выше кольца точки (экран, y растёт вниз).
+                assert(box.maxY <= point.y - (radius + 1))
 
                 // Один критерий для всех режимов: прячем только настоящее
-                // наложение, поля по 2 pt в стороны, чтобы соседние читались
-                // как две подписи.
-                let probe = candidate.box.insetBy(dx: 2, dy: 1)
-
-                // Слишком узкая подпись читалась бы одной буквой — не рисуем.
-                guard candidate.view.naturalLabelWidth >= 40 else {
-                    candidate.view.setLabelHidden(true)
-                    continue
-                }
-                // Не прижимаем подпись к краю: иначе она режется рамкой.
-                let frameWidth = map.bounds.width
-                guard probe.minX >= 8, probe.maxX <= frameWidth - 8 else {
-                    candidate.view.setLabelHidden(true)
-                    continue
-                }
-
-                let inView = visible.contains(MKMapPoint(candidate.pin.coordinate))
-                if !inView || kept.contains(where: { $0.intersects(probe) }) {
+                // наложение, поля по 2 pt в стороны и 1 pt сверху-снизу.
+                let probe = box.insetBy(
+                    dx: RouteMapStationImage.labelCollisionInsetX,
+                    dy: RouteMapStationImage.labelCollisionInsetY
+                )
+                if kept.contains(where: { $0.intersects(probe) }) {
                     candidate.view.setLabelHidden(true)
                 } else {
+                    candidate.view.layoutLabel(
+                        plateSize: plate.size,
+                        scale: plate.scale,
+                        offsetX: offsetX
+                    )
                     kept.append(probe)
                     candidate.view.setLabelHidden(false)
                 }
             }
+        }
+
+        /// Плашка по измеренным буквам: полный кегль, сжатие 0.8 или обрезка
+        /// хвоста многоточием в пределах лимита. `nil` — подпись не влезает.
+        private struct LabelPlate {
+            let size: CGSize
+            let scale: CGFloat
+        }
+
+        private func plate(forTextWidth textWidth: CGFloat, limit: CGFloat) -> LabelPlate? {
+            guard limit >= RouteMapStationImage.labelMinPlateWidth else { return nil }
+            let padX = RouteMapStationImage.labelBackingPaddingX
+
+            let full = textWidth + padX * 2
+            if full <= limit {
+                return LabelPlate(
+                    size: CGSize(width: ceil(full), height: RouteMapStationImage.labelPlateHeight(scale: 1)),
+                    scale: 1
+                )
+            }
+
+            let scale = RouteMapStationImage.labelMinimumScaleFactor
+            let scaled = textWidth * scale + padX * 2
+            if scaled <= limit {
+                return LabelPlate(
+                    size: CGSize(
+                        width: ceil(scaled),
+                        height: RouteMapStationImage.labelPlateHeight(scale: scale)
+                    ),
+                    scale: scale
+                )
+            }
+
+            // Хвост режем многоточием: 128 pt — предел и для полного кадра.
+            return LabelPlate(
+                size: CGSize(width: limit, height: RouteMapStationImage.labelPlateHeight(scale: scale)),
+                scale: scale
+            )
+        }
+
+        /// Приоритет подписи: текущая, следующая, конечная, затем порядок в пути.
+        private func priority(_ pin: RouteMapPin, lastOrder: Int) -> Int {
+            if pin.kind == .current { return 0 }
+            if pin.kind == .next { return 1 }
+            if pin.order == lastOrder { return 2 }
+            return 3
         }
 
         private func isPinned(_ pin: RouteMapPin) -> Bool {
@@ -1849,7 +1936,8 @@ extension RouteMapSurface {
                 renderer.lineWidth = 3
             default:
                 renderer.strokeColor = palette.casing
-                renderer.lineWidth = 3
+                // Подложка тоньше линии: 3 pt каймы — уже не подложка, а жир.
+                renderer.lineWidth = 1.5
             }
             return renderer
         }
