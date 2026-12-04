@@ -131,6 +131,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ru.journey.app.widget
+        # Виджет обязан знать ту же группу, что приложение: без этой строки
+        # $(AppGroupIdentifier) в Info.plist расширяется в пустоту, и виджет
+        # читает несуществующий контейнер — «нет рейса» при живом рейсе.
+        AppGroupIdentifier: "group.$(AppIdentifierPrefix)ru.journey.app"
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: NO
