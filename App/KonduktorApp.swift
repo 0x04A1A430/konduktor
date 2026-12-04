@@ -56,6 +56,22 @@ struct KonduktorApp: App {
         }
     }
 
+    /// Гасит активности, оставшиеся от прошлой сборки: в блокировке система
+    /// переиспользует их вёрстку, и остров остаётся широким со старой
+    /// раскладкой. Один раз на номер сборки.
+    private static func endActivitiesOncePerBuild() {
+        guard #available(iOS 16.2, *) else { return }
+        let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+        let key = "la.endedForBuild"
+        guard UserDefaults.standard.string(forKey: key) != version else { return }
+        Task {
+            for activity in Activity<TripActivityAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            UserDefaults.standard.set(version, forKey: key)
+        }
+    }
+
     /// Даты и числа сразу идут выбранной локалью, текст — после рестарта.
     @ViewBuilder
     private var root: some View {
