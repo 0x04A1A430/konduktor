@@ -80,6 +80,31 @@ struct TripLiveActivityWidget: Widget {
                         .fixedSize()
                 }
 
+                DynamicIslandExpandedRegion(.bottom) {
+                    let render = ActivityRenderState(
+                        attributes: context.attributes,
+                        state: context.state,
+                        at: Date.now
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(QuietCards.textPrimary)
+                            .lineLimit(1)
+
+                        QuietProgressBar(
+                            value: render.progress,
+                            height: 2.5,
+                            cornerRadius: 1.25,
+                            track: QuietCards.track,
+                            accent: render.isPaused
+                                ? QuietCards.textTertiary
+                                : Color(hex: context.state.accentHex)
+                        )
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.top, 2)
+                }
             } compactLeading: {
                 Image(systemName: "tram.fill")
                     .font(.system(size: 13, weight: .semibold))
@@ -113,9 +138,6 @@ struct TripLiveActivityWidget: Widget {
         return render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName
     }
 
-    /// Цифры региона. Секунды тикают внутри `Text(timerInterval:)`, поэтому
-    /// тик 30 с не нужен; расписания нет — «—».
-    @ViewBuilder
     /// Таймер региона — обычный текст, без `Text(timerInterval:)`.
     ///
     /// Системный интервальный текст в регионах Dynamic Island иногда не рисуется
@@ -151,40 +173,6 @@ struct TripLiveActivityWidget: Widget {
             .foregroundColor(Color(hex: context.state.accentHex))
     }
 
-    /// Станция региона: текущая на стоянке, следующая в пути. Расписания нет —
-    /// последняя известная из контента.
-    private func stationName(
-        for context: ActivityViewContext<TripActivityAttributes>,
-        at date: Date
-    ) -> String {
-        let render = ActivityRenderState(
-            attributes: context.attributes,
-            state: context.state,
-            at: date
-        )
-        return render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName
-    }
-
-    /// Цифры региона. Секунды тикают внутри `Text(timerInterval:)`, поэтому
-    /// тик 30 с не нужен; расписания нет — «—».
-    @ViewBuilder
-    private func countdown(
-        for context: ActivityViewContext<TripActivityAttributes>,
-        at date: Date
-    ) -> some View {
-        let render = ActivityRenderState(
-            attributes: context.attributes,
-            state: context.state,
-            at: date
-        )
-        if render.isStale || render.eventDate.timeIntervalSince(date) <= 0.5 {
-            Text("—")
-                .foregroundStyle(QuietCards.textTertiary)
-        } else {
-            Text(timerInterval: Date.now...render.eventDate, countsDown: true)
-                .foregroundStyle(Color(hex: context.state.accentHex))
-        }
-    }
 }
 
 // MARK: - Bundle
