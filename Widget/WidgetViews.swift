@@ -807,6 +807,10 @@ struct TripLiveActivityLockView: View {
     let state: TripActivityAttributes.ContentState
     let attributes: TripActivityAttributes
 
+    /// Always-On (экран в режиме 1 Гц): показываем грубые минуты, чтобы не
+    /// заставлять систему перерисовывать карточку каждую секунду.
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+
     var body: some View {
         // Без `TimelineView`: его тики заставляют систему перерисовывать
         // активность и мешают экрану гаснуть. Секунды тикают внутри
@@ -898,7 +902,7 @@ struct TripLiveActivityLockView: View {
     /// сменяется на «ОБНОВИТЕ ПРИЛОЖЕНИЕ».
     private func timerRow(_ render: ActivityRenderState) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(remainingText(for: render))
+            timerText(render)
                 .font(.system(size: 30, weight: .semibold).monospacedDigit())
                 .foregroundStyle(render.isStale ? QuietCards.textTertiary : accent)
                 .lineLimit(1)
@@ -921,6 +925,19 @@ struct TripLiveActivityLockView: View {
             .layoutPriority(0)
 
             Spacer(minLength: 0)
+        }
+    }
+
+    /// Экран активен — обычный тикающий отсчёт (20:15, 1:02:33).
+    /// Always-On — грубые минуты («20 мин»), без посекундной перерисовки.
+    @ViewBuilder
+    private func timerText(_ render: ActivityRenderState) -> some View {
+        if render.isStale || render.eventDate.timeIntervalSinceNow <= 0.5 {
+            Text("—")
+        } else if luminanceReduced {
+            Text(remainingText(for: render))
+        } else {
+            Text(timerInterval: Date.now...render.eventDate, countsDown: true)
         }
     }
 

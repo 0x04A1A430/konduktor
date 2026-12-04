@@ -106,14 +106,18 @@ struct TripLiveActivityWidget: Widget {
                     .padding(.top, 2)
                 }
             } compactLeading: {
+                // Фиксированные рамки: остров не растягивается по тексту и
+                // всегда остаётся компактной пилюлей.
                 Image(systemName: "tram.fill")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color(hex: context.state.accentHex))
+                    .frame(width: 16, height: 16)
             } compactTrailing: {
                 countdown(for: context, at: Date.now)
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .lineLimit(1)
-                    .fixedSize()
+                    .minimumScaleFactor(0.8)
+                    .frame(width: 40, alignment: .trailing)
             } minimal: {
                 Image(systemName: "tram.fill")
                     .foregroundStyle(Color(hex: context.state.accentHex))
