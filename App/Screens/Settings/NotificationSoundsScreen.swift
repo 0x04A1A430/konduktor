@@ -137,14 +137,14 @@ struct NotificationSoundsScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.xl) {
                 SettingsGroup("Звуки уведомлений") {
-                    ForEach(Array(kinds.enumerated()), id: \.offset) { index, kind in
+                    ForEach(kinds.indices, id: \.self) { index in
                         if index > 0 {
                             SettingsSeparator()
                         }
                         NotificationSoundRow(
-                            kind: kind,
-                            symbol: symbol(for: kind),
-                            title: title(for: kind),
+                            kind: kinds[index],
+                            symbol: symbol(for: kinds[index]),
+                            title: title(for: kinds[index]),
                             disabled: isDisabled,
                             onPreview: preview
                         )

@@ -149,27 +149,30 @@ struct NotificationSettingsScreen: View {
 
         SettingsSeparator()
 
-        SettingsToggleRow(
-            symbol: "speaker.wave.2",
-            title: "Звук",
-            isOn: $notificationSound,
-            disabled: !notificationsEnabled
-        )
+        // Второй кусок — Group: у ViewBuilder лимит десять детей.
+        Group {
+            SettingsToggleRow(
+                symbol: "speaker.wave.2",
+                title: "Звук",
+                isOn: $notificationSound,
+                disabled: !notificationsEnabled
+            )
 
-        SettingsSeparator()
+            SettingsSeparator()
 
-        SettingsToggleRow(
-            symbol: "iphone.radiowaves.left.and.right",
-            title: "Вибрация",
-            isOn: $notificationHaptics,
-            disabled: !notificationsEnabled
-        )
+            SettingsToggleRow(
+                symbol: "iphone.radiowaves.left.and.right",
+                title: "Вибрация",
+                isOn: $notificationHaptics,
+                disabled: !notificationsEnabled
+            )
 
-        SettingsSeparator()
+            SettingsSeparator()
 
-        soundLinkRow
+            soundLinkRow
 
-        SettingsSeparator()
+            SettingsSeparator()
+        }
     }
 
     /// Переход к выбору звука для каждого вида.
