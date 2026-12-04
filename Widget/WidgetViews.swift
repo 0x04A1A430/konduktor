@@ -165,8 +165,8 @@ struct DigitText: View {
 
     var body: some View {
         Group {
-            if let date {
-                Text(timerInterval: Date.now...max(Date.now, date), countsDown: true)
+            if let date, date.timeIntervalSinceNow > 0.5 {
+                Text(timerInterval: Date.now...date, countsDown: true)
                     .foregroundStyle(color)
             } else {
                 Text("—")
@@ -707,6 +707,49 @@ enum TripActivityStaleness {
     }
 }
 
+/// Всё, что вью показывает на баннере и в острове, на момент `date`.
+///
+/// Источник — расписание в атрибутах активности (`derivedState(at:)`): система
+/// не будит приложение в блокировке, поэтому станция, событие, фаза и полоса
+/// выводятся из него на каждом тике `TimelineView`. `ContentState` — только
+/// запасной вариант для активности, начатой прошлой версией приложения: в ней
+/// расписания нет, и вместо данных баннер показывает «ОБНОВИТЕ ПРИЛОЖЕНИЕ».
+@available(iOS 16.2, *)
+struct ActivityRenderState {
+    let stationName: String
+    let eventDate: Date
+    let phase: TripActivityAttributes.ContentState.Phase?
+    let progress: Double
+    let isDwelling: Bool
+    /// Расписания нет — данные действительно неизвестны.
+    let isStale: Bool
+
+    init(
+        attributes: TripActivityAttributes,
+        state: TripActivityAttributes.ContentState,
+        at date: Date
+    ) {
+        if let derived = attributes.derivedState(at: date) {
+            stationName = derived.stationName
+            eventDate = derived.eventDate
+            phase = derived.phase
+            progress = derived.progress
+            isDwelling = derived.isDwelling
+            isStale = false
+        } else {
+            stationName = state.stationName
+            eventDate = state.eventDate
+            phase = state.phase
+            progress = state.progressBarValue(at: date)
+            isDwelling = state.isDwelling
+            isStale = true
+        }
+    }
+
+    /// Стоянка или финиш: полоса серая, движение остановилось.
+    var isPaused: Bool { isDwelling || phase == .finished }
+}
+
 /// Движение полосы прогресса в Live Activity — общее правило для баннера и
 /// острова. Живёт на `ContentState`, а не в вьюхе: и баннер, и Dynamic Island
 /// считают полосу одинаково, и обе вьюхи двигают её сами по датам окна.
@@ -740,151 +783,154 @@ extension TripActivityAttributes.ContentState {
     }
 }
 
-/// Баннер Live Activity на экране блокировки — спокойная редакционная строка:
-/// тонкая акцентная линия слева, три строки данных и плоский прогресс.
-/// Без карточек, стекла и градиентов.
+/// Баннер Live Activity на экране блокировки — плавающая карточка.
 ///
+/// Система всегда отдаёт баннеру полную ширину и API, который её сузит, нет.
+/// Поэтому фон конфигурации прозрачный (`activityBackgroundTint(.clear)` в
+/// `KonduktorWidget.swift`), а подложку рисует сама вью: скруглённый
+/// прямоугольник 22pt с отступами 12pt по бокам и 6pt сверху/снизу. Баннер
+/// читается как карточка, вставленная в экран, а не как полоса во всю ширину.
+///
+/// Строки карточки (6pt между строками, 14pt внутри):
 ///  1. номер поезда + плашка опоздания;
-///  2. станция слева, остаток пути и время прибытия справа (13 semibold mono);
-///  3. таймер в слоте 118pt, сразу за ним — подпись «ДО ПРИБЫТИЯ /
-///     ДО ОТПРАВЛЕНИЯ / ДО КОНЦА РЕЙСА» на той же базовой линии;
-///  4. полоса 2.5pt: в пути растёт по акценту, на стоянке идёт назад серым.
+///  2. станция слева, время события справа;
+///  3. таймер 30pt в слоте 132pt, за ним подпись фазы капсом;
+///  4. полоса 2.5pt.
 ///
-/// Когда событие прошло больше минуты назад, цифры сменяются на «—»: считать
-/// в плюс нечего, станция на экране уже не текущая.
+/// Всё, что зависит от времени, считается по расписанию из атрибутов на каждом
+/// тике `TimelineView` раз в 30 с: приложение в блокировке не просыпается,
+/// поэтому карточка сама переключается на следующую станцию, когда событие
+/// прошло. Секунды таймера тикают внутри `Text(timerInterval:)` нативно.
+/// «ОБНОВИТЕ ПРИЛОЖЕНИЕ» — только когда расписания в активности нет вовсе
+/// (её начала прошлая версия приложения).
 @available(iOS 16.2, *)
 struct TripLiveActivityLockView: View {
     let state: TripActivityAttributes.ContentState
     let attributes: TripActivityAttributes
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            // Линия по высоте контента: HStack растягивает её сам.
-            Rectangle()
-                .fill(accent)
-                .frame(width: 3)
-                .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
-                .accessibilityHidden(true)
-
-            // Таймер идёт сам, а подпись, станция и полоса — нет: раз в 15 с
-            // проверяем, не протухли ли данные и где сейчас полоса. Приложение
-            // в блокировке не просыпается, поэтому движение считаем здесь.
-            TimelineView(.periodic(from: .now, by: 15)) { timeline in
-                content(at: timeline.date)
-            }
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            card(at: timeline.date)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         // Кнопки системного действия на экране блокировки тоже в акценте рейса.
         .activitySystemActionForegroundColor(accent)
+    }
+
+    // MARK: Card
+
+    @ViewBuilder
+    private func card(at date: Date) -> some View {
+        let render = ActivityRenderState(attributes: attributes, state: state, at: date)
+
+        VStack(alignment: .leading, spacing: 6) {
+            trainRow
+            stationRow(render)
+            timerRow(render)
+            progressRow(render)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Theme.Color.elevated)
+        )
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: Content
+    // MARK: Rows
 
-    @ViewBuilder
-    private func content(at date: Date) -> some View {
-        let stale = TripActivityStaleness.isStale(eventDate: state.eventDate, at: date)
-
-        VStack(alignment: .leading, spacing: 6) {
-            // Строка 1: номер поезда слева, плашка опоздания справа.
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if !attributes.trainNumber.isEmpty {
-                    Text(attributes.trainNumber)
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(QuietCards.textTertiary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-
-                Spacer(minLength: 6)
-
-                DelayChip(minutes: state.delayMinutes)
-            }
-
-            // Строка 2: станция слева, остаток пути и время прибытия справа.
-            // Станция на экране могла остаться прежней, пока телефон лежал
-            // заблокированным: при устаревших данных гасим её до 0.6.
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(state.stationName.isEmpty ? attributes.routeTitle : state.stationName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(QuietCards.textPrimary.opacity(stale ? 0.6 : 1))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .layoutPriority(1)
-
-                Spacer(minLength: 8)
-
-                if let kilometres = state.remainingKilometres {
-                    Text("\(String(kilometres)) км")
-                        .font(.system(size: 11, weight: .regular).monospacedDigit())
-                        .foregroundStyle(QuietCards.textTertiary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .layoutPriority(2)
-                }
-
-                Text(TripFormat.clock(state.eventDate, in: .current))
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(QuietCards.textSecondary)
+    /// Строка 1: номер поезда слева, плашка опоздания справа.
+    private var trainRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if !attributes.trainNumber.isEmpty {
+                Text(attributes.trainNumber)
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(QuietCards.textTertiary)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
+            }
+
+            Spacer(minLength: 6)
+
+            DelayChip(minutes: state.delayMinutes)
+        }
+    }
+
+    /// Строка 2: станция слева, время события справа. При устаревших данных
+    /// станция гаснет до 0.6: на экране уже не текущая.
+    private func stationRow(_ render: ActivityRenderState) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(render.stationName.isEmpty ? attributes.routeTitle : render.stationName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(QuietCards.textPrimary.opacity(render.isStale ? 0.6 : 1))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
+
+            Spacer(minLength: 8)
+
+            Text(TripFormat.clock(render.eventDate, in: .current))
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                .foregroundStyle(QuietCards.textSecondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(2)
+        }
+    }
+
+    /// Строка 3: таймер в фиксированном слоте 132pt, подпись фазы — сразу за
+    /// ним на той же базовой линии. Данных нет — вместо цифр «—», а подпись
+    /// сменяется на «ОБНОВИТЕ ПРИЛОЖЕНИЕ».
+    private func timerRow(_ render: ActivityRenderState) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if render.isStale || render.eventDate.timeIntervalSinceNow <= 0.5 {
+                Text("—")
+                    .font(.system(size: 30, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(QuietCards.textTertiary)
+                    .lineLimit(1)
+                    .frame(width: 132, alignment: .leading)
+                    .layoutPriority(2)
+            } else {
+                Text(timerInterval: Date.now...render.eventDate, countsDown: true)
+                    .font(.system(size: 30, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(width: 132, alignment: .leading)
                     .layoutPriority(2)
             }
 
-            // Строка 3: таймер первым, в своём слоте 118pt; подпись — сразу за
-            // ним на той же базовой линии. Когда событие прошло больше минуты
-            // назад, вместо цифр «—»: прибавляющиеся секунды уже не про эту
-            // станцию, а подпись сменяется на «ОБНОВИТЕ ПРИЛОЖЕНИЕ».
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                if stale {
-                    Text("—")
-                        .font(.system(size: 26, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(QuietCards.textTertiary)
-                        .lineLimit(1)
-                        .frame(width: 118, alignment: .leading)
-                        .layoutPriority(2)
-                } else {
-                    Text(timerInterval: Date.now...max(Date.now, state.eventDate), countsDown: true)
-                        .font(.system(size: 26, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(width: 118, alignment: .leading)
-                        .layoutPriority(2)
-                }
-
-                Text(
-                    stale
-                        ? LocalizedStringKey("ОБНОВИТЕ ПРИЛОЖЕНИЕ")
-                        : TripActivityStaleness.timerLabel(for: state.phase)
-                )
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(0.6)
-                .foregroundStyle(QuietCards.textTertiary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .fixedSize(horizontal: false, vertical: true)
-                .minimumScaleFactor(0.7)
-                .layoutPriority(0)
-
-                Spacer(minLength: 0)
-            }
-
-            // Полоса 2.5pt: в пути — акцент, на стоянке — обратный отсчёт до
-            // отправления серым, на финише — полная серая.
-            QuietProgressBar(
-                value: state.progressBarValue(at: date),
-                height: 2.5,
-                cornerRadius: 1.25,
-                track: QuietCards.track,
-                accent: state.progressBarPaused ? QuietCards.textTertiary : accent
+            Text(
+                render.isStale
+                    ? LocalizedStringKey("ОБНОВИТЕ ПРИЛОЖЕНИЕ")
+                    : TripActivityStaleness.timerLabel(for: render.phase)
             )
-            .padding(.top, 1)
+            .font(.system(size: 10, weight: .semibold))
+            .tracking(0.6)
+            .foregroundStyle(QuietCards.textTertiary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(0)
+
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Строка 4: полоса 2.5pt. В пути растёт по акценту, на стоянке идёт назад
+    /// серым, на финише — полная серая.
+    private func progressRow(_ render: ActivityRenderState) -> some View {
+        QuietProgressBar(
+            value: render.progress,
+            height: 2.5,
+            cornerRadius: 1.25,
+            track: QuietCards.track,
+            accent: render.isPaused ? QuietCards.textTertiary : accent
+        )
+        .padding(.top, 4)
     }
 
     /// Акцент из контента активности: не зависит от App Group и entitlement.

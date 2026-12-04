@@ -59,16 +59,12 @@ struct RouteMapPin: Equatable {
     /// и пишется основным тоном. У остальных подпись тише и уступает.
     let isAnchor: Bool
     let showsTitle: Bool
-    /// Наклон подписи по линии в этой точке, радианы: −55°…+55°, всегда «стоя».
-    /// Считается композером один раз, во вью не пересчитывается.
-    let labelRotation: CGFloat
 
     static func == (lhs: RouteMapPin, rhs: RouteMapPin) -> Bool {
         lhs.id == rhs.id
             && lhs.kind == rhs.kind
             && lhs.showsTitle == rhs.showsTitle
             && lhs.isAnchor == rhs.isAnchor
-            && lhs.labelRotation == rhs.labelRotation
             && lhs.order == rhs.order
             && lhs.name == rhs.name
             && lhs.time == rhs.time
@@ -245,8 +241,7 @@ enum RouteMapComposer {
                     isAnchor: anchor,
                     // Карточка подписывает только опорные станции, полный экран —
                     // все (густота подписей решается по зуму в координаторе).
-                    showsTitle: scope == .all || anchor,
-                    labelRotation: labelRotation(at: fraction, on: points)
+                    showsTitle: scope == .all || anchor
                 )
             )
         }

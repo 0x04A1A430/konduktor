@@ -16,6 +16,66 @@ import Foundation
 @available(iOS 16.1, *)
 public struct TripActivityAttributes: ActivityAttributes {
 
+    /// Остановка расписания, вшитая в атрибуты активности.
+    ///
+    /// В блокировке система приложение не будит (пуша нет), поэтому станция,
+    /// фаза и полоса считаются виджетом по расписанию и текущему времени, а не
+    /// берутся из последнего `ContentState`. Даты здесь — уже со сдвигом на
+    /// опоздание: их даёт `TripRuntime.stations`, посчитанный движком.
+    ///
+    /// Кодирование компактное: короткие ключи и секунды от референсной даты
+    /// целым числом (тот же момент, что `Date`, но без дробной части), чтобы
+    /// длинный рейс с десятками остановок остался в пределах лимита ActivityKit.
+    public struct Stop: Codable, Hashable, Sendable {
+        public var name: String
+        public var arrival: Date?
+        public var departure: Date?
+        public var isTechnical: Bool
+
+        public init(
+            name: String,
+            arrival: Date? = nil,
+            departure: Date? = nil,
+            isTechnical: Bool = false
+        ) {
+            self.name = name
+            self.arrival = arrival
+            self.departure = departure
+            self.isTechnical = isTechnical
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case name = "n"
+            case arrival = "a"
+            case departure = "d"
+            case isTechnical = "t"
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            name = try container.decode(String.self, forKey: .name)
+            arrival = Self.date(from: try container.decodeIfPresent(Int.self, forKey: .arrival))
+            departure = Self.date(from: try container.decodeIfPresent(Int.self, forKey: .departure))
+            isTechnical = try container.decodeIfPresent(Bool.self, forKey: .isTechnical) ?? false
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(name, forKey: .name)
+            try container.encodeIfPresent(Self.seconds(from: arrival), forKey: .arrival)
+            try container.encodeIfPresent(Self.seconds(from: departure), forKey: .departure)
+            if isTechnical { try container.encode(true, forKey: .isTechnical) }
+        }
+
+        fileprivate static func seconds(from date: Date?) -> Int? {
+            date.map { Int($0.timeIntervalSinceReferenceDate.rounded()) }
+        }
+
+        fileprivate static func date(from seconds: Int?) -> Date? {
+            seconds.map { Date(timeIntervalSinceReferenceDate: TimeInterval($0)) }
+        }
+    }
+
     public struct ContentState: Codable, Hashable {
         /// Фаза рейса для подписи на экране блокировки: «ДО ПРИБЫТИЯ» /
         /// «СТОЯНКА» / «РЕЙС ЗАВЕРШЁН». Код, а не строка: подпись локализует
@@ -191,12 +251,183 @@ public struct TripActivityAttributes: ActivityAttributes {
         }
     }
 
+    /// Состояние рейса, посчитанное по вшитому расписанию и текущему времени.
+    public struct DerivedState: Equatable, Sendable {
+        /// Станция подписи: текущая на стоянке, следующая в пути.
+        public let stationName: String
+        /// Время ближайшего события: отправление на стоянке, прибытие в пути.
+        public let eventDate: Date
+        public let phase: ContentState.Phase
+        /// Доля полосы 0...1 на момент расчёта.
+        public let progress: Double
+        public let isDwelling: Bool
+    }
+
     public var trainNumber: String
     public var routeTitle: String
+    /// Начало рейса по расписанию. Нужно только как якорь расписания; сами
+    /// остановки уже несут абсолютные даты.
+    public var startDate: Date
+    /// Расписание всего рейса, включая технические остановки. Пусто в
+    /// активности, начатой прошлой версией приложения, — тогда вью показывает
+    /// «ОБНОВИТЕ ПРИЛОЖЕНИЕ».
+    public var stops: [Stop]
 
-    public init(trainNumber: String, routeTitle: String) {
+    public init(trainNumber: String, routeTitle: String, startDate: Date = .distantPast, stops: [Stop] = []) {
         self.trainNumber = trainNumber
         self.routeTitle = routeTitle
+        self.startDate = startDate
+        self.stops = stops
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case trainNumber
+        case routeTitle
+        case startDate
+        case stops
+    }
+
+    /// Ручное декодирование: активность прошлой версии не содержит расписания
+    /// и должна расшифроваться (`stops` = [] → «ОБНОВИТЕ ПРИЛОЖЕНИЕ»), а не
+    /// уронить восстановление активности.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        trainNumber = try container.decode(String.self, forKey: .trainNumber)
+        routeTitle = try container.decode(String.self, forKey: .routeTitle)
+        startDate = Stop.date(
+            from: try container.decodeIfPresent(Int.self, forKey: .startDate)
+        ) ?? .distantPast
+        stops = try container.decodeIfPresent([Stop].self, forKey: .stops) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(trainNumber, forKey: .trainNumber)
+        try container.encode(routeTitle, forKey: .routeTitle)
+        try container.encodeIfPresent(Stop.seconds(from: startDate), forKey: .startDate)
+        try container.encode(stops, forKey: .stops)
+    }
+
+    // MARK: - Derived state
+
+    /// Текущее состояние рейса на момент `date`. `nil` — расписания в
+    /// активности нет (её начала прошлая версия приложения).
+    ///
+    /// Правила повторяют `TripEngine.evaluate`: технические станции не дают
+    /// событий для подписи, но их времена участвуют в границах полосы.
+    public func derivedState(at date: Date) -> DerivedState? {
+        guard !stops.isEmpty else { return nil }
+
+        let arrivals = stops.compactMap(\.arrival)
+        let departures = stops.compactMap(\.departure)
+        guard let lastEvent = (arrivals + departures).max() else { return nil }
+
+        // Рейс закончился: полоса полная, станция — последняя не-техническая.
+        if date >= lastEvent {
+            return DerivedState(
+                stationName: lastNamedStopName,
+                eventDate: lastEvent,
+                phase: .finished,
+                progress: 1,
+                isDwelling: false
+            )
+        }
+
+        if let firstDeparture = departures.min(),
+           date < firstDeparture,
+           let next = nextEvent(after: date) {
+            return DerivedState(
+                stationName: next.stop.name,
+                eventDate: next.date,
+                phase: .beforeDeparture,
+                progress: 0,
+                isDwelling: false
+            )
+        }
+
+        if let index = dwellingIndex(at: date) {
+            let stop = stops[index]
+            let departure = stop.departure ?? date
+            var progress: Double = 0
+            if let arrival = stop.arrival, departure > arrival {
+                let total = departure.timeIntervalSince(arrival)
+                progress = min(max(1 - date.timeIntervalSince(arrival) / total, 0), 1)
+            }
+            return DerivedState(
+                stationName: stop.name,
+                eventDate: departure,
+                phase: .dwelling,
+                progress: progress,
+                isDwelling: true
+            )
+        }
+
+        guard let next = nextEvent(after: date) else {
+            return DerivedState(
+                stationName: lastNamedStopName,
+                eventDate: lastEvent,
+                phase: .finished,
+                progress: 1,
+                isDwelling: false
+            )
+        }
+
+        // В пути: от последнего отправления до ближайшего прибытия (если
+        // прибытия впереди нет — до ближайшего отправления).
+        let start = departures.filter { $0 <= date }.max()
+        let end = arrivals.filter { $0 > date }.min()
+            ?? departures.filter { $0 > date }.min()
+            ?? next.date
+        var progress: Double = 0
+        if let start, end > start {
+            progress = min(max(date.timeIntervalSince(start) / end.timeIntervalSince(start), 0), 1)
+        }
+        return DerivedState(
+            stationName: next.stop.name,
+            eventDate: next.date,
+            phase: .inTransit,
+            progress: progress,
+            isDwelling: false
+        )
+    }
+
+    /// Имя последней не-технической остановки — станция на финише.
+    private var lastNamedStopName: String {
+        stops.last(where: { !$0.isTechnical })?.name ?? routeTitle
+    }
+
+    /// Ближайшее событие строго после `date` у не-технических остановок.
+    /// При равенстве выигрывает отправление — как в `TripEngine`.
+    private func nextEvent(after date: Date) -> (stop: Stop, date: Date)? {
+        var best: (stop: Stop, date: Date)?
+        for stop in stops where !stop.isTechnical {
+            if let arrival = stop.arrival, arrival > date {
+                if let current = best {
+                    if arrival < current.date { best = (stop, arrival) }
+                } else {
+                    best = (stop, arrival)
+                }
+            }
+            if let departure = stop.departure, departure > date {
+                if let current = best {
+                    if departure <= current.date { best = (stop, departure) }
+                } else {
+                    best = (stop, departure)
+                }
+            }
+        }
+        return best
+    }
+
+    /// Остановка, на которой поезд стоит прямо сейчас: `date` между её
+    /// прибытием и отправлением. Технические станции не считаются.
+    private func dwellingIndex(at date: Date) -> Int? {
+        for (index, stop) in stops.enumerated() where !stop.isTechnical {
+            guard let arrival = stop.arrival, let departure = stop.departure else { continue }
+            guard departure > arrival else { continue }
+            if date >= arrival && date < departure { return index }
+        }
+        return nil
     }
 }
 

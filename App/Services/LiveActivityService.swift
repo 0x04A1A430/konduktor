@@ -65,7 +65,9 @@ final class LiveActivityService {
 
         let attributes = TripActivityAttributes(
             trainNumber: runtime.trip.trainNumber,
-            routeTitle: runtime.trip.routeTitle
+            routeTitle: runtime.trip.routeTitle,
+            startDate: runtime.trip.startDate,
+            stops: Self.stops(for: runtime)
         )
         let state = Self.contentState(runtime: runtime, delayMinutes: delayMinutes)
         let staleDate = state.eventDate.addingTimeInterval(30 * 60)
@@ -158,10 +160,13 @@ final class LiveActivityService {
             await extra.end(nil, dismissalPolicy: .immediate)
         }
 
-        if current.attributes.trainNumber == attributes.trainNumber {
+        if current.attributes == attributes {
             await current.update(content)
         } else {
-            // Другой поезд — старую активность снимаем и просим новую.
+            // Атрибуты неизменяемы, а расписание и поезд могли поменяться
+            // (опоздание сдвигает все остановки). Тогда старую активность
+            // снимаем и просим новую — иначе виджет считал бы фазы по
+            // устаревшему расписанию.
             await current.end(nil, dismissalPolicy: .immediate)
             requestNew(attributes: attributes, content: content)
         }
@@ -244,6 +249,21 @@ final class LiveActivityService {
             accentHex: accent.colorHex,
             onAccentHex: accent.onColorHex
         )
+    }
+
+    /// Расписание рейса для атрибутов активности. Даты берутся у
+    /// `runtime.stations`: движок уже сдвинул их на опоздание, и виджету не надо
+    /// ничего пересчитывать. Расписание неизменяемо, поэтому едет в атрибутах,
+    /// а не в `ContentState`, который обновляется каждые 30 с.
+    private static func stops(for runtime: TripRuntime) -> [TripActivityAttributes.Stop] {
+        runtime.stations.map { station in
+            TripActivityAttributes.Stop(
+                name: station.station.name,
+                arrival: station.arrival,
+                departure: station.departure,
+                isTechnical: station.station.isTechnical
+            )
+        }
     }
 
     /// Поезд стоит на станции.
