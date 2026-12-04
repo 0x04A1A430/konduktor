@@ -818,6 +818,7 @@ struct ActivityProgressBar: View {
                 // В пути: акцент заливает полосу слева направо, ведёт система.
                 ProgressView(timerInterval: window, countsDown: false)
                     .progressViewStyle(.linear)
+                    .labelsHidden()
                     .tint(accent)
             } else if let dwell = render.dwellWindow {
                 // Стоянка: убывание полосы. `ProgressView(timerInterval:)`
@@ -828,11 +829,13 @@ struct ActivityProgressBar: View {
                     Capsule().fill(accent)
                     ProgressView(timerInterval: dwell, countsDown: false)
                         .progressViewStyle(.linear)
+                        .labelsHidden()
                         .tint(QuietCards.track)
                 }
             } else {
                 ProgressView(value: clampedStaticValue)
                     .progressViewStyle(.linear)
+                    .labelsHidden()
                     .tint(render.isPaused ? QuietCards.textTertiary : accent)
             }
         }
