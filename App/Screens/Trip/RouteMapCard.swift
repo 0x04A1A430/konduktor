@@ -59,12 +59,16 @@ struct RouteMapPin: Equatable {
     /// и пишется основным тоном. У остальных подпись тише и уступает.
     let isAnchor: Bool
     let showsTitle: Bool
+    /// Наклон подписи по линии в этой точке, радианы: −55°…+55°, всегда «стоя».
+    /// Считается композером один раз, во вью не пересчитывается.
+    let labelRotation: CGFloat
 
     static func == (lhs: RouteMapPin, rhs: RouteMapPin) -> Bool {
         lhs.id == rhs.id
             && lhs.kind == rhs.kind
             && lhs.showsTitle == rhs.showsTitle
             && lhs.isAnchor == rhs.isAnchor
+            && lhs.labelRotation == rhs.labelRotation
             && lhs.order == rhs.order
             && lhs.name == rhs.name
             && lhs.time == rhs.time
@@ -178,13 +182,16 @@ enum RouteMapComposer {
 
         // Позиция считается по нынешнему перегону, а не по прогрессу всего
         // маршрута: иначе задержка и перегоны разной длины уводят точку.
-        let travelled = trainFraction(
+        // Одна доля на всё: маркер и граница «пройдено/осталось» берут её
+        // отсюда, поэтому цвет полосы всегда ровно под поездом.
+        let placement = trainPlacement(
             runtime: runtime,
+            points: points,
             fractions: fractions,
             offRouteKilometres: offRoute
         )
-
-        let train = coordinate(at: travelled, on: points)
+        let travelled = placement.fraction
+        let train = placement.coordinate
 
         let segments: [RouteMapSegment] = layout.spans.compactMap { span in
             let segmentPath = slice(points, from: span.lower, to: span.upper)
@@ -238,7 +245,8 @@ enum RouteMapComposer {
                     isAnchor: anchor,
                     // Карточка подписывает только опорные станции, полный экран —
                     // все (густота подписей решается по зуму в координаторе).
-                    showsTitle: scope == .all || anchor
+                    showsTitle: scope == .all || anchor,
+                    labelRotation: labelRotation(at: fraction, on: points)
                 )
             )
         }
@@ -530,6 +538,86 @@ enum RouteMapComposer {
         let duration = arrivesAt.timeIntervalSince(departedAt)
         let time = min(max(elapsed / duration, 0), 1)
         return from + (to - from) * time
+    }
+
+    /// Положение поезда на пути: доля и координата из одного расчёта.
+    private struct TrainPlacement {
+        let fraction: Double
+        let coordinate: Coordinate?
+        /// Доля уточнена проекцией на полилинию. `false` — проекции нет,
+        /// работает расписание.
+        let isProjected: Bool
+    }
+
+    /// Единственный источник доли поезда: и маркер, и разрез линии берут её
+    /// отсюда. Доля по расписанию даёт грубую точку, проекция этой точки на
+    /// полилинию переводит её в километры пути — по ним же режется линия,
+    /// поэтому цветная граница ложится ровно под маркер, а не рядом.
+    private static func trainPlacement(
+        runtime: TripRuntime,
+        points: [Coordinate],
+        fractions: [Double?],
+        offRouteKilometres: [Double?]
+    ) -> TrainPlacement {
+        let scheduled = trainFraction(
+            runtime: runtime,
+            fractions: fractions,
+            offRouteKilometres: offRouteKilometres
+        )
+        let fallback = TrainPlacement(
+            fraction: scheduled,
+            coordinate: coordinate(at: scheduled, on: points),
+            isProjected: false
+        )
+
+        guard points.count >= 2, let point = fallback.coordinate else { return fallback }
+
+        let total = RouteGeometry.totalKilometres(points)
+        guard let projected = fraction(of: point, on: points, totalKilometres: total) else {
+            return fallback
+        }
+        // Проекция может ускакать только на самопересечении линии: такая
+        // доля врёт, и расписание надёжнее.
+        guard abs(projected - scheduled) < 0.2 else { return fallback }
+
+        return TrainPlacement(
+            fraction: projected,
+            coordinate: coordinate(at: projected, on: points) ?? point,
+            isProjected: true
+        )
+    }
+
+    /// Угол линии в точке станции: направление «предыдущая точка → следующая»
+    /// вокруг её доли. Подпись ложится вдоль пути, но не переворачивается:
+    /// угол сначала приводится к «стоячему» (±90°), потом сжимается до ±55°.
+    static func labelRotation(at fraction: Double, on points: [Coordinate]) -> CGFloat {
+        guard points.count >= 2 else { return 0 }
+        let total = RouteGeometry.totalKilometres(points)
+        guard total > 0 else { return 0 }
+
+        // Проба на 3 км в каждую сторону: хватает, чтобы сгладить излом
+        // полилинии, но не перескочить на соседний поворот.
+        var delta = min(0.25, max(3 / total, 1e-6))
+        var lower = min(max(fraction - delta, 0), 1)
+        var upper = min(max(fraction + delta, 0), 1)
+        if upper - lower < 1e-9 {
+            delta = min(0.25, delta * 4)
+            lower = min(max(fraction - delta, 0), 1)
+            upper = min(max(fraction + delta, 0), 1)
+        }
+        guard let from = coordinate(at: lower, on: points),
+              let to = coordinate(at: upper, on: points) else { return 0 }
+
+        // Экранные оси: x вправо, y вниз; долгота сжимается косинусом широты.
+        let dx = (to.longitude - from.longitude) * cos(from.latitude * Double.pi / 180)
+        let dy = -(to.latitude - from.latitude)
+        guard abs(dx) > 1e-12 || abs(dy) > 1e-12 else { return 0 }
+
+        var degrees = atan2(dy, dx) * 180 / Double.pi
+        if degrees > 90 { degrees -= 180 }
+        if degrees < -90 { degrees += 180 }
+        degrees = min(max(degrees, -55), 55)
+        return CGFloat(degrees) * CGFloat.pi / 180
     }
 
     /// Станция стоит дальше `maxOffRouteKilometres` от линии — координата битая.
@@ -1213,24 +1301,26 @@ extension RouteMapSurface {
 
         // MARK: Label density
 
-        /// Маршрут занимает меньше десятой части кадра — подписываем только
-        /// текущую, следующую и конечную: остальные слились бы в кашу.
-        private static let anchorsSpanRatio: CGFloat = 10
-        /// Кадр уже показывает не больше четверти маршрута по большей оси —
-        /// это близкий зум, подписываем всё видимое.
-        private static let denseSpanRatio: CGFloat = 0.25
-        /// Меньше восьми станций в кадре — тоже «близко»: тесноты нет.
-        private static let denseStationCount = 8
-        /// Минимальный шаг подписей в среднем зуме, pt.
-        private static let spacedLabelWidth: CGFloat = 44
-        private static let spacedLabelHeight: CGFloat = 14
+        /// Маршрут занимает меньше трети кадра — подписываем только текущую,
+        /// следующую и конечную: с высоты остальные слились бы в кашу.
+        private static let anchorsSpanRatio: CGFloat = 3.0
+        /// Кадр показывает не больше 1.2 маршрута по большей оси — это близкий
+        /// зум, подписываем всё видимое.
+        private static let denseSpanRatio: CGFloat = 1.2
+        /// Минимальный шаг подписей в среднем зуме, pt. Шире и выше прежнего:
+        /// при отдалении подписи редеют быстрее.
+        private static let spacedLabelWidth: CGFloat = 64
+        private static let spacedLabelHeight: CGFloat = 16
+        /// Сдвиг границы «пройдено/осталось» на экране, pt: меньше этого
+        /// линию не пересобираем, больше — цветная полоса догоняет поезд.
+        private static let splitTolerancePoints: CGFloat = 0.5
         /// Задержка пересчёта подписей во время пинча, с.
         private static let labelDebounce: TimeInterval = 0.15
 
         private enum LabelDensity {
             /// Далеко: только опорные станции.
             case anchors
-            /// Средний зум: подписи не чаще 44 pt друг от друга.
+            /// Средний зум: подписи не чаще 64 × 16 pt друг от друга.
             case spaced
             /// Близкий зум: подписано всё видимое, прячем только настоящие наложения.
             case dense
@@ -1274,7 +1364,9 @@ extension RouteMapSurface {
 
             let pathChanged = appliedPath != snapshot.path
             let geometryChanged = pathChanged || segmentPathsChanged(snapshot.segments)
-            let splitMoved = abs(appliedSplit - snapshot.travelledFraction) > 0.002
+            // Граница «пройдено/осталось» двигается вместе с поездом: решаем
+            // не по доле пути, а по её сдвигу на экране в точках.
+            let splitMoved = geometryChanged || splitMovedOnScreen(map: map, snapshot: snapshot)
 
             if pathChanged {
                 appliedPath = snapshot.path
@@ -1287,7 +1379,7 @@ extension RouteMapSurface {
                 fittedKey = nil
             }
 
-            if geometryChanged || splitMoved {
+            if splitMoved {
                 appliedSegmentPaths = snapshot.segments.map { $0.path }
                 appliedSplit = snapshot.travelledFraction
                 rebuildOverlays(map: map, snapshot: snapshot)
@@ -1523,16 +1615,8 @@ extension RouteMapSurface {
             )
 
             if spanRatio >= Self.anchorsSpanRatio { return .anchors }
-            if spanRatio <= Self.denseSpanRatio { return .dense }
-            if stationsInView(map, visible) < Self.denseStationCount { return .dense }
+            if spanRatio < Self.denseSpanRatio { return .dense }
             return .spaced
-        }
-
-        private func stationsInView(_ map: MKMapView, _ visible: MKMapRect) -> Int {
-            map.annotations.reduce(into: 0) { count, annotation in
-                guard let station = annotation as? StationAnnotation else { return }
-                if visible.contains(MKMapPoint(station.coordinate)) { count += 1 }
-            }
         }
         /// Пересчёт подписей после пинча: 0.15 с хватает, чтобы не дёргать
         /// раскладку на каждом кадре, а подписи появлялись прямо во время жеста.
@@ -1866,6 +1950,60 @@ enum RouteMapStationImage {
     static let labelBackingPaddingX: CGFloat = 2
     static let labelBackingPaddingY: CGFloat = 1
     static let labelBackingRadius: CGFloat = 2
+    /// Просвет между краем точки и низом плашки, pt. Подпись не липнет к точке.
+    static let labelDotClearance: CGFloat = 3
+    /// Плашка полупрозрачная: линия под ней читается, а буквы не тонут.
+    static let labelBackingOpacity: CGFloat = 0.55
+
+    /// Геометрия подписи: точка вращения (середина нижней кромки), размер
+    /// плашки без поворота и габарит повёрнутой плашки.
+    struct LabelLayout {
+        let anchor: CGPoint
+        let size: CGSize
+        let bounds: CGRect
+    }
+
+    /// Радиус точки станции: от него зависит, насколько подпись поднимается.
+    static func radius(for kind: RouteMapPin.Kind) -> CGFloat {
+        box(for: kind) / 2
+    }
+
+    /// Плашка стоит над точкой: её низ — на `dotRadius + просвет` выше центра,
+    /// по горизонтали — ровно над точкой. Поворот идёт вокруг середины нижней
+    /// кромки и приподнимает плашку на просадку угла: повёрнутая подпись тоже
+    /// не заходит на точку.
+    static func labelLayout(
+        for textSize: CGSize,
+        centre: CGPoint,
+        dotRadius: CGFloat,
+        rotation: CGFloat
+    ) -> LabelLayout {
+        let width = textSize.width + labelBackingPaddingX * 2
+        let height = textSize.height + labelBackingPaddingY * 2
+
+        let sinA = abs(sin(rotation))
+        let cosA = abs(cos(rotation))
+        // Насколько угол повёрнутой плашки опускается ниже нижней кромки.
+        let lift = (width / 2) * sinA
+
+        let anchor = CGPoint(
+            x: centre.x,
+            y: centre.y - (dotRadius + labelDotClearance) - lift
+        )
+        let boxWidth = width * cosA + height * sinA
+        let boxHeight = width * sinA + height * cosA
+
+        return LabelLayout(
+            anchor: anchor,
+            size: CGSize(width: width, height: height),
+            bounds: CGRect(
+                x: anchor.x - boxWidth / 2,
+                y: anchor.y - boxHeight,
+                width: boxWidth,
+                height: boxHeight
+            )
+        )
+    }
     /// Сторона вьюхи аннотации: сама точка меньше, нужен запас под палец.
     static let hitSide: CGFloat = 30
 
@@ -1878,20 +2016,6 @@ enum RouteMapStationImage {
         case .passed, .upcoming:
             return dotDiameter
         }
-    }
-
-    /// Прямоугольник плашки в координатах вьюхи аннотации: центр точки — в
-    /// `centre`, низ глифов — ровно на нём. Подпись поднимается от узла и лежит
-    /// на линии, а плашка не даёт линии пройти сквозь буквы.
-    static func labelFrame(for textSize: CGSize, centre: CGPoint) -> CGRect {
-        let width = textSize.width + labelBackingPaddingX * 2
-        let height = textSize.height + labelBackingPaddingY * 2
-        return CGRect(
-            x: centre.x - width / 2,
-            y: centre.y - textSize.height - labelBackingPaddingY,
-            width: width,
-            height: height
-        )
     }
 
     static func render(kind: RouteMapPin.Kind, palette: RouteMapPalette) -> UIImage {
@@ -1961,6 +2085,9 @@ final class StationMarkerView: MKAnnotationView {
     private let nameLabel = UILabel()
     /// Плашка фона только под глифами: линия проходит под ней, а не через буквы.
     private let labelBacking = UIView()
+    /// Плашка и буквы живут в поворачиваемом блоке: он наклоняется по линии
+    /// вокруг середины нижней кромки, поэтому низ остаётся над точкой.
+    private let labelBlock = UIView()
 
     private var pin: RouteMapPin?
     /// Подпись разрешена этой станции: карточка разрешает только опорным.
@@ -1986,13 +2113,19 @@ final class StationMarkerView: MKAnnotationView {
         // Системный балун не нужен: своя подпись и свой чип.
         canShowCallout = false
 
-        // Снизу вверх: плашка, буквы, точка. Подпись поднимается из узла,
-        // поэтому сама точка остаётся целой и читается поверх плашки.
+        // Снизу вверх: блок подписи (плашка + буквы), точка. Подпись стоит над
+        // узлом, поэтому сама точка остаётся целой и читается поверх плашки.
+        labelBlock.backgroundColor = .clear
+        labelBlock.clipsToBounds = false
+        labelBlock.isUserInteractionEnabled = false
+        labelBlock.isHidden = true
+        addSubview(labelBlock)
+
         labelBacking.isUserInteractionEnabled = false
         labelBacking.layer.cornerRadius = RouteMapStationImage.labelBackingRadius
         labelBacking.layer.cornerCurve = .continuous
         labelBacking.isHidden = true
-        addSubview(labelBacking)
+        labelBlock.addSubview(labelBacking)
 
         nameLabel.font = RouteMapStationImage.labelFont
         nameLabel.textAlignment = .center
@@ -2001,7 +2134,12 @@ final class StationMarkerView: MKAnnotationView {
         nameLabel.backgroundColor = .clear
         nameLabel.isUserInteractionEnabled = false
         nameLabel.isHidden = true
-        addSubview(nameLabel)
+        // Тонкая плашка: мягкая тень фоном держит буквы над линией.
+        nameLabel.layer.shadowOpacity = 1
+        nameLabel.layer.shadowRadius = 1
+        nameLabel.layer.shadowOffset = .zero
+        nameLabel.layer.masksToBounds = false
+        labelBlock.addSubview(nameLabel)
 
         dotView.isUserInteractionEnabled = false
         addSubview(dotView)
@@ -2021,13 +2159,13 @@ final class StationMarkerView: MKAnnotationView {
     func reveal() {
         guard !allowsLabel else { return }
         allowsLabel = true
-        labelBacking.isHidden = false
-        nameLabel.isHidden = false
+        setLabelHidden(false)
     }
 
     /// Решение о густоте принимает координатор: тут только исполнение.
     func setLabelHidden(_ hidden: Bool) {
         let hiding = hidden || !allowsLabel
+        labelBlock.isHidden = hiding
         labelBacking.isHidden = hiding
         nameLabel.isHidden = hiding
     }
@@ -2053,8 +2191,15 @@ final class StationMarkerView: MKAnnotationView {
                 .foregroundColor: tint
             ]
         )
-        // Плашка ровно под глифами: линия идёт под ней, а не сквозь буквы.
-        labelBacking.backgroundColor = palette.bg
+        // Плашка ровно под глифами и полупрозрачная: линия под ней читается,
+        // а буквы не тонут. Тень тем же фоном держит контур.
+        labelBacking.backgroundColor = palette.bg.withAlphaComponent(
+            RouteMapStationImage.labelBackingOpacity
+        )
+        labelBacking.isOpaque = false
+        nameLabel.layer.shadowColor = palette.bg
+            .withAlphaComponent(RouteMapStationImage.labelBackingOpacity)
+            .cgColor
 
         let maxWidth = RouteMapStationImage.labelMaxWidth
         let measured = nameLabel.sizeThatFits(
@@ -2064,20 +2209,28 @@ final class StationMarkerView: MKAnnotationView {
         let height = ceil(RouteMapStationImage.labelFont.lineHeight)
         labelExtent = CGSize(width: width, height: height)
 
-        // Низ подписи — на центре точки: буквы поднимаются от узла, плашка
-        // ложится на линию.
-        let backing = RouteMapStationImage.labelFrame(
+        // Низ плашки — выше края точки на фиксированный просвет, по центру
+        // точки. Наклон по линии идёт вокруг этого низа: плашка не заходит
+        // на точку и не уезжает от неё.
+        let layout = RouteMapStationImage.labelLayout(
             for: labelExtent,
             centre: CGPoint(
                 x: RouteMapStationImage.hitSide / 2,
                 y: RouteMapStationImage.hitSide / 2
-            )
+            ),
+            dotRadius: RouteMapStationImage.radius(for: pin.kind),
+            rotation: pin.labelRotation
         )
-        labelBacking.frame = backing
-        nameLabel.frame = backing.insetBy(
+        labelBlock.bounds = CGRect(origin: .zero, size: layout.size)
+        labelBlock.layer.anchorPoint = CGPoint(x: 0.5, y: 1)
+        labelBlock.layer.position = layout.anchor
+        labelBlock.transform = CGAffineTransform(rotationAngle: pin.labelRotation)
+        labelBacking.frame = labelBlock.bounds
+        nameLabel.frame = labelBlock.bounds.insetBy(
             dx: RouteMapStationImage.labelBackingPaddingX,
             dy: RouteMapStationImage.labelBackingPaddingY
         )
+        labelBlock.isHidden = !allowsLabel
         labelBacking.isHidden = !allowsLabel
         nameLabel.isHidden = !allowsLabel
 

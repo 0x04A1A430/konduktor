@@ -32,10 +32,10 @@ from pathlib import Path
 SAMPLE_RATE = 44_100
 BIT_DEPTH = 16
 # −3 dBFS от полной шкалы 32767.
-PEAK = round(32767 * 10 ** (-3 / 20))  # 23197
+PEAK = round(32767 * 10 ** (-1 / 20))  # −1 dBFS: слышно поверх шума вагона
 FADE = 0.010  # 10 мс на вход и на выход
-TONE = 0.180
-OVERLAP = 0.040
+TONE = 0.300
+OVERLAP = 0.060
 OUT_DIR = Path(__file__).resolve().parent.parent / "App" / "Sounds"
 
 
@@ -112,16 +112,20 @@ def main() -> None:
     # Второй тон вступает за OVERLAP до конца первого: «дзынь-дзынь» слитно,
     # а файл остаётся 0.32 с (360 мс встык — уже 31.8 КБ, больше лимита 30 КБ).
     second = TONE - OVERLAP
+    third = 2 * second
 
+    # Три ноты подряд: звонок длиннее (~0.9 с) и его слышно поверх шума вагона.
     arrival = mix(
-        tone(880, TONE, tau=0.060),
-        tone(1320, TONE, tau=0.060, delay=second),
+        tone(880, TONE, tau=0.075),
+        tone(1320, TONE, tau=0.075, delay=second),
+        tone(1760, TONE, tau=0.075, delay=third),
     )
     departure = mix(
-        tone(1320, TONE, tau=0.060),
-        tone(880, TONE, tau=0.060, delay=second),
+        tone(1760, TONE, tau=0.075),
+        tone(1320, TONE, tau=0.075, delay=second),
+        tone(880, TONE, tau=0.075, delay=third),
     )
-    reminder = chime((990, 1.0), (4950, 0.12), duration=0.330, tau=0.110)
+    reminder = chime((990, 1.0), (4950, 0.18), duration=0.900, tau=0.160)
 
     for name, samples in (
         ("arrival.wav", arrival),
