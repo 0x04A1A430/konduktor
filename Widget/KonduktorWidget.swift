@@ -61,7 +61,8 @@ struct TripLiveActivityWidget: Widget {
             // Остров — отдельный тумблер: система не даёт убрать саму пилюлю,
             // но содержимое можно погасить, и она остаётся пустой.
             let islandOn = (AppGroup.defaults.object(forKey: "trip.island") as? Bool) ?? true
-            DynamicIsland {
+
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     if islandOn { HStack(spacing: 4) {
                         Image(systemName: "tram.fill")
