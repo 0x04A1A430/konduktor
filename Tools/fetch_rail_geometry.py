@@ -72,7 +72,7 @@ COORDS = os.path.join(RESOURCES, "station_coords.json")
 OUT = os.path.join(RESOURCES, "rail_legs.json")
 REPORT = os.path.join(HERE, "rail_geometry_report.md")
 
-BBOX_DEFAULT = (49.5, 36.5, 56.7, 49.5)  # south, west, north, east
+BBOX_DEFAULT = (40.0, 36.0, 62.0, 62.0)  # south, west, north, east
 STATION_PAD_DEG = 0.1                    # station-node query padding
 OVERPASS_ENDPOINT = "https://overpass.openstreetmap.fr/api/interpreter"
 USER_AGENT = "konduktor-rail-geometry/3.0 (per-pair legs; OSM Overpass)"
@@ -80,7 +80,7 @@ EARTH_R = 6371008.8
 
 BRIDGE_MAX_M = 8000.0     # longest OSM hole joined across components
 HOLE_LOCAL_M = 12000.0    # a path that leaves this radius does not close a hole
-SNAP_MAX_M = 6000.0       # anchor → nearest graph node
+SNAP_MAX_M = 10000.0       # anchor → nearest graph node
 ANCHOR_ACCEPT_M = 40000.0 # re-anchor accepted only this close to the old point
 ANCHOR_EXPECTED_M = 25000.0  # typical displacement of the offenders (reporting)
 MAX_RATIO = 4.0           # routed/straight acceptance for every stored leg

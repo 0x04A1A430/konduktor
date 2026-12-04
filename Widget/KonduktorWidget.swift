@@ -71,10 +71,12 @@ struct TripLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(TripCountdown.text(until: context.state.eventDate, now: Date.now))
-                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(Color(hex: context.state.accentHex))
-                        .lineLimit(1)
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        Text(TripCountdown.text(until: context.state.eventDate, now: timeline.date))
+                            .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Color(hex: context.state.accentHex))
+                            .lineLimit(1)
+                    }
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
@@ -95,11 +97,13 @@ struct TripLiveActivityWidget: Widget {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color(hex: context.state.accentHex))
             } compactTrailing: {
-                Text(TripCountdown.text(until: context.state.eventDate, now: Date.now))
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color(hex: context.state.accentHex))
-                    .lineLimit(1)
-                    .fixedSize()
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    Text(TripCountdown.text(until: context.state.eventDate, now: timeline.date))
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Color(hex: context.state.accentHex))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             } minimal: {
                 Image(systemName: "tram.fill")
                     .foregroundStyle(Color(hex: context.state.accentHex))

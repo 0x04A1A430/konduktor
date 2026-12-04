@@ -1,18 +1,18 @@
 # Real railway geometry — per-pair legs
 
-generated: 2026-12-04T09:51:09Z
+generated: 2026-12-04T10:13:26Z
 
-bbox: S49.679 W36.352 N56.699 E49.725
+bbox: S39.778 W35.658 N61.017 E62.328
 source: https://overpass.openstreetmap.fr/api/interpreter
-extract: 32.6 MB, ways 41902 (used 10878), nodes 154966, edges 155910
+extract: 113.5 MB, ways 138705 (used 33149), nodes 584305, edges 585146
 
 ## Graph gaps
-- union-find bridges (nearest pair across components, <= 8 km): 113
-- components: 119 -> 6
-- longest component bridge: 6.94 km
-- same-component holes filled (way end -> nearest node, local reach 12 km): 391
+- union-find bridges (nearest pair across components, <= 8 km): 447
+- components: 490 -> 43
+- longest component bridge: 7.75 km
+- same-component holes filled (way end -> nearest node, local reach 12 km): 998
   - coincident nodes (ways touch, no shared node): 0
-  - longest hole: 7.99 km
+  - longest hole: 8.00 km
 
 ## Station anchors
 - stations named in schedules.json: 888
@@ -22,45 +22,46 @@ extract: 32.6 MB, ways 41902 (used 10878), nodes 154966, edges 155910
 - re-anchor rejected (> 40 km away): 52
   - Башмаково, Безенчук, Белинская, Бобров, Вернадовка, Владимировка, Возрождение, Горшечное, Графская, Губкин, Добринка, Долгоруково, Евдаково, Екатериновка, Ефремов, Жердевка, Зайцевка, Кариан-Строганово, Касторная-Курская, Касторная-Новая, Кривецкая, Кулатка, Кшень, Митрофановка, Народная, Новохопёрск, Оборона, Обшаровка, Пачелма, Подгорное, Потьма, Прохоровка, Разъезд № 2, Разъезд № 3, Ржава, Ржакса, Римско-Корсаковка, Россошь, Рукополь, Сабурово, Сампур, Соседка, Становая, Таловая, Тербуны, Терновка, Титово, Токарёвка, Узловая-1, Усмань, Чакино, Чаплыжное
 - no OSM station node found: 743
-- snapped to a rail node <= 3 km: 180/888
+- snapped to a rail node <= 3 km: 432/888
 
 ## Legs
 - unique station pairs in schedules.json: 1273
-- included in bundle: 249
-- skipped: 1024
-  - station outside bbox: 818
-  - no rail node within 3 km of the anchor: 200
-  - routed detour > 4x: 3
-  - stations closer than 1 km: 2
+- included in bundle: 537
+- skipped: 736
+  - no rail node within 3 km of the anchor: 460
+  - station outside bbox: 245
+  - routed detour > 4x: 14
+  - stations closer than 1 km: 12
+  - same rail node: 4
   - no path in graph: 1
 
 ## File
-- Packages/Core/Sources/Core/Resources/rail_legs.json: 62 KB (63615 B), 9954 points, tolerance 60 m
+- Packages/Core/Sources/Core/Resources/rail_legs.json: 186 KB (190729 B), 32171 points, tolerance 60 m
 - budget 3000 kB: ok
 
 ## Coverage per train
-- templates with **all** legs present: 9/225
-- templates with at least one leg: 199/225
-- legs present across all templates: 1439/6457
+- templates with **all** legs present: 18/225
+- templates with at least one leg: 222/225
+- legs present across all templates: 3323/6457
 
 Best covered templates:
+- 009Г: 9/9
+- 009Ж: 9/9
 - 025В: 8/8
 - 031В: 9/9
+- 031М: 10/10
+- 045В: 7/7
 - 047Б: 10/10
 - 047Д: 10/10
 - 047Ж: 22/22
 - 047Й: 23/23
-- 065М: 7/7
-- 389Ж: 7/7
-- 390Ж: 7/7
-- 379Й: 32/34
 
 ## Worst detour ratios
-- Гротовский → Милославское: x2.575 (56.9 vs 22.1 km)
-- Балаково → Балаковская АЭС: x2.363 (31.5 vs 13.3 km)
-- Долгоруково → Плоты: x2.020 (22.2 vs 11.0 km)
-- Кистендей → Ртищево-1: x1.852 (36.1 vs 19.5 km)
-- Нефтяная → Примыкание: x1.790 (16.7 vs 9.3 km)
+- Алпатово → Наурская: x3.813 (24.7 vs 6.5 km)
+- Переметная → Таскала: x3.356 (4.7 vs 1.4 km)
+- Смеловская → Ташбулатово: x3.135 (17.3 vs 5.5 km)
+- Новоотрадная → Толкай: x3.077 (23.0 vs 7.5 km)
+- Лихая → Россошь: x3.034 (1280.5 vs 422.0 km)
 
 ## Anchors that moved the most (old → new)
 - Три Острова: 4.9 km (51.1524,43.7663 → 51.1602,43.6977)
