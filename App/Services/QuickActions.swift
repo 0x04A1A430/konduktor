@@ -30,6 +30,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if let item = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
             AppDelegate.pendingAction = item.type
         }
+        // Регистрация обязана случиться до возврата из этого метода: система
+        // может стартовать приложение в фоне сразу ради BGAppRefresh.
+        BackgroundRefresh.register()
         return true
     }
 

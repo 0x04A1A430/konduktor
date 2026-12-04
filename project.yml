@@ -54,6 +54,12 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSSupportsLiveActivities: true
+        # Фоновая дозаправка Live Activity: система будит приложение на несколько
+        # секунд, чтобы остров догнал текущую станцию без открытия приложения.
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - ru.journey.app.refresh
         CADisableMinimumFrameDurationOnPhone: true
         CFBundleURLTypes:
           - CFBundleURLName: com.example.konduktor

@@ -62,6 +62,15 @@ struct TripPersistenceStore {
 
     // MARK: Delay
 
+    /// Читает опоздание, записанное приложением: фоновая задача (BGAppRefresh)
+    /// и виджет считают рейс по тому же файлу, что и основной процесс.
+    func loadDelay() -> Delay? {
+        guard let data = try? Data(contentsOf: url(FileName.delay)) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(Delay.self, from: data)
+    }
+
     func saveDelay(_ delay: Delay?) {
         guard let delay else {
             remove(FileName.delay)

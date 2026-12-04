@@ -196,6 +196,8 @@ final class TripStore: ObservableObject {
         disk?.saveCurrentTrip(merged)
         notifications?.postTripStarted(trip: merged, next: nextStation, now: now)
         requestAuthorizationAndReschedule()
+        // Фоновая дозаправка Live Activity, пока рейс идёт.
+        BackgroundRefresh.schedule()
     }
 
     @discardableResult
@@ -230,6 +232,7 @@ final class TripStore: ObservableObject {
         persistAndReloadWidgets()
         disk?.saveHistory(history)
         notifications?.cancelAll()
+        BackgroundRefresh.cancel()
 
         return record
     }
