@@ -75,13 +75,7 @@ struct RouteMapFullScreen: View {
         return ZStack {
             map(snapshot)
             VStack(spacing: 0) {
-                topBar(
-                    accuracy: MapAccuracy.resolve(
-                        path: loader.path,
-                        isRailAccurate: loader.isRailAccurate,
-                        snapshot: snapshot
-                    )
-                )
+                topBar()
                 Spacer(minLength: 0)
 
                 if let snapshot, let station = panelStation(snapshot) {
@@ -127,7 +121,7 @@ struct RouteMapFullScreen: View {
     // MARK: Header
 
     /// Плоская шапка, не стекло: фон 92 %, волос под ней.
-    private func topBar(accuracy: MapAccuracy) -> some View {
+    private func topBar() -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.xs) {
                 Button {
@@ -149,9 +143,6 @@ struct RouteMapFullScreen: View {
                     .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 0)
-
-                MapAccuracyChip(accuracy: accuracy)
-                    .padding(.trailing, Theme.Space.inline)
             }
             .frame(height: 56)
         }

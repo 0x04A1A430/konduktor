@@ -307,8 +307,8 @@ def load_station_nodes(path):
     return nodes
 
 
-def reanchor(catalog, names, station_nodes, verbose=True):
-    """Nearest same-name OSM station node, accepted within 40 km of the table.
+def reanchor(catalog, names, station_nodes, verbose=True, accept_m=ANCHOR_ACCEPT_M):
+    """Nearest same-name OSM station node, accepted within `accept_m` metres.
 
     Returns `anchors` (usable point per station), `moved` (every accepted
     displacement) and `rejected` (name clashes beyond the guard).
@@ -341,13 +341,14 @@ def reanchor(catalog, names, station_nodes, verbose=True):
         offset = haversine_m(old, best["point"])
         record["offset_m"] = offset
         record["new"] = best["point"]
-        if offset <= ANCHOR_ACCEPT_M:
+        if offset <= accept_m:
             record["accepted"] = True
             anchors[name] = record
             if offset > 0.5:
                 moved.append(record)
         else:
-            record["reason"] = f"nearest OSM node {offset / 1000:.1f} km away > 40 km"
+            record["reason"] = (f"nearest OSM node {offset / 1000:.1f} km away "
+                                f"> {accept_m / 1000:g} km")
             anchors[name] = record
             rejected.append(record)
 
@@ -611,6 +612,92 @@ def load_graph(path):
             adjacency.setdefault(a, []).append((b, weight))
             adjacency.setdefault(b, []).append((a, weight))
     return Graph(len(ways), used, nodes, adjacency, endpoints=endpoints)
+
+
+# ------------------------------------------------------- geojson source ---
+
+def _feature_bbox(points):
+    lats = [point[0] for point in points]
+    lons = [point[1] for point in points]
+    return (min(lats), min(lons), max(lats), max(lons))
+
+
+def _bbox_hits(bbox, feature_bbox):
+    """bbox is (south, west, north, east); feature_bbox likewise."""
+    south, west, north, east = bbox
+    return not (feature_bbox[2] < south or feature_bbox[0] > north
+                or feature_bbox[3] < west or feature_bbox[1] > east)
+
+
+def iter_geojson_features(path):
+    """Yield features from a GeoJSON FeatureCollection or newline-delimited file."""
+    with open(path, encoding="utf-8") as handle:
+        head = handle.read(4096)
+        handle.seek(0)
+        if '"FeatureCollection"' in head:
+            payload = json.load(handle)
+            for feature in payload.get("features") or ():
+                yield feature
+            return
+        for line in handle:
+            line = line.strip().lstrip("\x1e").strip()
+            if line:
+                yield json.loads(line)
+
+
+def graph_from_source(path, bbox=None, verbose=True):
+    """Graph + station points from `osmium export` GeoJSON (FeatureCollection or lines).
+
+    OSM ways share node coordinates exactly, so a node id is the coordinate
+    rounded to 7 decimals (1 cm). That keeps topology without node ids.
+    """
+    nodes, adjacency, used, total, endpoints = {}, {}, 0, 0, set()
+    stations = []
+    for feature in iter_geojson_features(path):
+        geometry = feature.get("geometry") or {}
+        kind = geometry.get("type")
+        props = feature.get("properties") or {}
+        if kind == "Point":
+            if props.get("railway") in ("station", "halt") and props.get("name"):
+                lon, lat = geometry["coordinates"][0], geometry["coordinates"][1]
+                dead = any(key in props for key in DEAD_STATION_KEYS)
+                stations.append({"name": props["name"], "point": (float(lat), float(lon)),
+                                 "active": not dead})
+            continue
+        if kind == "LineString":
+            lines = [geometry.get("coordinates") or ()]
+        elif kind == "MultiLineString":
+            lines = geometry.get("coordinates") or ()
+        else:
+            continue
+        if (props.get("service") or props.get("usage") == "industrial"
+                or props.get("railway") in DROP_RAILWAY):
+            continue
+        total += 1
+        for coordinates in lines:
+            points = [(float(p[1]), float(p[0])) for p in coordinates if len(p) >= 2]
+            if len(points) < 2:
+                continue
+            if bbox is not None and not _bbox_hits(bbox, _feature_bbox(points)):
+                continue
+            used += 1
+            ids = [(round(lat, 7), round(lon, 7)) for lat, lon in points]
+            endpoints.add(ids[0])
+            endpoints.add(ids[-1])
+            for node_id, point in zip(ids, points):
+                nodes.setdefault(node_id, point)
+            for a, b in zip(ids, ids[1:]):
+                if a == b:
+                    continue
+                weight = haversine_m(nodes[a], nodes[b])
+                if weight <= 0.5:
+                    continue
+                adjacency.setdefault(a, []).append((b, weight))
+                adjacency.setdefault(b, []).append((a, weight))
+    if verbose:
+        print(f"source: {used}/{total} ways kept, {len(nodes)} nodes, "
+              f"{len(stations)} station points")
+    return Graph(total, used, nodes, adjacency, bbox=bbox, endpoints=endpoints), stations
 
 
 def dijkstra(adjacency, start, targets):
@@ -959,19 +1046,41 @@ def main(argv=None):
     parser.add_argument("--refetch", action="store_true")
     parser.add_argument("--refetch-stations", action="store_true")
     parser.add_argument("--no-coords-write", action="store_true")
+    parser.add_argument("--source", default=None,
+                        help="GeoJSON / newline-delimited GeoJSON rail+station export "
+                             "(replaces the Overpass JSON cache)")
+    parser.add_argument("--pairs-file", default=None,
+                        help="JSON list of [a, b] pairs to route instead of all schedules.json pairs")
+    parser.add_argument("--bbox", default=None,
+                        help="minLon,minLat,maxLon,maxLat: box the source is clipped to")
+    parser.add_argument("--anchor-max-km", type=float, default=ANCHOR_ACCEPT_M / 1000.0,
+                        help="accept a same-name OSM station node this far from the table")
+    parser.add_argument("--partial-out", default=None,
+                        help="write routed points (not the bundle) for a later merge")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
 
     started = time.time()
     verbose = not args.quiet
 
-    if args.refetch or not os.path.exists(RAW):
-        fetch_extract(BBOX_DEFAULT, verbose=verbose)
-    if not os.path.exists(RAW):
-        raise SystemExit(f"no cached extract at {RAW} and the download failed")
+    box = None
+    if args.bbox:
+        min_lon, min_lat, max_lon, max_lat = (float(value) for value in args.bbox.split(","))
+        box = (min_lat, min_lon, max_lat, max_lon)
 
-    graph = load_graph(RAW)
-    graph.bbox = extract_bbox(RAW)
+    station_nodes = None
+    if args.source:
+        graph, station_nodes = graph_from_source(args.source, box, verbose=verbose)
+        if graph.bbox is None:
+            graph.bbox = box
+    else:
+        if args.refetch or not os.path.exists(RAW):
+            fetch_extract(BBOX_DEFAULT, verbose=verbose)
+        if not os.path.exists(RAW):
+            raise SystemExit(f"no cached extract at {RAW} and the download failed")
+
+        graph = load_graph(RAW)
+        graph.bbox = extract_bbox(RAW)
     edges = sum(len(neighbours) for neighbours in graph.adjacency.values()) // 2
     if verbose:
         print(f"graph: {graph.ways_used}/{graph.ways_total} ways, "
@@ -980,19 +1089,26 @@ def main(argv=None):
     bridges = graph.bridge(BRIDGE_MAX_M, verbose=verbose)
     holes = graph.fill_holes(BRIDGE_MAX_M, HOLE_LOCAL_M, verbose=verbose)
 
-    if args.refetch_stations or not os.path.exists(STATIONS_RAW):
-        fetch_station_nodes(graph.bbox, verbose=verbose)
-    if not os.path.exists(STATIONS_RAW):
-        raise SystemExit(f"no cached station nodes at {STATIONS_RAW}")
+    if station_nodes is None:
+        if args.refetch_stations or not os.path.exists(STATIONS_RAW):
+            fetch_station_nodes(graph.bbox, verbose=verbose)
+        if not os.path.exists(STATIONS_RAW):
+            raise SystemExit(f"no cached station nodes at {STATIONS_RAW}")
 
     catalog = StationCatalog(COORDS)
-    pairs = load_pairs(SCHEDULES)
+    if args.pairs_file:
+        with open(args.pairs_file, encoding="utf-8") as handle:
+            pairs = [tuple(pair) for pair in json.load(handle)]
+    else:
+        pairs = load_pairs(SCHEDULES)
     with open(SCHEDULES, encoding="utf-8") as handle:
         schedules = json.load(handle)
 
     names = sorted({name for pair in pairs for name in pair})
-    station_nodes = load_station_nodes(STATIONS_RAW)
-    records, moved, rejected = reanchor(catalog, names, station_nodes, verbose=verbose)
+    if station_nodes is None:
+        station_nodes = load_station_nodes(STATIONS_RAW)
+    records, moved, rejected = reanchor(catalog, names, station_nodes, verbose=verbose,
+                                        accept_m=args.anchor_max_km * 1000.0)
     points = {name: record["new"] for name, record in records.items()}
     points = {name: point for name, point in points.items() if point is not None}
 
@@ -1003,6 +1119,32 @@ def main(argv=None):
     legs, skipped = build_legs(pairs, results, snaps, points, graph.bbox)
     if verbose:
         print(f"legs: {len(legs)}/{len(pairs)} pairs routed, {len(skipped)} skipped")
+
+    if args.partial_out:
+        worst = max((result["ratio"] for result in results.values()
+                     if result["status"] == "ok"), default=0.0)
+        stats = {
+            "pairs": len(pairs), "legs": len(legs), "skipped": skipped,
+            "stations": len(names), "located": len(points), "snapped": len(snaps),
+            "anchored": sum(1 for record in records.values() if record["accepted"]),
+            "moved_over_40km": sum(1 for record in moved if record["offset_m"] > 40000.0),
+            "orphan_names": sorted(name for name, point in points.items() if name not in snaps),
+            "ways_used": graph.ways_used, "graph_nodes": len(graph.nodes),
+            "bridges": bridges, "holes": holes, "worst_ratio": worst,
+            "seconds": round(time.time() - started, 1),
+        }
+        payload = {
+            "legs": {key: [[lat, lon] for lat, lon in path] for key, path in legs.items()},
+            "anchors": {name: [anchors[name][0], anchors[name][1]]
+                        for name in names if name in anchors},
+            "stats": stats,
+        }
+        with open(args.partial_out, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
+        if verbose:
+            print(f"partial: {len(legs)} legs, {len(payload['anchors'])} anchors, "
+                  f"worst x{worst:.2f}, {stats['seconds']}s")
+        return 0
 
     tolerance = args.tolerance_m
     encoded, vertices = encode_legs(legs, tolerance)
