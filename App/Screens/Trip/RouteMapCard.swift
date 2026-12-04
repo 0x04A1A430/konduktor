@@ -582,39 +582,6 @@ enum RouteMapComposer {
         )
     }
 
-    /// Угол линии в точке станции: направление «предыдущая точка → следующая»
-    /// вокруг её доли. Подпись ложится вдоль пути, но не переворачивается:
-    /// угол сначала приводится к «стоячему» (±90°), потом сжимается до ±55°.
-    static func labelRotation(at fraction: Double, on points: [Coordinate]) -> CGFloat {
-        guard points.count >= 2 else { return 0 }
-        let total = RouteGeometry.totalKilometres(points)
-        guard total > 0 else { return 0 }
-
-        // Проба на 3 км в каждую сторону: хватает, чтобы сгладить излом
-        // полилинии, но не перескочить на соседний поворот.
-        var delta = min(0.25, max(3 / total, 1e-6))
-        var lower = min(max(fraction - delta, 0), 1)
-        var upper = min(max(fraction + delta, 0), 1)
-        if upper - lower < 1e-9 {
-            delta = min(0.25, delta * 4)
-            lower = min(max(fraction - delta, 0), 1)
-            upper = min(max(fraction + delta, 0), 1)
-        }
-        guard let from = coordinate(at: lower, on: points),
-              let to = coordinate(at: upper, on: points) else { return 0 }
-
-        // Экранные оси: x вправо, y вниз; долгота сжимается косинусом широты.
-        let dx = (to.longitude - from.longitude) * cos(from.latitude * Double.pi / 180)
-        let dy = -(to.latitude - from.latitude)
-        guard abs(dx) > 1e-12 || abs(dy) > 1e-12 else { return 0 }
-
-        var degrees = atan2(dy, dx) * 180 / Double.pi
-        if degrees > 90 { degrees -= 180 }
-        if degrees < -90 { degrees += 180 }
-        degrees = min(max(degrees, -55), 55)
-        return CGFloat(degrees) * CGFloat.pi / 180
-    }
-
     /// Станция стоит дальше `maxOffRouteKilometres` от линии — координата битая.
     private static func isOffRoute(_ index: Int, offRouteKilometres: [Double?]) -> Bool {
         guard offRouteKilometres.indices.contains(index),
