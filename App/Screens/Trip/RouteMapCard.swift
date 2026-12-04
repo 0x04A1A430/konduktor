@@ -1592,8 +1592,11 @@ extension RouteMapSurface {
             // смены конфигурации тайлов или в первом кадре до раскладки):
             // возвращаем её, не дожидаясь сдвига разреза. Карточка
             // неинтерактивна, но линию она обязана рисовать всегда.
-            let lostLines = !snapshot.segments.isEmpty
-                && !map.overlays.contains { $0 is MKPolyline }
+            // Композер может не нарезать ни одного сегмента (вырожденный
+            // путь), а оверлеи — потеряться после пересоздания вью. В обоих
+            // случаях линию надо вернуть: путь у нас есть.
+            let lostLines = !snapshot.path.isEmpty
+                && (snapshot.segments.isEmpty || !map.overlays.contains { $0 is MKPolyline })
 
             if splitMoved || lostLines {
                 appliedSegmentPaths = snapshot.segments.map { $0.path }
