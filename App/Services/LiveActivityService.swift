@@ -20,11 +20,15 @@ final class LiveActivityService {
     static let shared = LiveActivityService()
 
     /// Минимальный интервал между обновлениями (одно обновление на 30 с).
-    private let minimumUpdateInterval: TimeInterval = 30
+    /// Редкие обновления: система перерисовывает активность на каждый вызов и не
+    /// даёт экрану гаснуть. Между событиями хватает одного раза в пять минут.
+    private let minimumUpdateInterval: TimeInterval = 300
 
     /// Отметка последнего обновления. Считается по `runtime.now` (инжектированные
     /// часы), чтобы не обращаться к `Date()` вне `SystemClock`.
     private var lastUpdate: Date?
+    /// Станция+событие последнего обновления: пока они не сменились, активность не трогаем.
+    private var lastEventKey: String?
 
     /// Последний рантайм, о котором знает сервис. Нужен, чтобы перекрасить
     /// активность после смены акцента: `AccentObserver` не держит `TripStore`,
@@ -58,9 +62,13 @@ final class LiveActivityService {
         }
         lastRuntime = runtime
         lastDelayMinutes = delayMinutes
-        if let lastUpdate, runtime.now.timeIntervalSince(lastUpdate) < minimumUpdateInterval {
+        let eventKey = "//\(runtime.currentStation?.name ?? runtime.nextStation?.name ?? "")|\(runtime.nextEvent?.date.timeIntervalSinceReferenceDate ?? 0)"
+        if eventKey == lastEventKey,
+           let lastUpdate,
+           runtime.now.timeIntervalSince(lastUpdate) < minimumUpdateInterval {
             return
         }
+        lastEventKey = eventKey
         lastUpdate = runtime.now
 
         let attributes = TripActivityAttributes(
