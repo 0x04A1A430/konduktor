@@ -74,6 +74,7 @@ struct RootView: View {
             guard phase == .active else { return }
             // В фоне таймер не тикал: пересчитываем сразу, не ждём секунды.
             store.refresh()
+            Task { await NotificationService.purgeOldDelivered() }
             QuickActions.consumePending(store: store)
         }
         .fullScreenCover(isPresented: $store.isShowingNewTrip, onDismiss: {

@@ -748,6 +748,28 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
         "\(identifierPrefix)\(tripID.uuidString)-"
     }
 
+    /// Сколько живёт доставленное уведомление в центре уведомлений.
+    ///
+    /// iOS не умеет удалять доставленное уведомление по таймеру: это может
+    /// сделать только приложение. Поэтому чистим старые при каждом возврате
+    /// в приложение — на экране блокировки висят только свежие.
+    static let deliveredLifetime: TimeInterval = 7 * 60
+
+    /// Убирает доставленные уведомления рейса старше `deliveredLifetime`.
+    static func purgeOldDelivered(
+        now: Date = Date(),
+        center: UNUserNotificationCenter = .current()
+    ) async {
+        let delivered = await center.deliveredNotifications()
+        guard !delivered.isEmpty else { return }
+        let cutoff = now.addingTimeInterval(-deliveredLifetime)
+        let stale = delivered.filter { item in
+            item.request.identifier.hasPrefix(identifierPrefix) && item.date < cutoff
+        }
+        guard !stale.isEmpty else { return }
+        center.removeDeliveredNotifications(withIdentifiers: stale.map(\.request.identifier))
+    }
+
     static func removeNotifications(prefix: String, center: UNUserNotificationCenter = .current()) async {
         let pending = await center.pendingNotificationRequests()
         let pendingIDs = pending.map(\.identifier).filter { $0.hasPrefix(prefix) }
