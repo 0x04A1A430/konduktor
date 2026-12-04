@@ -27,9 +27,10 @@ struct RouteMapFullScreen: View {
         self.onSelectStation = onSelectStation
     }
 
-    /// Отступы камеры: под плоской шапкой и над нижней панелью.
+    /// Отступы камеры: под плоской шапкой и над нижней панелью, по бокам —
+    /// место под подписи станций (они шире точки).
     private var mapInsets: UIEdgeInsets {
-        UIEdgeInsets(top: 96, left: 24, bottom: 174, right: 24)
+        UIEdgeInsets(top: 96, left: 40, bottom: 174, right: 40)
     }
 
     /// Рейс завершён — позиция поезда уже не «по расписанию».
@@ -354,15 +355,9 @@ struct RouteMapFullScreen: View {
         return RouteMapSelection(
             id: pin.id,
             name: pin.name,
-            detail: timeDetail(for: pin.id),
+            time: pin.time,
             coordinate: pin.coordinate
         )
-    }
-
-    private func timeDetail(for id: UUID) -> String? {
-        guard let station = runtime.trip.stations.first(where: { $0.id == id }) else { return nil }
-        guard let date = station.arrival ?? station.departure else { return nil }
-        return TripFormat.clock(date, in: station.timeZone)
     }
 }
 

@@ -36,25 +36,38 @@ struct RouteMapPalette {
     var shadow: UIColor { resolve(Theme.Color.shadowSoft) }
     /// Подложка линии: тот же фон карточки, без свечения и полутонов.
     var casing: UIColor { bg }
+    /// Ядро точки станции: «белое» из темы — textPrimary. Чистый белый выжигал
+    /// бы тёмные тайлы, а это тот же тон, что у текста на карте.
+    var markerFill: UIColor { label }
 }
 
 // MARK: - Pin
 
-/// Станция на карте: точка, её роль в поездке и нужна ли подпись.
+/// Станция на карте: точка, её роль в поездке, время и нужна ли подпись.
 struct RouteMapPin: Equatable {
     enum Kind: Equatable { case passed, current, next, upcoming, technical }
 
     let id: UUID
     let name: String
+    /// Время в каллауте: отправление у текущей, прибытие у остальных.
+    let time: String?
     let coordinate: CLLocationCoordinate2D
     let kind: Kind
+    /// Номер станции в маршруте: стабильный порядок, когда подписи схлопываются.
+    let order: Int
+    /// Текущая, следующая или конечная: их подпись не прячется при наложении
+    /// и пишется основным тоном. У остальных подпись тише и уступает.
+    let isAnchor: Bool
     let showsTitle: Bool
 
     static func == (lhs: RouteMapPin, rhs: RouteMapPin) -> Bool {
         lhs.id == rhs.id
             && lhs.kind == rhs.kind
             && lhs.showsTitle == rhs.showsTitle
+            && lhs.isAnchor == rhs.isAnchor
+            && lhs.order == rhs.order
             && lhs.name == rhs.name
+            && lhs.time == rhs.time
             && lhs.coordinate.latitude == rhs.coordinate.latitude
             && lhs.coordinate.longitude == rhs.coordinate.longitude
     }
@@ -64,13 +77,13 @@ struct RouteMapPin: Equatable {
 struct RouteMapSelection: Equatable {
     let id: UUID
     let name: String
-    let detail: String?
+    let time: String?
     let coordinate: CLLocationCoordinate2D
 
     static func == (lhs: RouteMapSelection, rhs: RouteMapSelection) -> Bool {
         lhs.id == rhs.id
             && lhs.name == rhs.name
-            && lhs.detail == rhs.detail
+            && lhs.time == rhs.time
             && lhs.coordinate.latitude == rhs.coordinate.latitude
             && lhs.coordinate.longitude == rhs.coordinate.longitude
     }
@@ -211,16 +224,21 @@ enum RouteMapComposer {
             guard let point = coordinate(at: fraction, on: points) else { continue }
             if scope == .essential, !essential.contains(index) { continue }
             let station = runtime.trip.stations[index]
+            let anchor = index == runtime.currentIndex
+                || index == runtime.nextIndex
+                || index == lastIndex
             pins.append(
                 RouteMapPin(
                     id: station.id,
                     name: station.name,
+                    time: timeLabel(runtime: runtime, index: index, isCurrent: index == runtime.currentIndex),
                     coordinate: CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude),
                     kind: kind(index: index, runtime: runtime, isTechnical: station.isTechnical),
-                    showsTitle: scope == .essential
-                        || index == runtime.currentIndex
-                        || index == runtime.nextIndex
-                        || index == lastIndex
+                    order: index,
+                    isAnchor: anchor,
+                    // Карточка подписывает только опорные станции, полный экран —
+                    // все (густота подписей решается по зуму в координаторе).
+                    showsTitle: scope == .all || anchor
                 )
             )
         }
@@ -556,6 +574,27 @@ enum RouteMapComposer {
         return .upcoming
     }
 
+    /// Часы станции для подписи и каллаута: у текущей важно отправление
+    /// (поезд ещё стоит), у остальных — прибытие. Времена берём из runtime,
+    /// чтобы задержка была уже учтена.
+    private static func timeLabel(runtime: TripRuntime, index: Int, isCurrent: Bool) -> String? {
+        guard runtime.trip.stations.indices.contains(index) else { return nil }
+        let station = runtime.trip.stations[index]
+
+        let date: Date?
+        if runtime.stations.indices.contains(index) {
+            let live = runtime.stations[index]
+            date = isCurrent
+                ? (live.departure ?? live.arrival)
+                : (live.arrival ?? live.departure)
+        } else {
+            date = isCurrent
+                ? (station.departure ?? station.arrival)
+                : (station.arrival ?? station.departure)
+        }
+        return date.map { TripFormat.clock($0, in: station.timeZone) }
+    }
+
     // MARK: Drawn geometry
 
     /// Линия целиком, одним куском. Разрывов нет: битые станции переставлены
@@ -817,9 +856,10 @@ struct RouteMapCard: View {
         RouteMapPalette(style: colorScheme == .dark ? .dark : .light)
     }
 
-    /// Отступы камеры: воздух сверху (подписи убраны), кнопка снизу, поля по бокам.
+    /// Отступы камеры: воздух сверху под подписи станций, снизу — кнопка
+    /// «на весь экран», по бокам — подписи не должны липнуть к краю.
     private var insets: UIEdgeInsets {
-        UIEdgeInsets(top: 64, left: 32, bottom: 40, right: 32)
+        UIEdgeInsets(top: 56, left: 40, bottom: 40, right: 40)
     }
 
     var body: some View {
@@ -1084,6 +1124,7 @@ struct RouteMapSurface: UIViewRepresentable {
         map.removeAnnotations(map.annotations)
         map.removeOverlays(map.overlays)
         coordinator.map = nil
+        coordinator.cancelLabelWork()
         coordinator.onSelectStation = nil
         coordinator.onOpenStation = nil
         coordinator.onClearSelection = nil
@@ -1136,7 +1177,35 @@ extension RouteMapSurface {
         private var hasAppliedCamera = false
         /// true, пока не придёт колбэк от нашей же смены камеры.
         private var ignoreNextRegionChange = false
-        /// Один раз: тайлы не дошли — уходим на запасной источник.
+        /// Прямоугольник всего маршрута: по нему считается зум для подписей.
+        private var routeRect: MKMapRect?
+        /// Отложенный пересчёт подписей: при пинче он идёт не чаще 0.15 с.
+        private var labelWork: DispatchWorkItem?
+
+        // MARK: Label density
+
+        /// Маршрут занимает меньше десятой части кадра — подписываем только
+        /// текущую, следующую и конечную: остальные слились бы в кашу.
+        private static let anchorsSpanRatio: CGFloat = 10
+        /// Кадр уже показывает не больше четверти маршрута по большей оси —
+        /// это близкий зум, подписываем всё видимое.
+        private static let denseSpanRatio: CGFloat = 0.25
+        /// Меньше восьми станций в кадре — тоже «близко»: тесноты нет.
+        private static let denseStationCount = 8
+        /// Минимальный шаг подписей в среднем зуме, pt.
+        private static let spacedLabelWidth: CGFloat = 44
+        private static let spacedLabelHeight: CGFloat = 14
+        /// Задержка пересчёта подписей во время пинча, с.
+        private static let labelDebounce: TimeInterval = 0.15
+
+        private enum LabelDensity {
+            /// Далеко: только опорные станции.
+            case anchors
+            /// Средний зум: подписи не чаще 44 pt друг от друга.
+            case spaced
+            /// Близкий зум: подписано всё видимое, прячем только настоящие наложения.
+            case dense
+        }
 
         // MARK: Attach
 
@@ -1172,6 +1241,7 @@ extension RouteMapSurface {
             }
 
             lastPath = snapshot.path
+            routeRect = snapshot.wholeRect
 
             let pathChanged = appliedPath != snapshot.path
             let geometryChanged = pathChanged || segmentPathsChanged(snapshot.segments)
@@ -1201,6 +1271,7 @@ extension RouteMapSurface {
 
             moveTrain(map: map, to: snapshot.train)
             applySelection(map, selection)
+            applyLabelVisibility(map)
 
             let focusChanged = lastFocusTick.map { $0 != focusTick } ?? false
             let fitChanged = lastFitTick.map { $0 != fitTick } ?? false
@@ -1226,6 +1297,9 @@ extension RouteMapSurface {
         }
 
         private func clear(_ map: MKMapView) {
+            labelWork?.cancel()
+            labelWork = nil
+            routeRect = nil
             removeRouteLines(map)
             if !map.annotations.isEmpty { map.removeAnnotations(map.annotations) }
             trainAnnotation = nil
@@ -1275,6 +1349,8 @@ extension RouteMapSurface {
             map.setVisibleMapRect(rect, edgePadding: insets, animated: animated)
             expectedRegion = map.region
             hasAppliedCamera = true
+            // Подписи зависят от зума: после вписывания кадра пересчитываем сразу.
+            applyLabelVisibility(map)
         }
 
         private func focusTrain(map: MKMapView, snapshot: RouteMapSnapshot, animated: Bool) {
@@ -1401,6 +1477,124 @@ extension RouteMapSurface {
             self.calloutAnnotation = nil
         }
 
+        // MARK: Labels
+
+        /// Густота подписей решается по зуму, а не по списку станций: вблизи
+        /// видно каждую, издалека — только опорные.
+        private func density(_ map: MKMapView) -> LabelDensity {
+            guard let routeRect, routeRect.width > 0, routeRect.height > 0 else {
+                return .anchors
+            }
+            let visible = map.visibleMapRect
+            // Насколько кадр шире маршрута по большей оси: 1 — маршрут во весь
+            // экран, 10 — маршрут занимает десятую часть, 0.1 — мы внутри перегона.
+            let spanRatio = max(
+                visible.width / routeRect.width,
+                visible.height / routeRect.height
+            )
+
+            if spanRatio >= Self.anchorsSpanRatio { return .anchors }
+            if spanRatio <= Self.denseSpanRatio { return .dense }
+            if stationsInView(map, visible) < Self.denseStationCount { return .dense }
+            return .spaced
+        }
+
+        private func stationsInView(_ map: MKMapView, _ visible: MKMapRect) -> Int {
+            map.annotations.reduce(into: 0) { count, annotation in
+                guard let station = annotation as? StationAnnotation else { return }
+                if visible.contains(MKMapPoint(station.coordinate)) { count += 1 }
+            }
+        }
+        /// Пересчёт подписей после пинча: 0.15 с хватает, чтобы не дёргать
+        /// раскладку на каждом кадре, а подписи появлялись прямо во время жеста.
+        private func scheduleLabelVisibility(_ map: MKMapView) {
+            labelWork?.cancel()
+            let work = DispatchWorkItem { [weak self, weak map] in
+                guard let self, let map else { return }
+                self.applyLabelVisibility(map)
+            }
+            labelWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.labelDebounce, execute: work)
+        }
+
+        /// Один проход по видимым станциям: спроецировать точки, отсортировать
+        /// по важности и оставить подписи, которые никого не перекрывают.
+        private func applyLabelVisibility(_ map: MKMapView) {
+            guard map.bounds.width >= 1, map.bounds.height >= 1 else { return }
+
+            var candidates: [(pin: RouteMapPin, view: StationMarkerView, box: CGRect)] = []
+            for annotation in map.annotations {
+                guard let station = annotation as? StationAnnotation,
+                      let view = map.view(for: station) as? StationMarkerView,
+                      view.allowsLabel else { continue }
+
+                let point = map.convert(station.coordinate, toPointTo: map)
+                let extent = view.labelExtent
+                let box = CGRect(
+                    x: point.x - extent.width / 2,
+                    y: point.y - RouteMapStationImage.labelGap - extent.height,
+                    width: max(extent.width, 1),
+                    height: max(extent.height, 1)
+                )
+                candidates.append((station.pin, view, box))
+            }
+            guard !candidates.isEmpty else { return }
+
+            // Важные первыми: выбранная, затем текущая/следующая/конечная,
+            // затем по порядку в маршруте. Остальные уступают им место.
+            candidates.sort { lhs, rhs in
+                let lhsPinned = isPinned(lhs.pin)
+                let rhsPinned = isPinned(rhs.pin)
+                if lhsPinned != rhsPinned { return lhsPinned }
+                if lhs.pin.isAnchor != rhs.pin.isAnchor { return lhs.pin.isAnchor }
+                return lhs.pin.order < rhs.pin.order
+            }
+
+            let mode = density(map)
+            let visible = map.visibleMapRect
+            var kept: [CGRect] = []
+            kept.reserveCapacity(candidates.count)
+
+            for candidate in candidates {
+                guard mode != .anchors || candidate.pin.isAnchor || isPinned(candidate.pin) else {
+                    candidate.view.setLabelHidden(true)
+                    continue
+                }
+
+                let probe: CGRect
+                switch mode {
+                case .anchors, .dense:
+                    // Настоящее наложение: подпись выше точки, поля по 2 pt
+                    // в стороны, чтобы соседние читались как две подписи.
+                    probe = candidate.box.insetBy(dx: 2, dy: 1)
+                case .spaced:
+                    probe = CGRect(
+                        x: candidate.box.midX - Self.spacedLabelWidth / 2,
+                        y: candidate.box.midY - Self.spacedLabelHeight / 2,
+                        width: Self.spacedLabelWidth,
+                        height: Self.spacedLabelHeight
+                    )
+                }
+
+                let inView = visible.contains(MKMapPoint(candidate.pin.coordinate))
+                if !inView || kept.contains(where: { $0.intersects(probe) }) {
+                    candidate.view.setLabelHidden(true)
+                } else {
+                    kept.append(probe)
+                    candidate.view.setLabelHidden(false)
+                }
+            }
+        }
+
+        private func isPinned(_ pin: RouteMapPin) -> Bool {
+            revealed.contains(pin.id) || appliedSelection?.id == pin.id
+        }
+
+        func cancelLabelWork() {
+            labelWork?.cancel()
+            labelWork = nil
+        }
+
         // MARK: Gestures
 
         @objc private func handleMapTap(_ recognizer: UITapGestureRecognizer) {
@@ -1460,7 +1654,8 @@ extension RouteMapSurface {
             view.isEnabled = interactive
             view.configure(
                 pin: station.pin,
-                revealed: revealed.contains(station.pin.id)
+                showsLabel: station.pin.showsTitle
+                    || revealed.contains(station.pin.id)
                     || appliedSelection?.id == station.pin.id,
                 palette: palette
             )
@@ -1501,14 +1696,31 @@ extension RouteMapSurface {
             mapView.deselectAnnotation(station, animated: false)
 
             revealed.insert(station.pin.id)
-            (view as? StationMarkerView)?.reveal(palette: palette(for: mapView))
+            (view as? StationMarkerView)?.reveal()
+            applyLabelVisibility(mapView)
 
             guard interactive else { return }
             Haptics.selection()
             onSelectStation?(station.pin.id)
         }
 
+        func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
+            guard views.contains(where: { $0 is StationMarkerView }) else { return }
+            // Раскладка ещё идёт: точки проецируем на следующем проходе.
+            DispatchQueue.main.async { [weak self, weak mapView] in
+                guard let self, let mapView else { return }
+                self.applyLabelVisibility(mapView)
+            }
+        }
+
+        func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
+            scheduleLabelVisibility(mapView)
+        }
+
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+            // Камера встала — подписи пересчитываем сразу, без задержки пинча.
+            applyLabelVisibility(mapView)
+
             if ignoreNextRegionChange {
                 ignoreNextRegionChange = false
                 expectedRegion = mapView.region
@@ -1564,7 +1776,10 @@ final class RoutePolylineRenderer: MKPolylineRenderer {
 final class StationAnnotation: NSObject, MKAnnotation {
     let pin: RouteMapPin
 
-    var title: String? { pin.name }
+    /// «Ртищево-1 · 22:28»: в заголовке аннотации время, а не только имя.
+    var title: String? {
+        pin.time.map { "\(pin.name) · \($0)" } ?? pin.name
+    }
     var coordinate: CLLocationCoordinate2D { pin.coordinate }
 
     init(pin: RouteMapPin) {
@@ -1586,6 +1801,9 @@ final class TrainAnnotation: NSObject, MKAnnotation {
 final class StationCalloutAnnotation: NSObject, MKAnnotation {
     let selection: RouteMapSelection
 
+    var title: String? {
+        selection.time.map { "\(selection.name) · \($0)" } ?? selection.name
+    }
     var coordinate: CLLocationCoordinate2D { selection.coordinate }
 
     init(selection: RouteMapSelection) {
@@ -1596,108 +1814,217 @@ final class StationCalloutAnnotation: NSObject, MKAnnotation {
 
 // MARK: - Station marker
 
+/// Точка станции — единственное, что рисуется картинкой: круг 14 pt с кольцом
+/// 2.5 pt или ромб 8 pt у технической стоянки. Подпись живёт отдельной вьюхой,
+/// поэтому её можно прятать и показывать без перерисовки точки.
+enum RouteMapStationImage {
+
+    /// Обычная станция: круг 14 pt с кольцом 2.5 pt.
+    static let dotDiameter: CGFloat = 14
+    static let dotRing: CGFloat = 2.5
+    /// Текущая и следующая: 18 pt с кольцом 3 pt.
+    static let focusDiameter: CGFloat = 18
+    static let focusRing: CGFloat = 3
+    /// Техническая стоянка: квадрат 8 pt, повёрнутый на 45°.
+    static let diamondSide: CGFloat = 8
+
+    /// Волос фона вокруг ромба: акцентный ромб на акцентной линии сливался бы.
+    private static let diamondCasing: CGFloat = 1.5
+
+    /// Подпись станции: 10 pt semibold капсом, без плашки.
+    static let labelFont = UIFont.systemFont(ofSize: 10, weight: .semibold)
+    static let labelTracking: CGFloat = 0.4
+    static let labelMaxWidth: CGFloat = 128
+    /// Низ подписи — на 6 pt выше центра точки.
+    static let labelGap: CGFloat = 6
+    /// Сторона вьюхи аннотации: сама точка меньше, нужен запас под палец.
+    static let hitSide: CGFloat = 30
+
+    static func box(for kind: RouteMapPin.Kind) -> CGFloat {
+        switch kind {
+        case .current, .next:
+            return focusDiameter
+        case .technical:
+            return diamondSide * CGFloat(2).squareRoot() + diamondCasing
+        case .passed, .upcoming:
+            return dotDiameter
+        }
+    }
+
+    static func render(kind: RouteMapPin.Kind, palette: RouteMapPalette) -> UIImage {
+        let box = box(for: kind)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: CGSize(width: box, height: box), format: format)
+            .image { _ in
+                drawMarker(kind: kind, centre: CGPoint(x: box / 2, y: box / 2), palette: palette)
+            }
+    }
+
+    private static func drawMarker(
+        kind: RouteMapPin.Kind,
+        centre: CGPoint,
+        palette: RouteMapPalette
+    ) {
+        guard kind != .technical else {
+            let half = diamondSide / CGFloat(2).squareRoot()
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: centre.x, y: centre.y - half))
+            path.addLine(to: CGPoint(x: centre.x + half, y: centre.y))
+            path.addLine(to: CGPoint(x: centre.x, y: centre.y + half))
+            path.addLine(to: CGPoint(x: centre.x - half, y: centre.y))
+            path.close()
+
+            palette.accent.setFill()
+            path.fill()
+            path.lineWidth = diamondCasing
+            palette.bg.setStroke()
+            path.stroke()
+            return
+        }
+
+        let focus = kind == .current || kind == .next
+        let diameter = focus ? focusDiameter : dotDiameter
+        let ring = focus ? focusRing : dotRing
+        // Кольцо рисуется по краю ядра: внешний диаметр выходит ровно 14 / 18 pt.
+        let core = diameter - ring
+        let path = UIBezierPath(
+            ovalIn: CGRect(
+                x: centre.x - core / 2,
+                y: centre.y - core / 2,
+                width: core,
+                height: core
+            )
+        )
+        path.lineWidth = ring
+
+        if kind == .passed {
+            // Пройденная станция — тихое кольцо, без ядра.
+            palette.tertiary.setStroke()
+            path.stroke()
+        } else {
+            palette.markerFill.setFill()
+            path.fill()
+            palette.accent.setStroke()
+            path.stroke()
+        }
+    }
+}
+
 final class StationMarkerView: MKAnnotationView {
     static let reuseID = "route.station"
 
-    private static let side: CGFloat = 24
-    private static let labelWidth: CGFloat = 140
+    private let dotView = UIImageView()
+    private let nameLabel = UILabel()
 
-    private let dot = UIView()
-    private let label = UILabel()
     private var pin: RouteMapPin?
+    /// Подпись разрешена этой станции: карточка разрешает только опорным.
+    private(set) var allowsLabel = false
+    /// Размер подписи на экране — по нему схлопываются соседние.
+    private(set) var labelExtent: CGSize = .zero
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
 
-        frame = CGRect(x: 0, y: 0, width: Self.side, height: Self.side)
+        frame = CGRect(
+            x: 0,
+            y: 0,
+            width: RouteMapStationImage.hitSide,
+            height: RouteMapStationImage.hitSide
+        )
         centerOffset = .zero
         backgroundColor = .clear
         isOpaque = false
         clipsToBounds = false
         collisionMode = .none
         displayPriority = .required
+        // Системный балун не нужен: своя подпись и свой чип.
+        canShowCallout = false
 
-        dot.frame = CGRect(x: 5, y: 5, width: 14, height: 14)
-        dot.layer.cornerRadius = 7
+        dotView.isUserInteractionEnabled = false
+        addSubview(dotView)
 
-        label.frame = CGRect(
-            x: Self.side / 2 - Self.labelWidth / 2,
-            y: 19,
-            width: Self.labelWidth,
-            height: 14
-        )
-        label.font = .systemFont(ofSize: 11, weight: .medium)
-        label.textAlignment = .center
-        label.clipsToBounds = false
-        label.isHidden = true
-
-        addSubview(dot)
-        addSubview(label)
+        nameLabel.font = RouteMapStationImage.labelFont
+        nameLabel.textAlignment = .center
+        nameLabel.numberOfLines = 1
+        nameLabel.lineBreakMode = .byTruncatingTail
+        nameLabel.backgroundColor = .clear
+        nameLabel.isUserInteractionEnabled = false
+        nameLabel.layer.masksToBounds = false
+        nameLabel.layer.shadowOffset = .zero
+        nameLabel.layer.shadowOpacity = 1
+        nameLabel.layer.shadowRadius = 1.5
+        nameLabel.isHidden = true
+        addSubview(nameLabel)
     }
 
     required init?(coder: NSCoder) {
         nil
     }
 
-    func configure(pin: RouteMapPin, revealed: Bool, palette: RouteMapPalette) {
+    func configure(pin: RouteMapPin, showsLabel: Bool, palette: RouteMapPalette) {
         self.pin = pin
+        allowsLabel = showsLabel
+        apply(palette: palette)
+    }
 
-        dot.transform = .identity
-        dot.layer.borderWidth = 0
-        dot.layer.borderColor = UIColor.clear.cgColor
+    /// Тап по станции раскрывает подпись, если она уступила соседям.
+    func reveal() {
+        guard !allowsLabel else { return }
+        allowsLabel = true
+        nameLabel.isHidden = false
+    }
 
-        switch pin.kind {
-        case .passed:
-            layoutDot(size: 6, radius: 3)
-            dot.backgroundColor = palette.passed
+    /// Решение о густоте принимает координатор: тут только исполнение.
+    func setLabelHidden(_ hidden: Bool) {
+        nameLabel.isHidden = hidden || !allowsLabel
+    }
 
-        case .current:
-            layoutDot(size: 14, radius: 7)
-            dot.backgroundColor = palette.accent
-            dot.layer.borderWidth = 3
-            dot.layer.borderColor = palette.bg.cgColor
+    private func apply(palette: RouteMapPalette) {
+        guard let pin else { return }
 
-        case .next:
-            layoutDot(size: 12, radius: 6)
-            dot.backgroundColor = palette.bg
-            dot.layer.borderWidth = 2
-            dot.layer.borderColor = palette.accent.cgColor
+        let box = RouteMapStationImage.box(for: pin.kind)
+        dotView.image = RouteMapStationImage.render(kind: pin.kind, palette: palette)
+        dotView.frame = CGRect(
+            x: (RouteMapStationImage.hitSide - box) / 2,
+            y: (RouteMapStationImage.hitSide - box) / 2,
+            width: box,
+            height: box
+        )
 
-        case .upcoming:
-            layoutDot(size: 7, radius: 3.5)
-            dot.backgroundColor = palette.bg
-            dot.layer.borderWidth = 1.5
-            dot.layer.borderColor = palette.hollow.cgColor
+        let tint = pin.isAnchor ? palette.label : palette.hollow.withAlphaComponent(0.85)
+        nameLabel.attributedText = NSAttributedString(
+            string: pin.name.uppercased(with: Locale(identifier: "ru_RU")),
+            attributes: [
+                .font: RouteMapStationImage.labelFont,
+                .kern: RouteMapStationImage.labelTracking,
+                .foregroundColor: tint
+            ]
+        )
+        // Один мягкий ореол фоном вместо плашки: буква читается и на линии.
+        nameLabel.layer.shadowColor = palette.bg.withAlphaComponent(0.9).cgColor
 
-        case .technical:
-            layoutDot(size: 5, radius: 1)
-            dot.backgroundColor = palette.passed
-            dot.transform = CGAffineTransform(rotationAngle: .pi / 4)
-        }
+        let maxWidth = RouteMapStationImage.labelMaxWidth
+        let measured = nameLabel.sizeThatFits(
+            CGSize(width: maxWidth, height: .greatestFiniteMagnitude)
+        )
+        let width = min(maxWidth, ceil(measured.width))
+        let height = ceil(RouteMapStationImage.labelFont.lineHeight)
+        labelExtent = CGSize(width: width, height: height)
 
-        label.text = pin.name
-        label.textColor = palette.label
-        label.isHidden = !(pin.showsTitle || revealed)
+        let centre = RouteMapStationImage.hitSide / 2
+        nameLabel.frame = CGRect(
+            x: centre - width / 2,
+            y: centre - RouteMapStationImage.labelGap - height,
+            width: width,
+            height: height
+        )
+        nameLabel.isHidden = !allowsLabel
 
         isAccessibilityElement = true
-        accessibilityLabel = pin.name
+        accessibilityLabel = pin.time.map { "\(pin.name), \($0)" } ?? pin.name
         accessibilityTraits = .button
-    }
-
-    func reveal(palette: RouteMapPalette) {
-        guard let pin, !pin.showsTitle else { return }
-        label.textColor = palette.label
-        label.isHidden = false
-    }
-
-    private func layoutDot(size: CGFloat, radius: CGFloat) {
-        dot.layer.cornerRadius = radius
-        dot.frame = CGRect(
-            x: (Self.side - size) / 2,
-            y: (Self.side - size) / 2,
-            width: size,
-            height: size
-        )
+        accessibilityHint = pin.kind == .technical ? "Техническая стоянка" : nil
     }
 }
 
@@ -1711,8 +2038,7 @@ final class StationCalloutView: MKAnnotationView {
     private static let maxWidth: CGFloat = 220
 
     private let container = UIView()
-    private let nameLabel = UILabel()
-    private let detailLabel = UILabel()
+    private let titleLabel = UILabel()
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -1733,13 +2059,8 @@ final class StationCalloutView: MKAnnotationView {
         container.layer.shadowOffset = CGSize(width: 0, height: 2)
         addSubview(container)
 
-        nameLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        nameLabel.lineBreakMode = .byTruncatingTail
-        container.addSubview(nameLabel)
-
-        detailLabel.font = .systemFont(ofSize: 12, weight: .regular)
-        detailLabel.textAlignment = .right
-        container.addSubview(detailLabel)
+        titleLabel.lineBreakMode = .byTruncatingTail
+        container.addSubview(titleLabel)
 
         isAccessibilityElement = true
         accessibilityTraits = .button
@@ -1750,42 +2071,42 @@ final class StationCalloutView: MKAnnotationView {
         nil
     }
 
+    /// Одна строка «Ртищево-1 · 22:28»: имя и часы, без второго столбца.
     func configure(selection: RouteMapSelection, palette: RouteMapPalette) {
-        nameLabel.text = selection.name
-        nameLabel.textColor = palette.label
-        detailLabel.text = selection.detail
-        detailLabel.textColor = palette.hollow
-        detailLabel.isHidden = selection.detail == nil
+        let name = UIFont.systemFont(ofSize: 12, weight: .semibold)
+        let clock = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
 
+        let text = NSMutableAttributedString(
+            string: selection.name,
+            attributes: [.font: name, .foregroundColor: palette.label]
+        )
+
+        if let time = selection.time {
+            text.append(NSAttributedString(
+                string: "  ·  ",
+                attributes: [.font: name, .foregroundColor: palette.tertiary]
+            ))
+            text.append(NSAttributedString(
+                string: time,
+                attributes: [.font: clock, .foregroundColor: palette.hollow]
+            ))
+        }
+
+        titleLabel.attributedText = text
         container.backgroundColor = palette.elevated
         container.layer.borderColor = palette.border.cgColor
         container.layer.shadowColor = palette.shadow.cgColor
 
-        let detailWidth = selection.detail == nil
-            ? 0
-            : ceil(detailLabel.intrinsicContentSize.width)
-        let spacing: CGFloat = selection.detail == nil ? 0 : 6
-        let nameWidth = ceil(nameLabel.intrinsicContentSize.width)
-        let width = min(Self.maxWidth, nameWidth + detailWidth + spacing + 20)
         let height = Self.height
+        let width = min(Self.maxWidth, ceil(text.size().width) + 20)
 
         frame = CGRect(x: 0, y: 0, width: width, height: height)
         container.frame = CGRect(x: 0, y: 0, width: width, height: height)
-        nameLabel.frame = CGRect(
-            x: 10,
-            y: 0,
-            width: max(0, width - 20 - detailWidth - spacing),
-            height: height
-        )
-        detailLabel.frame = CGRect(
-            x: width - 10 - detailWidth,
-            y: 0,
-            width: detailWidth,
-            height: height
-        )
-        centerOffset = CGPoint(x: 0, y: -(height / 2 + 14))
+        titleLabel.frame = CGRect(x: 10, y: 0, width: max(0, width - 20), height: height)
+        // Чип висит над подписью станции, а не поверх неё.
+        centerOffset = CGPoint(x: 0, y: -(height / 2 + 24))
 
-        accessibilityLabel = selection.detail.map { "\(selection.name), \($0)" } ?? selection.name
+        accessibilityLabel = selection.time.map { "\(selection.name), \($0)" } ?? selection.name
     }
 }
 
