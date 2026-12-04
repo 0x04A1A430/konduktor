@@ -60,36 +60,38 @@ struct TripLiveActivityWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: "tram.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color(hex: context.state.accentHex))
-                }
-
-                DynamicIslandExpandedRegion(.center) {
-                    ticking { date in
-                        Text(stationName(for: context, at: date))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(QuietCards.textPrimary)
-                            .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Image(systemName: "tram.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color(hex: context.state.accentHex))
+                        if !context.attributes.trainNumber.isEmpty {
+                            Text(context.attributes.trainNumber)
+                                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(QuietCards.textPrimary)
+                                .lineLimit(1)
+                        }
                     }
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
-                    ticking { date in
-                        countdown(for: context, at: date)
-                            .font(.system(size: 22, weight: .semibold).monospacedDigit())
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
+                    countdown(for: context, at: Date.now)
+                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                        .lineLimit(1)
+                        .fixedSize()
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
-                    ticking { date in
-                        let render = ActivityRenderState(
-                            attributes: context.attributes,
-                            state: context.state,
-                            at: date
-                        )
+                    let render = ActivityRenderState(
+                        attributes: context.attributes,
+                        state: context.state,
+                        at: Date.now
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(QuietCards.textPrimary)
+                            .lineLimit(1)
+
                         QuietProgressBar(
                             value: render.progress,
                             height: 2.5,
@@ -99,21 +101,28 @@ struct TripLiveActivityWidget: Widget {
                                 ? QuietCards.textTertiary
                                 : Color(hex: context.state.accentHex)
                         )
-                        .padding(.horizontal, 8)
-                        .padding(.top, 4)
                     }
+                    .padding(.horizontal, 4)
+                    .padding(.top, 2)
                 }
             } compactLeading: {
-                Image(systemName: "tram.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(hex: context.state.accentHex))
-            } compactTrailing: {
-                ticking { date in
-                    countdown(for: context, at: date)
-                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                        .lineLimit(1)
-                        .fixedSize()
+                HStack(spacing: 4) {
+                    Image(systemName: "tram.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(hex: context.state.accentHex))
+                    if !context.attributes.trainNumber.isEmpty {
+                        Text(context.attributes.trainNumber)
+                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(QuietCards.textPrimary)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                 }
+            } compactTrailing: {
+                countdown(for: context, at: Date.now)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .lineLimit(1)
+                    .fixedSize()
             } minimal: {
                 Image(systemName: "tram.fill")
                     .foregroundStyle(Color(hex: context.state.accentHex))
@@ -123,17 +132,6 @@ struct TripLiveActivityWidget: Widget {
     }
 
     // MARK: Regions
-
-    /// Пересчёт региона раз в 30 с по расписанию из атрибутов: в блокировке
-    /// система приложение не будит, и остров сам переключается на следующую
-    /// станцию, когда событие прошло.
-    private func ticking<Content: View>(
-        @ViewBuilder _ content: @escaping (Date) -> Content
-    ) -> some View {
-        TimelineView(.periodic(from: .now, by: 30)) { timeline in
-            content(timeline.date)
-        }
-    }
 
     /// Станция региона: текущая на стоянке, следующая в пути. Расписания нет —
     /// последняя известная из контента.
