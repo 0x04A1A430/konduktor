@@ -52,7 +52,21 @@ public enum RailLegStore {
                 result.append(contentsOf: leg)
             }
         }
-        let cleaned = RouteGeometry.removeLoops(result)
+        var cleaned = RouteGeometry.removeLoops(result)
+        // Станция на карте ставится по своей координате, а путь — по рельсам.
+        // Если конец пути уехал от станции (снап на обходную линию), линия
+        // выглядит так, будто поезд в город не заезжает: подклеиваем саму
+        // станцию к концам пути.
+        if let first = stations.first?.coordinate,
+           let head = cleaned.first,
+           RouteGeometry.distanceMetres(head, first) > 60 {
+            cleaned.insert(first, at: 0)
+        }
+        if let last = stations.last?.coordinate,
+           let tail = cleaned.last,
+           RouteGeometry.distanceMetres(tail, last) > 60 {
+            cleaned.append(last)
+        }
         return cleaned.count >= 2 ? cleaned : nil
     }
 

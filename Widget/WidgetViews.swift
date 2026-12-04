@@ -737,12 +737,15 @@ struct ActivityRenderState {
             isDwelling = derived.isDwelling
             isStale = false
         } else {
+            // Расписания в активности нет (её начала прошлая версия). Это не
+            // повод гасить таймер: берём последнее известное состояние, а
+            // «нет данных» показываем только когда пусто и там.
             stationName = state.stationName
             eventDate = state.eventDate
             phase = state.phase
             progress = state.progressBarValue(at: date)
             isDwelling = state.isDwelling
-            isStale = true
+            isStale = state.stationName.isEmpty
         }
     }
 
