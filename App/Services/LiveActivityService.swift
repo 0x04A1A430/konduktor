@@ -81,7 +81,7 @@ final class LiveActivityService {
             stops: Self.stops(for: runtime)
         )
         let state = Self.contentState(runtime: runtime, delayMinutes: delayMinutes)
-        let staleDate = state.eventDate.addingTimeInterval(30 * 60)
+        let staleDate = state.eventDate
 
         Task {
             await self.apply(attributes: attributes, state: state, staleDate: staleDate)
@@ -109,7 +109,7 @@ final class LiveActivityService {
 
         isRefreshingAppearance = true
         let state = Self.contentState(runtime: runtime, delayMinutes: lastDelayMinutes)
-        let staleDate = state.eventDate.addingTimeInterval(30 * 60)
+        let staleDate = state.eventDate
 
         Task {
             defer { self.isRefreshingAppearance = false }
