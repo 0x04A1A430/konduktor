@@ -855,6 +855,23 @@
         }
       }
     },
+    "Без звука": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без звука"
+          }
+        }
+      }
+    },
     "Бирюзовый": {
       "extractionState": "manual",
       "localizations": {
@@ -1224,6 +1241,23 @@
         }
       }
     },
+    "Выбрать звук": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose sound"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать звук"
+          }
+        }
+      }
+    },
     "Выключены в системе": {
       "extractionState": "manual",
       "localizations": {
@@ -1509,6 +1543,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Действия рейса"
+          }
+        }
+      }
+    },
+    "Для каждого вида уведомления можно выбрать свой звук.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each notification type can use its own sound."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для каждого вида уведомления можно выбрать свой звук."
           }
         }
       }
@@ -2068,6 +2119,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sound"
+          }
+        }
+      }
+    },
+    "Звуки уведомлений": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification sounds"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звуки уведомлений"
           }
         }
       }
@@ -2744,6 +2812,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Найдено %lld поездов · первый %@ %@"
+          }
+        }
+      }
+    },
+    "Напоминание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминание"
           }
         }
       }
@@ -4769,6 +4854,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Проверить подключение"
+          }
+        }
+      }
+    },
+    "Прослушать звук": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview sound"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прослушать звук"
           }
         }
       }

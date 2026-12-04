@@ -29,6 +29,9 @@ final class LiveActivityService {
     private var lastUpdate: Date?
     /// Станция+событие последнего обновления: пока они не сменились, активность не трогаем.
     private var lastEventKey: String?
+    /// Время последнего пересоздания активности: end+request даёт видимую
+    /// вспышку баннера на экране блокировки, поэтому не чаще раза в минуту.
+    private var lastRestart: Date?
 
     /// Последний рантайм, о котором знает сервис. Нужен, чтобы перекрасить
     /// активность после смены акцента: `AccentObserver` не держит `TripStore`,
@@ -160,6 +163,10 @@ final class LiveActivityService {
             // (опоздание сдвигает все остановки). Тогда старую активность
             // снимаем и просим новую — иначе виджет считал бы фазы по
             // устаревшему расписанию.
+            let now = Date()
+            let canRestart = lastRestart.map { now.timeIntervalSince($0) > 60 } ?? true
+            guard canRestart else { return }
+            lastRestart = now
             await current.end(nil, dismissalPolicy: .immediate)
             requestNew(attributes: attributes, content: content)
         }

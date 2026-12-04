@@ -74,10 +74,14 @@ struct TripLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
+                    // Ширина фиксирована: остров не должен расти от «1:02:33»,
+                    // а длинный текст ужимается масштабом. `fixedSize` здесь
+                    // запрещён — он бы вернул обратное поведение.
                     countdown(for: context, at: Date.now)
                         .font(.system(size: 22, weight: .semibold).monospacedDigit())
                         .lineLimit(1)
-                        .fixedSize()
+                        .minimumScaleFactor(0.75)
+                        .frame(width: 92, alignment: .trailing)
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
@@ -87,10 +91,20 @@ struct TripLiveActivityWidget: Widget {
                         at: Date.now
                     )
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(QuietCards.textPrimary)
-                            .lineLimit(1)
+                        HStack(alignment: .firstTextBaseline, spacing: 0) {
+                            Text(render.stationName.isEmpty ? context.attributes.routeTitle : render.stationName)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(QuietCards.textPrimary)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 8)
+
+                            Text("прибытие \(TripFormat.clock(render.eventDate, in: .current))")
+                                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                .foregroundColor(QuietCards.textTertiary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
 
                         QuietProgressBar(
                             value: render.progress,

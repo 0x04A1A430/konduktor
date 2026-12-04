@@ -166,6 +166,26 @@ struct NotificationSettingsScreen: View {
         )
 
         SettingsSeparator()
+
+        soundLinkRow
+
+        SettingsSeparator()
+    }
+
+    /// Переход к выбору звука для каждого вида.
+    private var soundLinkRow: some View {
+        NavigationLink {
+            NotificationSoundsScreen()
+        } label: {
+            settingsRow(symbol: "music.note.list", title: "Звуки уведомлений") {
+                Image(systemName: "chevron.right")
+                    .font(Theme.Typo.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.Color.textTertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Звуки уведомлений"))
     }
 
     /// Пять видов уведомлений: второй кусок карточки.
