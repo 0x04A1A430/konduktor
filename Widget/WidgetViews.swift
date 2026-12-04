@@ -830,14 +830,25 @@ struct TripLiveActivityLockView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Theme.Color.elevated)
-        )
+        .background { cardBackdrop }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Backdrop
+
+    /// Жидкое стекло на iOS 26, тонкий материал ниже: своего плотного фона
+    /// нет — сквозь карточку видно обои, как у системных плашек.
+    @ViewBuilder
+    private var cardBackdrop: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: shape)
+        } else {
+            shape.fill(.ultraThinMaterial)
+        }
     }
 
     // MARK: Rows
