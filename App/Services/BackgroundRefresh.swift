@@ -101,7 +101,7 @@ enum BackgroundRefresh {
         let delay = store.loadDelay()
         let now = SystemClock().now
 
-        guard !ReverseTrip.isFinished(trip, now: now, delay: delay) else {
+        guard !TripReversal.isFinished(trip, now: now, delay: delay) else {
             logger.debug("Persisted trip already finished — cancelling refresh")
             cancel()
             return true
@@ -118,6 +118,6 @@ enum BackgroundRefresh {
     private static func hasActiveTrip() -> Bool {
         let store = TripPersistenceStore()
         guard let trip = store.loadCurrentTrip() else { return false }
-        return !ReverseTrip.isFinished(trip, now: SystemClock().now, delay: store.loadDelay())
+        return !TripReversal.isFinished(trip, now: SystemClock().now, delay: store.loadDelay())
     }
 }
