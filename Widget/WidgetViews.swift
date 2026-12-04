@@ -934,9 +934,9 @@ struct TripLiveActivityLockView: View {
     private func timerText(_ render: ActivityRenderState) -> some View {
         if render.isStale || render.eventDate.timeIntervalSinceNow <= 0.5 {
             Text("—")
-        } else if luminanceReduced {
-            Text(remainingText(for: render))
         } else {
+            // Всегда нативный тикающий отсчёт: система сама решает, как часто
+            // его обновлять (в Always-On — реже), и это не будит дисплей.
             Text(timerInterval: Date.now...render.eventDate, countsDown: true)
         }
     }
