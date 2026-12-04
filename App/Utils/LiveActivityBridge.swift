@@ -34,6 +34,15 @@ struct LiveActivityBridge {
     /// баннер на экране блокировки и Dynamic Island перерисуются и прочитают
     /// актуальный акцент из App Group. 30-секундный троттлинг не применяется.
     /// Ничего не делает, если активности нет; ошибки не пробрасываются.
+    /// Снимает активность немедленно — переключатель в настройках должен
+    /// срабатывать сразу, а не ждать следующего события рейса.
+    @MainActor
+    static func end() {
+        #if canImport(ActivityKit) && !os(watchOS)
+        LiveActivityService.shared.end()
+        #endif
+    }
+
     @MainActor
     static func refreshAppearance() {
         #if canImport(ActivityKit) && !os(watchOS)

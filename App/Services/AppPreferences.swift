@@ -108,6 +108,9 @@ final class AccentObserver: ObservableObject {
     @Published private(set) var choice: Theme.AccentChoice
     /// HEX пользовательского цвета (`Theme.AccentChoice.customHex`).
     /// Меняется вместе с выбором `.custom`, чтобы `.id` перерисовал дерево.
+    /// Последнее известное состояние тумблера Live Activity.
+    private var liveActivityEnabled = true
+
     @Published private(set) var customHex: String
 
     /// Значение для `.id(...)`: у `.custom` `rawValue` не меняется при смене
@@ -143,6 +146,19 @@ final class AccentObserver: ObservableObject {
                 // ей свежий контент, чтобы баннер и Dynamic Island взяли новый
                 // акцент. Тихий вызов: нет активности — ничего не происходит.
                 LiveActivityBridge.refreshAppearance()
+            }
+
+            // Тумблеры в «Внешнем виде»: выключили Live Activity — снимаем
+            // активность сразу; включили обратно — возвращаем её из последнего
+            // состояния рейса.
+            let liveOn = (UserDefaults.standard.object(forKey: StorageKey.liveActivityEnabled) as? Bool) ?? true
+            if liveOn != self.liveActivityEnabled {
+                self.liveActivityEnabled = liveOn
+                if liveOn {
+                    LiveActivityBridge.refreshAppearance()
+                } else {
+                    LiveActivityBridge.end()
+                }
             }
         }
     }
