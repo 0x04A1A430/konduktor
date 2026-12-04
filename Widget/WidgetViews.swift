@@ -723,6 +723,12 @@ struct ActivityRenderState {
     let isDwelling: Bool
     /// Расписания нет — данные действительно неизвестны.
     let isStale: Bool
+    /// Окно стоянки: от прибытия до отправления. Нужно, чтобы полоса на
+    /// стоянке убывала сама, без обновлений контента. Берётся из расписания в
+    /// атрибутах (как `dwellingIndex` у `derivedState`), а не из `ContentState`:
+    /// контент приходит раз в 30 с и на момент прибытия ещё может быть в пути.
+    /// Новых полей в `ContentState` для этого не требуется.
+    let dwellWindow: ClosedRange<Date>?
 
     init(
         attributes: TripActivityAttributes,
@@ -736,6 +742,9 @@ struct ActivityRenderState {
             progress = derived.progress
             isDwelling = derived.isDwelling
             isStale = false
+            dwellWindow = derived.isDwelling
+                ? Self.dwellWindow(at: date, stops: attributes.stops)
+                : nil
         } else {
             // Расписания в активности нет (её начала прошлая версия). Это не
             // повод гасить таймер: берём последнее известное состояние, а
@@ -746,11 +755,111 @@ struct ActivityRenderState {
             progress = state.progressBarValue(at: date)
             isDwelling = state.isDwelling
             isStale = state.stationName.isEmpty
+            // Расписания нет — окно стоянки может прийти только из контента
+            // (сервис кладёт туда прибытие и отправление текущей станции).
+            if state.isDwelling,
+               let start = state.segmentStart,
+               let end = state.segmentEnd,
+               end > start {
+                dwellWindow = start...end
+            } else {
+                dwellWindow = nil
+            }
         }
     }
 
-    /// Стоянка или финиш: полоса серая, движение остановилось.
+    /// Окно текущей стоянки по расписанию из атрибутов: первая не-техническая
+    /// остановка, в чьём интервале прибытие ≤ `date` < отправление.
+    private static func dwellWindow(
+        at date: Date,
+        stops: [TripActivityAttributes.Stop]
+    ) -> ClosedRange<Date>? {
+        for stop in stops where !stop.isTechnical {
+            guard let arrival = stop.arrival,
+                  let departure = stop.departure,
+                  departure > arrival else { continue }
+            if date >= arrival && date < departure { return arrival...departure }
+        }
+        return nil
+    }
+
+    /// Стоянка или финиш: полоса не заполняется вперёд.
     var isPaused: Bool { isDwelling || phase == .finished }
+}
+
+/// Полоса прогресса Live Activity — общая для баннера и нижнего региона острова.
+///
+/// `QuietProgressBar` рисует долю через `Rectangle` и `GeometryReader`: система
+/// такую вью перерисовывает только по новому `ContentState`, а в блокировке
+/// приложение не просыпается — полоса замирает на дате отрисовки. Двигает сама
+/// себя только `ProgressView(timerInterval:)`: по окну `segmentStart...segmentEnd`
+/// она заливается системой, без пушей и обновлений контента.
+///
+/// Окно есть и у фазы «в пути» — полосу заливает система по
+/// `segmentStart...segmentEnd`. На стоянке система заливать назад не умеет,
+/// поэтому полоса — стопка: полный акцентный капсул и растущая серая накрышка
+/// (`ProgressView(timerInterval:)` в цвете трека), которая съедает акцент к
+/// отправлению. Финиш и старые активности без окна — статическая
+/// `ProgressView(value:)` на той же высоте и с тем же треком. `GeometryReader`
+/// из `QuietProgressBar` здесь не годится: в регионах острова он не рисуется
+/// (AGENTS §11).
+@available(iOS 16.2, *)
+struct ActivityProgressBar: View {
+    let state: TripActivityAttributes.ContentState
+    let render: ActivityRenderState
+    /// Цвет заливки: акцент рейса. Стоянка тоже начинается акцентом — его
+    /// съедает накрышка; серая на стоянке только статическая доля без окна.
+    let accent: Color
+    var height: CGFloat = 3
+
+    var body: some View {
+        Group {
+            if let window {
+                // В пути: акцент заливает полосу слева направо, ведёт система.
+                ProgressView(timerInterval: window, countsDown: false)
+                    .progressViewStyle(.linear)
+                    .tint(accent)
+            } else if let dwell = render.dwellWindow {
+                // Стоянка: убывание полосы. `ProgressView(timerInterval:)`
+                // умеет только заливку вперёд, поэтому под серой накрышкой
+                // лежит полный акцентный капсул: накрышка растёт слева
+                // направо треком и визуально съедает акцент к отправлению.
+                ZStack {
+                    Capsule().fill(accent)
+                    ProgressView(timerInterval: dwell, countsDown: false)
+                        .progressViewStyle(.linear)
+                        .tint(QuietCards.track)
+                }
+            } else {
+                ProgressView(value: clampedStaticValue)
+                    .progressViewStyle(.linear)
+                    .tint(render.isPaused ? QuietCards.textTertiary : accent)
+            }
+        }
+        // Без `maxWidth: .infinity`: в регионах острова жадные рамки
+        // запрещены (AGENTS §11), линейная полоса и так тянется по ширине.
+        .frame(height: height)
+        .background(Capsule().fill(QuietCards.track))
+        .widgetAccentable()
+        .accessibilityHidden(true)
+    }
+
+    /// Окно движения полосы вперёд. Только «в пути»: на стоянке полоса убывает
+    /// (там `render.dwellWindow`), а до отправления окно из сервиса — весь
+    /// рейс, и полоса врала бы, поехав задолго до старта.
+    private var window: ClosedRange<Date>? {
+        guard !render.isStale, render.phase == .inTransit else { return nil }
+        guard let start = state.segmentStart,
+              let end = state.segmentEnd,
+              end > start else { return nil }
+        return start...end
+    }
+
+    /// Значение на момент отрисовки: для стоянки, финиша и старых активностей
+    /// это та доля, которую раньше считала заливка.
+    private var clampedStaticValue: Double {
+        min(max(render.progress, 0), 1)
+    }
 }
 
 /// Движение полосы прогресса в Live Activity — общее правило для баннера и
@@ -958,15 +1067,15 @@ struct TripLiveActivityLockView: View {
         return LocalizedStringKey("\(minutes) мин")
     }
 
-    /// Строка 4: полоса 2.5pt. В пути растёт по акценту, на стоянке идёт назад
-    /// серым, на финише — полная серая.
+    /// Строка 4: полоса 2.5pt. В пути её заливает система по
+    /// `segmentStart...segmentEnd` (без обновлений контента), на стоянке она
+    /// убывает под серой накрышкой, на финише — статическая полная.
     private func progressRow(_ render: ActivityRenderState) -> some View {
-        QuietProgressBar(
-            value: render.progress,
-            height: 2.5,
-            cornerRadius: 1.25,
-            track: QuietCards.track,
-            accent: render.isPaused ? QuietCards.textTertiary : accent
+        ActivityProgressBar(
+            state: state,
+            render: render,
+            accent: accent,
+            height: 2.5
         )
         .padding(.top, 4)
     }

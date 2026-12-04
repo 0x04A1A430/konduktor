@@ -106,14 +106,11 @@ struct TripLiveActivityWidget: Widget {
                                 .minimumScaleFactor(0.8)
                         }
 
-                        QuietProgressBar(
-                            value: render.progress,
-                            height: 2.5,
-                            cornerRadius: 1.25,
-                            track: QuietCards.track,
-                            accent: render.isPaused
-                                ? QuietCards.textTertiary
-                                : Color(hex: context.state.accentHex)
+                        ActivityProgressBar(
+                            state: context.state,
+                            render: render,
+                            accent: Color(hex: context.state.accentHex),
+                            height: 2.5
                         )
                     }
                     .padding(.horizontal, 12)

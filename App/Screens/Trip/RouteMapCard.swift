@@ -240,6 +240,19 @@ enum RouteMapComposer {
     /// 27 км — это 30 % от хорды в 88 км, то есть город, а не опечатка.
     static let spikeDeviationRatio: Double = 0.35
 
+    /// Станция ближе этого к настоящей железнодорожной линии — не шип, а
+    /// реальный заезд в город (Саратов-1 стоит в 29 км от хорды соседей, но в
+    /// 353 м от рельсов). Такие станции не переставляем: доля, камера и поезд
+    /// считаются от её собственной точки, иначе разрез и перегон обрываются
+    /// за десяток километров до станции.
+    static let stationOnPathKilometres: Double = 2
+
+    /// Концы линии подклеиваются к станциям тем же правилом, что в `RailLegStore`.
+    static let stationSnapMetres: Double = 60
+
+    /// Ближе этого к точке станции уже есть вершина линии — вставлять нечего.
+    static let stationVertexMetres: Double = 25
+
     static func snapshot(
         runtime: TripRuntime,
         path: RoutePath?,
@@ -422,13 +435,21 @@ enum RouteMapComposer {
 
         // Шипы: станция торчит вбок от хорды соседей. На данных без реальной
         // полилинии (линия идёт по станциям) именно она и даёт «следующая
-        // остановка ушла на 150 км в сторону».
-        let spikes = repairChordSpikes(coordinates: stationCoordinates, weights: weights)
+        // остановка ушла на 150 км в сторону». Настоящую линию не чиним:
+        // станция рядом с рельсами — это заезд в город, а не сбитая координата.
+        let spikes = repairChordSpikes(
+            coordinates: stationCoordinates,
+            weights: weights,
+            railPath: straightFromStations ? nil : fixedPath.points
+        )
         let effective = spikes.coordinates
 
-        let points = straightFromStations
-            ? effective.compactMap { $0 }
-            : fixedPath.points
+        // Линия обязана доходить до точек станций: концы подклеиваем к первой и
+        // последней станции, станцию рядом с линией вставляем вершиной.
+        let points = anchored(
+            straightFromStations ? effective.compactMap { $0 } : fixedPath.points,
+            stations: stations
+        )
         let repairedCount = max(
             max(fixedStations.repairedIndices.count, fixedPath.repairedIndices.count),
             spikes.spikeIndices.count
@@ -484,10 +505,26 @@ enum RouteMapComposer {
     /// один сосед), станции без координат у соседей пропускаем.
     private static func repairChordSpikes(
         coordinates: [Coordinate?],
-        weights: [Double]
+        weights: [Double],
+        railPath: [Coordinate]? = nil
     ) -> ChordSpikes {
         guard coordinates.count >= 3 else {
             return ChordSpikes(coordinates: coordinates, spikeIndices: [])
+        }
+
+        // Станция, до которой от настоящих рельсов ближе `stationOnPathKilometres`,
+        // не шип: это реальный заезд в город, и двигать её нельзя.
+        let onRailPath: [Bool]
+        if let railPath, railPath.count >= 2 {
+            onRailPath = coordinates.map { coordinate in
+                guard let coordinate,
+                      let projection = RouteGeometry.project(coordinate, onto: railPath) else {
+                    return false
+                }
+                return projection.distanceMeters <= stationOnPathKilometres * 1000
+            }
+        } else {
+            onRailPath = [Bool](repeating: false, count: coordinates.count)
         }
 
         var result = coordinates
@@ -497,6 +534,7 @@ enum RouteMapComposer {
         // шип меряется уже по подправленной линии.
         for _ in 0..<2 {
             for index in 1..<(result.count - 1) {
+                guard !onRailPath[index] else { continue }
                 guard let point = result[index],
                       let previous = result[index - 1],
                       let next = result[index + 1] else { continue }
@@ -564,6 +602,96 @@ enum RouteMapComposer {
             weights.append(previous)
         }
         return weights
+    }
+
+    // MARK: Station anchors
+
+    /// Линия обязана доходить до точек станций.
+    ///
+    /// Концы подклеиваются к первой и последней станции тем же правилом, что в
+    /// `RailLegStore` (60 м): снап на обходную линию оставлял станцию в стороне
+    /// от нарисованного пути. Станция, которая лежит рядом с линией, но не
+    /// является её вершиной, вставляется вершиной — иначе точка стоит на месте,
+    /// а линия проходит мимо неё на сотни метров.
+    private static func anchored(_ points: [Coordinate], stations: [Station]) -> [Coordinate] {
+        guard points.count >= 2, !stations.isEmpty else { return points }
+
+        var result = points
+        if let first = stations.first.flatMap({ CoordinateResolver.coordinate(for: $0) }),
+           let head = result.first,
+           RouteGeometry.distanceMetres(head, first) > stationSnapMetres {
+            result.insert(first, at: 0)
+        }
+        if let last = stations.last.flatMap({ CoordinateResolver.coordinate(for: $0) }),
+           let tail = result.last,
+           RouteGeometry.distanceMetres(tail, last) > stationSnapMetres {
+            result.append(last)
+        }
+        return insertingStationVertices(result, stations: stations)
+    }
+
+    /// Вершина линии, поставленная ровно в точку станции.
+    private struct StationVertex {
+        let segment: Int
+        let fraction: Double
+        let coordinate: Coordinate
+    }
+
+    /// Станция, которая лежит рядом с линией, но не совпадает ни с одной её
+    /// вершиной, вставляется вершиной на своё место по проекции. Доли станций
+    /// считаются уже по новому пути, поэтому разрез и поезд остаются на месте.
+    private static func insertingStationVertices(
+        _ points: [Coordinate],
+        stations: [Station]
+    ) -> [Coordinate] {
+        guard points.count >= 2 else { return points }
+        let limit = stationOnPathKilometres * 1000
+
+        var vertices: [StationVertex] = []
+        for station in stations {
+            guard let coordinate = CoordinateResolver.coordinate(for: station),
+                  let projection = RouteGeometry.project(coordinate, onto: points),
+                  projection.segmentIndex >= 0,
+                  projection.segmentIndex + 1 < points.count else { continue }
+            guard projection.distanceMeters <= limit else { continue }
+
+            // Станция уже стоит вершиной: дубль только сломает линию.
+            let toStart = RouteGeometry.distanceMetres(
+                coordinate,
+                points[projection.segmentIndex]
+            )
+            let toEnd = RouteGeometry.distanceMetres(
+                coordinate,
+                points[projection.segmentIndex + 1]
+            )
+            guard min(toStart, toEnd) > stationVertexMetres else { continue }
+
+            vertices.append(
+                StationVertex(
+                    segment: projection.segmentIndex,
+                    fraction: min(max(projection.fraction, 0), 1),
+                    coordinate: coordinate
+                )
+            )
+        }
+        guard !vertices.isEmpty else { return points }
+
+        vertices.sort { lhs, rhs in
+            lhs.segment == rhs.segment ? lhs.fraction < rhs.fraction : lhs.segment < rhs.segment
+        }
+
+        var result: [Coordinate] = []
+        result.reserveCapacity(points.count + vertices.count)
+        var cursor = 0
+        for segment in 0..<(points.count - 1) {
+            result.append(points[segment])
+            while cursor < vertices.count, vertices[cursor].segment == segment {
+                result.append(vertices[cursor].coordinate)
+                cursor += 1
+            }
+        }
+        result.append(points[points.count - 1])
+        return result
     }
 
     // MARK: Helpers
@@ -1460,7 +1588,14 @@ extension RouteMapSurface {
                 fittedKey = nil
             }
 
-            if splitMoved {
+            // Линия пропала с карты (оверлеи сняты снаружи — например, после
+            // смены конфигурации тайлов или в первом кадре до раскладки):
+            // возвращаем её, не дожидаясь сдвига разреза. Карточка
+            // неинтерактивна, но линию она обязана рисовать всегда.
+            let lostLines = !snapshot.segments.isEmpty
+                && !map.overlays.contains { $0 is MKPolyline }
+
+            if splitMoved || lostLines {
                 appliedSegmentPaths = snapshot.segments.map { $0.path }
                 appliedSplit = snapshot.travelledFraction
                 appliedHasTrain = hasTrain
@@ -1590,14 +1725,29 @@ extension RouteMapSurface {
             // цветной границы: линия рисуется целиком «впереди», чтобы не
             // оставалась половина без поезда.
             let hasSplit = snapshot.train != nil
+            var addedLines = 0
             for segment in snapshot.segments {
-                addPolyline(map: map, coordinates: segment.drawPath, title: Line.casing)
-                if hasSplit {
-                    addPolyline(map: map, coordinates: segment.drawPassed, title: Line.passed)
-                    addPolyline(map: map, coordinates: segment.drawRemaining, title: Line.remaining)
-                } else {
-                    addPolyline(map: map, coordinates: segment.drawPath, title: Line.remaining)
+                if addPolyline(map: map, coordinates: segment.drawPath, title: Line.casing) {
+                    addedLines += 1
                 }
+                if hasSplit {
+                    if addPolyline(map: map, coordinates: segment.drawPassed, title: Line.passed) {
+                        addedLines += 1
+                    }
+                    if addPolyline(map: map, coordinates: segment.drawRemaining, title: Line.remaining) {
+                        addedLines += 1
+                    }
+                } else if addPolyline(map: map, coordinates: segment.drawPath, title: Line.remaining) {
+                    addedLines += 1
+                }
+            }
+
+            // Ничего не нарисовалось (композер не смог нарезать путь) — линия
+            // всё равно обязана быть: иначе на карте остаются только точки
+            // станций и пустой фон.
+            if addedLines == 0, snapshot.path.count >= 2 {
+                addPolyline(map: map, coordinates: snapshot.path, title: Line.casing)
+                addPolyline(map: map, coordinates: snapshot.path, title: Line.remaining)
             }
         }
 
@@ -1641,8 +1791,9 @@ extension RouteMapSurface {
             return (dx * dx + dy * dy).squareRoot() >= Self.splitTolerancePoints
         }
 
-        private func addPolyline(map: MKMapView, coordinates: [Coordinate], title: String) {
-            guard coordinates.count >= 2 else { return }
+        @discardableResult
+        private func addPolyline(map: MKMapView, coordinates: [Coordinate], title: String) -> Bool {
+            guard coordinates.count >= 2 else { return false }
             let points = coordinates.map {
                 CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
             }
@@ -1651,6 +1802,7 @@ extension RouteMapSurface {
             polyline.title = title
             // Линия поверх тайлов и их подписей, но под нашими маркерами.
             map.addOverlay(polyline, level: .aboveLabels)
+            return true
         }
 
         // MARK: Annotations
