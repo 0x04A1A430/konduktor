@@ -846,3 +846,45 @@ public enum CoordinateResolver {
         return coordinate(forStationName: station.name)
     }
 }
+
+// MARK: - Loop cleanup
+
+extension RouteGeometry {
+
+    /// Убирает петли и «крюки» из склеенного пути: точки, вернувшиеся почти
+    /// туда же, где были (<= 25 м), замыкают круг — такой участок выкидываем.
+    /// Нужно после склейки перегонов: стык двух ног у одного узла даёт
+    /// визуальный «крюк» на карте.
+    public static func removeLoops(_ points: [Coordinate], toleranceMeters: Double = 25) -> [Coordinate] {
+        guard points.count > 3 else { return points }
+
+        var result: [Coordinate] = []
+        result.reserveCapacity(points.count)
+
+        for point in points {
+            if let last = result.last, distanceMetres(last, point) < 8 { continue }
+            result.append(point)
+        }
+
+        var index = 0
+        while index + 3 < result.count {
+            var closed = false
+            var scan = index + 3
+            while scan < result.count {
+                if distanceMetres(result[index], result[scan]) <= toleranceMeters {
+                    result.removeSubrange((index + 1)..<scan)
+                    closed = true
+                    break
+                }
+                scan += 1
+            }
+            if !closed { index += 1 }
+        }
+        return result
+    }
+
+    /// Расстояние в метрах между двумя координатами.
+    public static func distanceMetres(_ a: Coordinate, _ b: Coordinate) -> Double {
+        distanceKilometres(a, b) * 1000
+    }
+}

@@ -90,7 +90,7 @@ TOLERANCE_M = 60.0
 TOLERANCE_FALLBACK_M = 90.0
 BUDGET_BYTES = 3 * 1000 * 1000
 COORD_DECIMALS = 4
-COORD_WRITE_MIN_M = 5000.0
+COORD_WRITE_MIN_M = 250.0
 
 DROP_RAILWAY = {"abandoned", "disused", "razed", "construction", "proposed", "platform"}
 DEAD_STATION_KEYS = ("disused", "abandoned", "abandoned:railway", "razed", "construction")

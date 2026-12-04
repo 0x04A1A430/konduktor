@@ -52,7 +52,8 @@ public enum RailLegStore {
                 result.append(contentsOf: leg)
             }
         }
-        return result.isEmpty ? nil : result
+        let cleaned = RouteGeometry.removeLoops(result)
+        return cleaned.count >= 2 ? cleaned : nil
     }
 
     // MARK: Leg lookup

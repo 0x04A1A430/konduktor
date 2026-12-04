@@ -322,7 +322,7 @@ final class RouteGeometryTests: XCTestCase {
     }
 
     func testFractionsSkipStationsWithoutCoordinates() {
-        let path = [coord(55.73, 37.638), coord(51.5336, 46.0343)]
+        let path = [coord(55.73, 37.638), coord(51.5422, 45.9982)]
         let stations = [
             Station(name: "Москва-Павелецкая", timeZoneID: "Europe/Moscow"),
             Station(name: "Станция-Которой-Нет", timeZoneID: "Europe/Moscow"),
