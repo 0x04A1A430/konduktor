@@ -942,8 +942,18 @@ enum RouteMapComposer {
         passed: [Coordinate],
         remaining: [Coordinate]
     ) -> (path: [Coordinate], passed: [Coordinate], remaining: [Coordinate]) {
-        let drawPassed = RouteGeometry.chaikin(densified(passed), iterations: smoothingPasses)
-        let drawRemaining = RouteGeometry.chaikin(densified(remaining), iterations: smoothingPasses)
+        var drawPassed = RouteGeometry.chaikin(densified(passed), iterations: smoothingPasses)
+        var drawRemaining = RouteGeometry.chaikin(densified(remaining), iterations: smoothingPasses)
+
+        // Чаикин срезает углы и подтягивает крайние точки внутрь: линия
+        // переставала доходить до станции. Возвращаем концы на место —
+        // сглаживание не должно отрывать путь от точек станций.
+        if let first = passed.first, !drawPassed.isEmpty { drawPassed[0] = first }
+        if let last = passed.last, !drawPassed.isEmpty { drawPassed[drawPassed.count - 1] = last }
+        if let first = remaining.first, !drawRemaining.isEmpty { drawRemaining[0] = first }
+        if let last = remaining.last, !drawRemaining.isEmpty {
+            drawRemaining[drawRemaining.count - 1] = last
+        }
 
         var path = drawPassed
         var overlap = 0
