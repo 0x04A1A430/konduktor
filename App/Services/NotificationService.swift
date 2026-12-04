@@ -594,7 +594,17 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
 
             if let departure = station.departure {
                 let eventDate = delay?.applied(to: departure) ?? departure
-                let fireDate = eventDate.addingTimeInterval(-Double(leadDeparture) * 60)
+                let arrivalDate = station.arrival.map { delay?.applied(to: $0) ?? $0 }
+                var fireDate = eventDate.addingTimeInterval(-Double(leadDeparture) * 60)
+                // Стоянка короче упреждения: обещать «через 5 минут», когда до
+                // отправления две, нельзя — ставим сигнал на прибытие.
+                if let arrivalDate, fireDate < arrivalDate {
+                    fireDate = arrivalDate
+                }
+                let actualMinutes = max(
+                    0,
+                    Int((eventDate.timeIntervalSince(fireDate) / 60).rounded())
+                )
                 items.append(
                     PlannedNotification(
                         id: identifier(trip: trip, station: station, kind: "dep"),
@@ -603,7 +613,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, Not
                         trip: trip,
                         station: station,
                         clock: TripFormat.clock(eventDate, in: station.timeZone),
-                        minutes: leadDeparture
+                        minutes: actualMinutes
                     )
                 )
             }
