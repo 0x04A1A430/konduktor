@@ -194,6 +194,9 @@ final class TripStore: ObservableObject {
         self.isShowingNewTrip = false
         recompute()
         disk?.saveCurrentTrip(merged)
+        // Виджет держит собственный таймлайн: без этого он показывает
+        // «нет рейса», пока система не решит обновиться сама.
+        WidgetCenter.shared.reloadAllTimelines()
         notifications?.postTripStarted(trip: merged, next: nextStation, now: now)
         requestAuthorizationAndReschedule()
         // Фоновая дозаправка Live Activity, пока рейс идёт.
