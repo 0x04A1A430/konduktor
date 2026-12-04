@@ -1062,6 +1062,68 @@ struct NewTripScreen: View {
 
     // MARK: Schedule preview
 
+    // MARK: - Дни курсирования
+
+    /// ISO-номер дня недели (1 — понедельник … 7 — воскресенье).
+    private func isoWeekday(_ date: Date) -> Int {
+        let weekday = Calendar.current.component(.weekday, from: date)
+        return weekday == 1 ? 7 : weekday - 1
+    }
+
+    /// Ходит ли поезд в выбранную дату. `nil` — данных о днях нет.
+    private func runs(on day: Date, template: ScheduleTemplate) -> Bool? {
+        let parts = Calendar.current.dateComponents([.month, .day], from: day)
+        guard let month = parts.month, let dayOfMonth = parts.day else { return nil }
+        return ScheduleCatalog.runsOn(
+            template.trainNumber,
+            weekday: isoWeekday(day),
+            month: month,
+            day: dayOfMonth
+        )
+    }
+
+    private func showsNotRunningWarning(_ template: ScheduleTemplate) -> Bool {
+        runs(on: departureDay, template: template) == false
+    }
+
+    /// Ближайшая дата в пределах месяца, когда поезд ходит.
+    private func nearestRunningDay(_ template: ScheduleTemplate) -> Date? {
+        for offset in 1...31 {
+            guard let candidate = Calendar.current.date(byAdding: .day, value: offset, to: departureDay) else {
+                break
+            }
+            if runs(on: candidate, template: template) == true { return candidate }
+        }
+        return nil
+    }
+
+    private func notRunningWarning(_ template: ScheduleTemplate) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.Color.warning)
+
+                Text("В эту дату поезд не ходит")
+                    .font(Theme.Typo.footnote)
+                    .foregroundStyle(Theme.Color.warning)
+            }
+
+            if let nearest = nearestRunningDay(template) {
+                Button {
+                    departureDay = Calendar.current.startOfDay(for: nearest)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Ближайший рейс · \(dayTitle(nearest))")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                }
+                .buttonStyle(QuietButton())
+            }
+        }
+    }
+
     private func schedulePreview(_ template: ScheduleTemplate) -> some View {
         let start = TripBuilder.makeTrip(template: template, departureDay: departureDay).startDate
         let clock = TimeDisplay.clock(start, at: zone(for: template.stops.first))
@@ -1086,6 +1148,11 @@ struct NewTripScreen: View {
                 .font(Theme.Typo.body)
                 .foregroundStyle(Theme.Color.textSecondary)
                 .padding(.bottom, 10)
+
+            if showsNotRunningWarning(template) {
+                notRunningWarning(template)
+                    .padding(.bottom, 10)
+            }
 
             SectionLabel("График")
                 .padding(.bottom, 2)

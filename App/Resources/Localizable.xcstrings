@@ -889,6 +889,23 @@
         }
       }
     },
+    "Ближайший рейс · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearest run · %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ближайший рейс · %@"
+          }
+        }
+      }
+    },
     "В пути": {
       "extractionState": "manual",
       "localizations": {
@@ -896,6 +913,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "En route"
+          }
+        }
+      }
+    },
+    "В эту дату поезд не ходит": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This train does not run on this date"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В эту дату поезд не ходит"
           }
         }
       }
