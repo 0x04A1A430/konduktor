@@ -1734,6 +1734,18 @@ extension RouteMapSurface {
                 // как две подписи.
                 let probe = candidate.box.insetBy(dx: 2, dy: 1)
 
+                // Слишком узкая подпись читалась бы одной буквой — не рисуем.
+                guard candidate.view.naturalLabelWidth >= 40 else {
+                    candidate.view.setLabelHidden(true)
+                    continue
+                }
+                // Не прижимаем подпись к краю: иначе она режется рамкой.
+                let frameWidth = map.bounds.width
+                guard probe.minX >= 8, probe.maxX <= frameWidth - 8 else {
+                    candidate.view.setLabelHidden(true)
+                    continue
+                }
+
                 let inView = visible.contains(MKMapPoint(candidate.pin.coordinate))
                 if !inView || kept.contains(where: { $0.intersects(probe) }) {
                     candidate.view.setLabelHidden(true)
@@ -1991,9 +2003,20 @@ enum RouteMapStationImage {
     private static let diamondCasing: CGFloat = 1.5
 
     /// Подпись станции: 10 pt semibold капсом, на плашке фона.
-    static let labelFont = UIFont.systemFont(ofSize: 10, weight: .semibold)
+    static let labelFontSize: CGFloat = 10
+    static let labelFontWeight: UIFont.Weight = .semibold
     static let labelTracking: CGFloat = 0.4
+    /// Предел плашки: 128 pt. Длинный хвост режется многоточием, а не на полубукве.
     static let labelMaxWidth: CGFloat = 128
+    /// Ниже 44 pt плашка не читается: такую подпись не рисуем вовсе.
+    static let labelMinPlateWidth: CGFloat = 44
+    /// Сжатие кегля, прежде чем резать хвост: 0.8 — предел.
+    static let labelMinimumScaleFactor: CGFloat = 0.8
+    /// Минимальный отступ плашки от края карты по горизонтали, pt.
+    static let labelEdgeInset: CGFloat = 16
+    /// Поля проверки наложения вокруг плашки, pt.
+    static let labelCollisionInsetX: CGFloat = 2
+    static let labelCollisionInsetY: CGFloat = 1
     /// Плашка подписи: 2 pt по бокам и 1 pt сверху и снизу от глифов.
     static let labelBackingPaddingX: CGFloat = 2
     static let labelBackingPaddingY: CGFloat = 1
@@ -2006,8 +2029,18 @@ enum RouteMapStationImage {
     /// Сторона вьюхи аннотации: сама точка меньше, нужен запас под палец.
     static let hitSide: CGFloat = 30
 
-    /// Геометрия подписи: точка вращения (середина нижней кромки), размер
-    /// плашки без поворота и габарит повёрнутой плашки.
+    /// Кегль подписи: полный или сжатый до `labelMinimumScaleFactor`.
+    static func labelFont(scale: CGFloat) -> UIFont {
+        UIFont.systemFont(ofSize: labelFontSize * scale, weight: labelFontWeight)
+    }
+
+    /// Высота плашки под буквы заданного кегля, pt.
+    static func labelPlateHeight(scale: CGFloat) -> CGFloat {
+        ceil(labelFont(scale: scale).lineHeight) + labelBackingPaddingY * 2
+    }
+
+    /// Геометрия подписи: середина нижней кромки, размер плашки и её габарит.
+    /// Подпись всегда стоит горизонтально — никаких поворотов.
     struct LabelLayout {
         let anchor: CGPoint
         let size: CGSize
@@ -2019,41 +2052,25 @@ enum RouteMapStationImage {
         box(for: kind) / 2
     }
 
-    /// Плашка стоит над точкой: её низ — на `dotRadius + просвет` выше центра,
-    /// по горизонтали — ровно над точкой. Поворот идёт вокруг середины нижней
-    /// кромки и приподнимает плашку на просадку угла: повёрнутая подпись тоже
-    /// не заходит на точку.
+    /// Плашка стоит над точкой горизонтально: её низ — на `dotRadius + просвет`
+    /// выше центра, по горизонтали — ровно над точкой.
     static func labelLayout(
-        for textSize: CGSize,
+        for size: CGSize,
         centre: CGPoint,
-        dotRadius: CGFloat,
-        rotation: CGFloat
+        dotRadius: CGFloat
     ) -> LabelLayout {
-        let width = textSize.width + labelBackingPaddingX * 2
-        let height = textSize.height + labelBackingPaddingY * 2
-
-        let sinA = abs(sin(rotation))
-        let cosA = abs(cos(rotation))
-        // Насколько угол повёрнутой плашки опускается ниже нижней кромки.
-        let lift = (width / 2) * sinA
-
-        // Низ плашки всегда выше верхней кромки точки: даже повёрнутая
-        // подпись не заходит на кольцо (просвет ≥ 4 pt против 1 pt допуска).
-        let lowest = centre.y - (dotRadius + labelDotClearance)
-        let anchor = CGPoint(x: centre.x, y: lowest - lift)
-        // Инвариант: низ плашки всегда выше верхней кромки точки с запасом ≥ 1 pt.
+        // Инвариант: низ плашки всегда выше верхней кромки точки с запасом ≥ 3 pt.
+        let anchor = CGPoint(x: centre.x, y: centre.y - (dotRadius + labelDotClearance))
         assert(anchor.y <= centre.y - (dotRadius + 1))
-        let boxWidth = width * cosA + height * sinA
-        let boxHeight = width * sinA + height * cosA
 
         return LabelLayout(
             anchor: anchor,
-            size: CGSize(width: width, height: height),
+            size: size,
             bounds: CGRect(
-                x: anchor.x - boxWidth / 2,
-                y: anchor.y - boxHeight,
-                width: boxWidth,
-                height: boxHeight
+                x: anchor.x - size.width / 2,
+                y: anchor.y - size.height,
+                width: size.width,
+                height: size.height
             )
         )
     }
@@ -2135,15 +2152,18 @@ final class StationMarkerView: MKAnnotationView {
     private let nameLabel = UILabel()
     /// Плашка фона только под глифами: линия проходит под ней, а не через буквы.
     private let labelBacking = UIView()
-    /// Плашка и буквы живут в поворачиваемом блоке: он наклоняется по линии
-    /// вокруг середины нижней кромки, поэтому низ остаётся над точкой.
+    /// Плашка и буквы живут в блоке, низ которого прибит над точкой: блок
+    /// может сдвинуться только по горизонтали, чтобы не выйти за край карты.
     private let labelBlock = UIView()
 
     private var pin: RouteMapPin?
     /// Подпись разрешена этой станции: карточка разрешает только опорным.
     private(set) var allowsLabel = false
-    /// Размер подписи на экране — по нему схлопываются соседние.
-    private(set) var labelExtent: CGSize = .zero
+    /// Ширина букв при полном кегле, без полей плашки: по ней координатор
+    /// решает, подпись влезает целиком или её надо сжать.
+    private(set) var naturalLabelWidth: CGFloat = 0
+    /// Цвет букв — из палитры, нужен при пересборке текста под сжатие.
+    private var labelColor: UIColor = .white
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -2177,7 +2197,7 @@ final class StationMarkerView: MKAnnotationView {
         labelBacking.isHidden = true
         labelBlock.addSubview(labelBacking)
 
-        nameLabel.font = RouteMapStationImage.labelFont
+        nameLabel.font = RouteMapStationImage.labelFont(scale: 1)
         nameLabel.textAlignment = .center
         nameLabel.numberOfLines = 1
         nameLabel.lineBreakMode = .byTruncatingTail
@@ -2235,14 +2255,19 @@ final class StationMarkerView: MKAnnotationView {
         // Один стиль чипа для всех станций: та же плашка, те же скругления.
         // Опорные отличаются только цветом букв, а не весом или подложкой.
         let tint = pin.isAnchor ? palette.label : palette.hollow
-        nameLabel.attributedText = NSAttributedString(
+        labelColor = tint
+        let text = NSAttributedString(
             string: pin.name.uppercased(with: Locale(identifier: "ru_RU")),
             attributes: [
-                .font: RouteMapStationImage.labelFont,
+                .font: RouteMapStationImage.labelFont(scale: 1),
                 .kern: RouteMapStationImage.labelTracking,
                 .foregroundColor: tint
             ]
         )
+        nameLabel.attributedText = text
+        // Меряем по буквам без ограничения ширины: обрезку и сжатие решает
+        // координатор, зная ширину кадра.
+        naturalLabelWidth = ceil(text.size().width)
         // Буквы — полной непрозрачности, плашка — тема bg на 45 %: линия под
         // ней читается, а тень фоном той же прозрачности держит контур.
         labelBacking.backgroundColor = palette.bg.withAlphaComponent(
@@ -2253,35 +2278,17 @@ final class StationMarkerView: MKAnnotationView {
             .withAlphaComponent(RouteMapStationImage.labelBackingOpacity)
             .cgColor
 
-        let maxWidth = RouteMapStationImage.labelMaxWidth
-        let measured = nameLabel.sizeThatFits(
-            CGSize(width: maxWidth, height: .greatestFiniteMagnitude)
-        )
-        let width = min(maxWidth, ceil(measured.width))
-        let height = ceil(RouteMapStationImage.labelFont.lineHeight)
-        labelExtent = CGSize(width: width, height: height)
-
-        // Низ плашки — выше края точки на фиксированный просвет, по центру
-        // точки. Наклон по линии идёт вокруг этого низа: плашка не заходит
-        // на точку и не уезжает от неё.
-        let layout = RouteMapStationImage.labelLayout(
-            for: labelExtent,
-            centre: CGPoint(
-                x: RouteMapStationImage.hitSide / 2,
-                y: RouteMapStationImage.hitSide / 2
+        // Стартовая раскладка — полный кегль, без сдвига; следующий проход
+        // координатора подгонит ширину и отступ от края.
+        let natural = CGSize(
+            width: min(
+                RouteMapStationImage.labelMaxWidth,
+                naturalLabelWidth + RouteMapStationImage.labelBackingPaddingX * 2
             ),
-            dotRadius: RouteMapStationImage.radius(for: pin.kind),
-            rotation: pin.labelRotation
+            height: RouteMapStationImage.labelPlateHeight(scale: 1)
         )
-        labelBlock.bounds = CGRect(origin: .zero, size: layout.size)
-        labelBlock.layer.anchorPoint = CGPoint(x: 0.5, y: 1)
-        labelBlock.layer.position = layout.anchor
-        labelBlock.transform = CGAffineTransform(rotationAngle: pin.labelRotation)
-        labelBacking.frame = labelBlock.bounds
-        nameLabel.frame = labelBlock.bounds.insetBy(
-            dx: RouteMapStationImage.labelBackingPaddingX,
-            dy: RouteMapStationImage.labelBackingPaddingY
-        )
+        layoutLabel(plateSize: natural, scale: 1, offsetX: 0)
+
         labelBlock.isHidden = !allowsLabel
         labelBacking.isHidden = !allowsLabel
         nameLabel.isHidden = !allowsLabel
@@ -2290,6 +2297,52 @@ final class StationMarkerView: MKAnnotationView {
         accessibilityLabel = pin.time.map { "\(pin.name), \($0)" } ?? pin.name
         accessibilityTraits = .button
         accessibilityHint = pin.kind == .technical ? "Техническая стоянка" : nil
+    }
+
+    /// Плашка над точкой: размер, кегль и горизонтальный сдвиг уже посчитаны
+    /// координатором. Подпись всегда горизонтальная, низ — на `dotRadius + 4`
+    /// выше центра точки.
+    func layoutLabel(plateSize: CGSize, scale: CGFloat, offsetX: CGFloat) {
+        guard let pin else { return }
+
+        let font = RouteMapStationImage.labelFont(scale: scale)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        nameLabel.attributedText = NSAttributedString(
+            string: pin.name.uppercased(with: Locale(identifier: "ru_RU")),
+            attributes: [
+                .font: font,
+                .kern: RouteMapStationImage.labelTracking * scale,
+                .foregroundColor: labelColor,
+                .paragraphStyle: paragraph
+            ]
+        )
+        nameLabel.adjustsFontSizeToFitWidth = false
+        nameLabel.numberOfLines = 1
+        nameLabel.lineBreakMode = .byTruncatingTail
+
+        let centre = CGPoint(
+            x: RouteMapStationImage.hitSide / 2,
+            y: RouteMapStationImage.hitSide / 2
+        )
+        let dotRadius = RouteMapStationImage.radius(for: pin.kind)
+        let anchor = CGPoint(
+            x: centre.x + offsetX,
+            y: centre.y - (dotRadius + RouteMapStationImage.labelDotClearance)
+        )
+        // Инвариант: плашка никогда не заходит на точку.
+        assert(anchor.y <= centre.y - (dotRadius + 1))
+
+        labelBlock.layer.anchorPoint = CGPoint(x: 0.5, y: 1)
+        labelBlock.bounds = CGRect(origin: .zero, size: plateSize)
+        labelBlock.layer.position = anchor
+        labelBlock.transform = .identity
+        labelBacking.frame = labelBlock.bounds
+        nameLabel.frame = labelBlock.bounds.insetBy(
+            dx: RouteMapStationImage.labelBackingPaddingX,
+            dy: RouteMapStationImage.labelBackingPaddingY
+        )
     }
 }
 
