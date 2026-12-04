@@ -862,7 +862,7 @@ extension RouteGeometry {
         result.reserveCapacity(points.count)
 
         for point in points {
-            if let last = result.last, distanceMetres(last, point) < 8 { continue }
+            if let last = result.last, distanceMetres(last, point) < 1.5 { continue }
             result.append(point)
         }
 
