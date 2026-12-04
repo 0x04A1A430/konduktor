@@ -15,27 +15,34 @@ Pipeline (offline: reads the cached Overpass extract):
    bbox, cached at `Tools/rail_geometry/saratov-rail.json`. Sidings
    (`service=*`), industrial track and abandoned/disused/razed ways are
    dropped before the graph is built.
-2. Every station of every trip in `schedules.json` resolves through
-   `station_coords.json` with the same folded + suffix-tolerant lookup as
-   `Core.RouteGeometry` (the table is town-level and up to ~18 km off for a few
-   stops, hence the two-tier snap below).
-3. Two-tier snapping, straight to the nearest rail node:
-   - tier 1: nearest node ≤ 8 km is accepted as-is;
-   - tier 2: otherwise nearest node ≤ 30 km, accepted only when the routed
-     detour to at least one neighbouring station stays below 2.5× the
-     straight distance. A tier-2 station that fails every neighbour is
-     dropped again, and the pass repeats until nothing changes.
-4. Every unique adjacent pair is routed once with Dijkstra over the node
-   graph (one search per distinct origin node, all its partners as targets).
+2. Union-find over the graph, then bridge OSM holes: the nearest node pair
+   across two different components is joined with an edge carrying its real
+   haversine length, for gaps up to 8 km. A second pass closes holes whose two
+   sides connect the long way around the network (so union-find already sees
+   one component): a way end is joined to the nearest node within 8 km when no
+   path between them stays inside a 12 km radius. The Сенная→Сухой Карабулак
+   corridor needs both passes.
+3. Re-anchor every station named in `schedules.json` on the nearest OSM node
+   tagged `railway=station|halt` with the same name. `station_coords.json` is
+   town-level and up to 32 km off for small stops; the new anchor is accepted
+   only when it is within 40 km of the old coordinate (a same-name station in
+   another region would be hundreds of km away).
+4. Snap each anchor to its nearest graph node within 3 km, route every unique
+   canonical pair with Dijkstra (one search per origin node, all its partners
+   as targets), accept a leg when the routed/straight detour is <= 4x.
 5. Each leg is simplified (Douglas–Peucker, 60 m) and encoded as a
-   precision-5 Google polyline, byte-identical to `Core.PolylineCodec`.
-   If the bundle exceeds the 1.5 MiB budget the legs are re-simplified at
-   90 m.
+   precision-5 Google polyline, byte-identical to `Core.PolylineCodec`. If the
+   bundle exceeds 3 MB the legs are re-simplified at 90 m.
+6. Accepted anchors that moved by more than 5 km are written back into
+   `station_coords.json` in `Tools/gen_coords.py`'s format (4 decimals, sorted);
+   every other line stays byte-identical.
 
 Stdlib only. Pairs with a station outside the cached bbox are not stored.
 
-    python3 Tools/fetch_rail_geometry.py              # build + report
-    python3 Tools/fetch_rail_geometry.py --refetch    # re-download extract
+    python3 Tools/fetch_rail_geometry.py                 # build + report
+    python3 Tools/fetch_rail_geometry.py --refetch       # re-download extract
+    python3 Tools/fetch_rail_geometry.py --refetch-stations
+    python3 Tools/fetch_rail_geometry.py --no-coords-write
 
 Data © OpenStreetMap contributors (ODbL).
 """
@@ -57,28 +64,36 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RESOURCES = os.path.normpath(os.path.join(HERE, "..", "Packages", "Core", "Sources", "Core", "Resources"))
 CACHE = os.path.join(HERE, "rail_geometry")
 RAW = os.path.join(CACHE, "saratov-rail.json")
-META = os.path.join(CACHE, "saratov-rail.meta.json")
+RAW_META = os.path.join(CACHE, "saratov-rail.meta.json")
+STATIONS_RAW = os.path.join(CACHE, "saratov-stations.json")
+STATIONS_META = os.path.join(CACHE, "saratov-stations.meta.json")
 SCHEDULES = os.path.join(RESOURCES, "schedules.json")
 COORDS = os.path.join(RESOURCES, "station_coords.json")
 OUT = os.path.join(RESOURCES, "rail_legs.json")
 REPORT = os.path.join(HERE, "rail_geometry_report.md")
 
 BBOX_DEFAULT = (49.5, 36.5, 53.6, 49.5)  # south, west, north, east
+STATION_PAD_DEG = 0.1                    # station-node query padding
 OVERPASS_ENDPOINT = "https://overpass.openstreetmap.fr/api/interpreter"
-USER_AGENT = "konduktor-rail-geometry/2.0 (per-pair legs; OSM Overpass)"
+USER_AGENT = "konduktor-rail-geometry/3.0 (per-pair legs; OSM Overpass)"
 EARTH_R = 6371008.8
 
-SNAP_TIER1_M = 8000.0     # straight acceptance radius
-SNAP_TIER2_M = 30000.0    # widened radius, validated by detour ratio
-TIER2_MAX_RATIO = 2.5     # acceptance of a tier-2 snap
-MAX_RATIO = 4.0           # sanity guard for every stored leg
+BRIDGE_MAX_M = 8000.0     # longest OSM hole joined across components
+HOLE_LOCAL_M = 12000.0    # a path that leaves this radius does not close a hole
+SNAP_MAX_M = 3000.0       # anchor → nearest graph node
+ANCHOR_ACCEPT_M = 40000.0 # re-anchor accepted only this close to the old point
+ANCHOR_EXPECTED_M = 25000.0  # typical displacement of the offenders (reporting)
+MAX_RATIO = 4.0           # routed/straight acceptance for every stored leg
 ANCHOR_SPUR_M = 2000.0    # station marker is joined when the snap is this close
 MIN_STRAIGHT_M = 1000.0   # degenerate pairs are left to the schematic line
 TOLERANCE_M = 60.0
 TOLERANCE_FALLBACK_M = 90.0
-BUDGET_BYTES = 1536 * 1024
+BUDGET_BYTES = 3 * 1000 * 1000
+COORD_DECIMALS = 4
+COORD_WRITE_MIN_M = 5000.0
 
 DROP_RAILWAY = {"abandoned", "disused", "razed", "construction", "proposed", "platform"}
+DEAD_STATION_KEYS = ("disused", "abandoned", "abandoned:railway", "razed", "construction")
 
 
 # ---------------------------------------------------------------- geometry ---
@@ -200,7 +215,7 @@ class StationCatalog:
     def __init__(self, path):
         with open(path, encoding="utf-8") as handle:
             raw = json.load(handle)
-        self.index, self.loose = {}, {}
+        self.index, self.loose, self.raw_name = {}, {}, {}
         for name, pair in raw.items():
             if not isinstance(pair, list) or len(pair) != 2:
                 continue
@@ -211,6 +226,7 @@ class StationCatalog:
             key = fold(name)
             if key:
                 self.index[key] = point
+                self.raw_name.setdefault(key, name)
         for key in sorted(self.index):
             for candidate in loose_candidates(key):
                 self.loose.setdefault(candidate, self.index[key])
@@ -229,19 +245,136 @@ class StationCatalog:
                 return self.loose[candidate]
         return None
 
+    def exact_key(self, name):
+        """Raw key of `station_coords.json` when the name matches it directly."""
+        key = fold(name)
+        return self.raw_name.get(key) if key in self.index else None
+
+
+# ------------------------------------------------------------ station nodes ---
+
+def station_query(bbox):
+    south, west, north, east = bbox
+    return ("[out:json][timeout:300];"
+            f'node["railway"~"^(station|halt)$"]["name"]'
+            f"({south:.4f},{west:.4f},{north:.4f},{east:.4f});out body;")
+
+
+def fetch_station_nodes(bbox, verbose=True):
+    """Download `railway=station|halt` nodes over the extract bbox (+ padding)."""
+    south, west, north, east = bbox
+    padded = (south - STATION_PAD_DEG, west - STATION_PAD_DEG,
+              north + STATION_PAD_DEG, east + STATION_PAD_DEG)
+    query = station_query(padded)
+    body = urllib.parse.urlencode({"data": query}).encode("utf-8")
+    request = urllib.request.Request(
+        OVERPASS_ENDPOINT, data=body,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json",
+                 "Content-Type": "application/x-www-form-urlencoded"})
+    started = time.time()
+    with urllib.request.urlopen(request, timeout=300) as response:
+        payload = response.read()
+    if not payload.lstrip().startswith(b"{"):
+        raise SystemExit(f"Overpass answered non-JSON ({payload[:80]!r})")
+    os.makedirs(CACHE, exist_ok=True)
+    with open(STATIONS_RAW + ".tmp", "wb") as handle:
+        handle.write(payload)
+    os.replace(STATIONS_RAW + ".tmp", STATIONS_RAW)
+    with open(STATIONS_META, "w", encoding="utf-8") as handle:
+        json.dump({"endpoint": OVERPASS_ENDPOINT, "query": query, "bytes": len(payload),
+                   "seconds": round(time.time() - started, 2),
+                   "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                  handle, ensure_ascii=False, indent=2)
+    if verbose:
+        print(f"fetched stations {len(payload)} B in {time.time() - started:.1f}s")
+    return STATIONS_RAW
+
+
+def load_station_nodes(path):
+    with open(path, encoding="utf-8") as handle:
+        payload = json.load(handle)
+    nodes = []
+    for element in payload.get("elements", []):
+        if element.get("type") != "node":
+            continue
+        tags = element.get("tags") or {}
+        name = tags.get("name")
+        if not name or tags.get("railway") not in ("station", "halt"):
+            continue
+        point = (float(element["lat"]), float(element["lon"]))
+        dead = any(key in tags for key in DEAD_STATION_KEYS)
+        nodes.append({"name": name, "point": point, "active": not dead})
+    return nodes
+
+
+def reanchor(catalog, names, station_nodes, verbose=True):
+    """Nearest same-name OSM station node, accepted within 40 km of the table.
+
+    Returns `anchors` (usable point per station), `moved` (every accepted
+    displacement) and `rejected` (name clashes beyond the guard).
+    """
+    by_name = {}
+    for node in station_nodes:
+        by_name.setdefault(fold(node["name"]), []).append(node)
+
+    anchors, moved, rejected = {}, [], []
+    for name in names:
+        old = catalog.point(name)
+        if old is None:
+            continue
+        key = fold(name)
+        candidates, matched = list(by_name.get(key, ())), "exact"
+        if not candidates:
+            matched = "loose"
+            for candidate in loose_candidates(key):
+                if candidate in by_name:
+                    candidates = list(by_name[candidate])
+                    break
+        record = {"name": name, "old": old, "new": old, "offset_m": 0.0,
+                  "accepted": False, "matched": matched, "raw_key": catalog.exact_key(name)}
+        if not candidates:
+            record["reason"] = "no OSM station node"
+            anchors[name] = record
+            continue
+        active = [node for node in candidates if node["active"]] or candidates
+        best = min(active, key=lambda node: haversine_m(old, node["point"]))
+        offset = haversine_m(old, best["point"])
+        record["offset_m"] = offset
+        record["new"] = best["point"]
+        if offset <= ANCHOR_ACCEPT_M:
+            record["accepted"] = True
+            anchors[name] = record
+            if offset > 0.5:
+                moved.append(record)
+        else:
+            record["reason"] = f"nearest OSM node {offset / 1000:.1f} km away > 40 km"
+            anchors[name] = record
+            rejected.append(record)
+
+    if verbose:
+        accepted = sum(1 for record in anchors.values() if record["accepted"])
+        big = sum(1 for record in moved if record["offset_m"] >= 5000.0)
+        print(f"anchors: {len(anchors)} stations, {accepted} re-anchored, "
+              f"{len(moved)} moved, {big} moved >= 5 km, {len(rejected)} rejected")
+    return anchors, moved, rejected
+
 
 # ----------------------------------------------------------------- extract ---
 
-def bbox_from_meta():
-    try:
-        with open(META, encoding="utf-8") as handle:
-            meta = json.load(handle)
-    except (OSError, ValueError):
-        return BBOX_DEFAULT, ""
-    match = re.search(r"\(([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\)", meta.get("query", ""))
-    if not match:
-        return BBOX_DEFAULT, meta.get("endpoint", "")
-    return tuple(float(value) for value in match.groups()), meta.get("endpoint", "")
+def extract_bbox(path):
+    """Bounding box of the way geometries actually present in the extract."""
+    with open(path, encoding="utf-8") as handle:
+        payload = json.load(handle)
+    south = west = math.inf
+    north = east = -math.inf
+    for element in payload.get("elements", []):
+        for point in element.get("geometry") or []:
+            lat, lon = point["lat"], point["lon"]
+            south, north = min(south, lat), max(north, lat)
+            west, east = min(west, lon), max(east, lon)
+    if not (south < north and west < east):
+        return BBOX_DEFAULT
+    return (south, west, north, east)
 
 
 def fetch_extract(bbox, verbose=True):
@@ -262,7 +395,7 @@ def fetch_extract(bbox, verbose=True):
     with open(RAW + ".tmp", "wb") as handle:
         handle.write(payload)
     os.replace(RAW + ".tmp", RAW)
-    with open(META, "w", encoding="utf-8") as handle:
+    with open(RAW_META, "w", encoding="utf-8") as handle:
         json.dump({"endpoint": OVERPASS_ENDPOINT, "query": query, "bytes": len(payload),
                    "seconds": round(time.time() - started, 2),
                    "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
@@ -275,11 +408,13 @@ def fetch_extract(bbox, verbose=True):
 # ------------------------------------------------------------------- graph ---
 
 class Graph:
-    def __init__(self, ways_total, ways_used, nodes, adjacency):
+    def __init__(self, ways_total, ways_used, nodes, adjacency, bbox=None, endpoints=()):
         self.ways_total = ways_total
         self.ways_used = ways_used
         self.nodes = nodes            # node id -> (lat, lon)
         self.adjacency = adjacency    # node id -> [(node id, metres)]
+        self.bbox = bbox
+        self.endpoints = set(endpoints)  # first/last node of every used way
         self._index = {}
         self._cell = 0.05
         for node_id, (lat, lon) in nodes.items():
@@ -304,13 +439,155 @@ class Graph:
                         best_id, best = node_id, distance
         return best_id, best
 
+    # ---------------------------------------------------------- union-find ---
+
+    def components(self):
+        parent = {}
+
+        def find(item):
+            parent.setdefault(item, item)
+            root = item
+            while parent[root] != root:
+                root = parent[root]
+            while parent[item] != root:
+                parent[item], item = root, parent[item]
+            return root
+
+        def union(left, right):
+            left, right = find(left), find(right)
+            if left == right:
+                return False
+            parent[left] = right
+            return True
+
+        for node_id, neighbours in self.adjacency.items():
+            for other, _ in neighbours:
+                union(node_id, other)
+        return find, union, parent
+
+    def bridge(self, max_gap_m=BRIDGE_MAX_M, verbose=True):
+        """Join the nearest node pair across components while the gap is small."""
+        find, union, _ = self.components()
+        sizes = {}
+        for node_id in self.nodes:
+            root = find(node_id)
+            sizes[root] = sizes.get(root, 0) + 1
+        before = len(sizes)
+
+        cell = 0.02  # ~2.2 km
+        span = int(math.ceil(max_gap_m / (cell * 111320.0))) + 1
+        grid = {}
+        for node_id, (lat, lon) in self.nodes.items():
+            grid.setdefault((int(math.floor(lat / cell)),
+                             int(math.floor(lon / cell))), []).append(node_id)
+
+        candidates = []
+        for node_id, point in self.nodes.items():
+            root = find(node_id)
+            ci = int(math.floor(point[0] / cell))
+            cj = int(math.floor(point[1] / cell))
+            best = (max_gap_m, None)
+            for di in range(-span, span + 1):
+                for dj in range(-span, span + 1):
+                    for other in grid.get((ci + di, cj + dj), ()):
+                        if other == node_id or find(other) == root:
+                            continue
+                        distance = haversine_m(point, self.nodes[other])
+                        if distance < best[0]:
+                            best = (distance, other)
+            if best[1] is not None:
+                candidates.append((best[0], node_id, best[1]))
+
+        candidates.sort()
+        added = []
+        for distance, node_id, other in candidates:
+            if not union(node_id, other):
+                continue
+            self.adjacency.setdefault(node_id, []).append((other, distance))
+            self.adjacency.setdefault(other, []).append((node_id, distance))
+            added.append((node_id, other, distance))
+
+        after = len({find(node_id) for node_id in self.nodes})
+        if verbose:
+            longest = max((distance for _, _, distance in added), default=0.0)
+            print(f"bridges: {len(added)} gap(s) <= {max_gap_m / 1000:g} km, "
+                  f"longest {longest / 1000:.2f} km, components {before} -> {after}")
+        return {"count": len(added), "components_before": before,
+                "components_after": after,
+                "longest_m": max((distance for _, _, distance in added), default=0.0)}
+
+    def local_reach(self, start, radius_m):
+        """Nodes reachable from `start` without leaving `radius_m` of it."""
+        seen, stack, origin = {start}, [start], self.nodes[start]
+        while stack:
+            node = stack.pop()
+            for other, _ in self.adjacency.get(node, ()):
+                if other in seen:
+                    continue
+                if haversine_m(origin, self.nodes[other]) > radius_m:
+                    continue
+                seen.add(other)
+                stack.append(other)
+        return seen
+
+    def fill_holes(self, max_gap_m=BRIDGE_MAX_M, local_m=HOLE_LOCAL_M, verbose=True):
+        """Join way ends that are close in space but only connected the long way.
+
+        Union-find bridging never sees these: both sides of the hole are already
+        in one component because the network loops around. A way end is joined
+        to the nearest node within `max_gap_m` when the local reach (paths that
+        stay inside `local_m`) cannot get there.
+        """
+        cell = 0.02  # ~2.2 km
+        span = int(math.ceil(max_gap_m / (cell * 111320.0))) + 1
+        grid = {}
+        for node_id, (lat, lon) in self.nodes.items():
+            grid.setdefault((int(math.floor(lat / cell)),
+                             int(math.floor(lon / cell))), []).append(node_id)
+
+        added = []
+        for node_id in sorted(self.endpoints):
+            point = self.nodes.get(node_id)
+            if point is None:
+                continue
+            centre_lat = int(math.floor(point[0] / cell))
+            centre_lon = int(math.floor(point[1] / cell))
+            candidates = []
+            for dy in range(-span, span + 1):
+                for dx in range(-span, span + 1):
+                    for other in grid.get((centre_lat + dy, centre_lon + dx), ()):
+                        if other == node_id:
+                            continue
+                        distance = haversine_m(point, self.nodes[other])
+                        if distance <= max_gap_m:
+                            candidates.append((distance, other))
+            if not candidates:
+                continue
+            candidates.sort()
+            reachable = self.local_reach(node_id, local_m)
+            for distance, other in candidates:
+                if other in reachable:
+                    continue
+                self.adjacency.setdefault(node_id, []).append((other, distance))
+                self.adjacency.setdefault(other, []).append((node_id, distance))
+                added.append((node_id, other, distance))
+                break
+
+        if verbose:
+            longest = max((distance for _, _, distance in added), default=0.0)
+            teleports = sum(1 for _, _, distance in added if distance <= 1.0)
+            print(f"holes: {len(added)} same-component gap(s) <= {max_gap_m / 1000:g} km "
+                  f"({teleports} coincident nodes), longest {longest / 1000:.2f} km")
+        return {"count": len(added), "coincident": sum(1 for _, _, distance in added if distance <= 1.0),
+                "longest_m": max((distance for _, _, distance in added), default=0.0)}
+
 
 def load_graph(path):
     with open(path, encoding="utf-8") as handle:
         payload = json.load(handle)
     elements = payload.get("elements", [])
     ways = [element for element in elements if element.get("type") == "way"]
-    nodes, adjacency, used = {}, {}, 0
+    nodes, adjacency, used, endpoints = {}, {}, 0, set()
     for way in ways:
         tags = way.get("tags") or {}
         if tags.get("service") or tags.get("usage") == "industrial":
@@ -321,6 +598,8 @@ def load_graph(path):
         if len(geometry) != len(refs) or len(refs) < 2:
             continue
         used += 1
+        endpoints.add(refs[0])
+        endpoints.add(refs[-1])
         for node_id, point in zip(refs, geometry):
             nodes.setdefault(node_id, (point["lat"], point["lon"]))
         for a, b in zip(refs, refs[1:]):
@@ -331,7 +610,7 @@ def load_graph(path):
                 continue
             adjacency.setdefault(a, []).append((b, weight))
             adjacency.setdefault(b, []).append((a, weight))
-    return Graph(len(ways), used, nodes, adjacency)
+    return Graph(len(ways), used, nodes, adjacency, endpoints=endpoints)
 
 
 def dijkstra(adjacency, start, targets):
@@ -389,27 +668,16 @@ def inside(bbox, point):
     return south <= point[0] <= north and west <= point[1] <= east
 
 
-def snap_stations(graph, catalog, names, verbose=True):
-    """Two-tier snap; tier-2 nodes are tentative until validated by routing."""
-    points, snaps, tier2 = {}, {}, []
-    for name in names:
-        value = catalog.point(name)
-        if value is None:
-            continue
-        points[name] = value
-        node, distance = graph.nearest(value, SNAP_TIER1_M)
+def snap_stations(graph, points, verbose=True):
+    """Anchor → nearest graph node within 3 km (after bridging)."""
+    snaps = {}
+    for name, point in points.items():
+        node, distance = graph.nearest(point, SNAP_MAX_M)
         if node is not None:
-            snaps[name] = {"node": node, "distance_m": distance, "tier": 1}
-            continue
-        node, distance = graph.nearest(value, SNAP_TIER2_M)
-        if node is not None:
-            snaps[name] = {"node": node, "distance_m": distance, "tier": 2}
-            tier2.append(name)
+            snaps[name] = {"node": node, "distance_m": distance}
     if verbose:
-        tier1 = sum(1 for snap in snaps.values() if snap["tier"] == 1)
-        print(f"snap: {len(snaps)}/{len(names)} stations "
-              f"(tier1 {tier1}, tier2 tentative {len(tier2)})")
-    return points, snaps, tier2
+        print(f"snap: {len(snaps)}/{len(points)} anchors within {SNAP_MAX_M / 1000:g} km")
+    return snaps
 
 
 def anchors_for(points, snaps, nodes):
@@ -427,7 +695,7 @@ def route_pairs(graph, pairs, snaps, points, anchors):
     """Route every pair with both ends snapped; one Dijkstra per origin node.
 
     The detour ratio is measured against the straight distance between the two
-    station markers (`station_coords.json`), not between the snapped nodes.
+    station anchors, not between the snapped nodes.
     """
     by_origin = {}
     for a, b in pairs:
@@ -440,12 +708,12 @@ def route_pairs(graph, pairs, snaps, points, anchors):
         _, previous = dijkstra(graph.adjacency, origin, targets)
         for a, b in group:
             goal = snaps[b]["node"]
+            if origin == goal:
+                results[(a, b)] = {"status": "same rail node"}
+                continue
             node_path = reconstruct(previous, origin, goal)
             if not node_path:
                 results[(a, b)] = {"status": "no path in graph"}
-                continue
-            if origin == goal:
-                results[(a, b)] = {"status": "same rail node"}
                 continue
             inner = [graph.nodes[node] for node in node_path]
             path = [anchors[a]] + inner + [anchors[b]]
@@ -466,48 +734,11 @@ def route_pairs(graph, pairs, snaps, points, anchors):
     return results
 
 
-def settle_tier2(pairs, snaps, tier2, route, verbose=True):
-    """Drop tier-2 snaps that no neighbouring pair can justify (ratio < 2.5).
-
-    Iterates until the set of tentative snaps is stable (only drops, so it
-    terminates), then routes once more so the returned results match the
-    final snapping.
-    """
-    rejected = []
-    for attempt in range(1, 11):
-        results = route()
-        dropped = []
-        for name in tier2:
-            if name not in snaps:
-                continue
-            justified = False
-            for pair in pairs:
-                if name not in pair:
-                    continue
-                result = results.get(pair)
-                if result and result["status"] == "ok" and result["ratio"] < TIER2_MAX_RATIO:
-                    justified = True
-                    break
-            if not justified:
-                dropped.append(name)
-        if not dropped:
-            break
-        for name in dropped:
-            snaps.pop(name, None)
-        rejected.extend(dropped)
-        tier2 = [name for name in tier2 if name in snaps]
-        if verbose:
-            print(f"tier2 pass {attempt}: dropped {len(dropped)} snap(s)")
-    return route(), sorted(rejected)
-
-
 # ------------------------------------------------------------------ assemble ---
 
-def build_legs(pairs, results, snaps, points, bbox, rejected=()):
+def build_legs(pairs, results, snaps, points, bbox):
     """Canonical (alphabetical) pair → path, plus the skip reasons."""
     legs, skipped = {}, {}
-    tier2_used = 0
-    rejected = set(rejected)
     for a, b in pairs:  # already alphabetical
         key = f"{a}|{b}"
         if a not in points or b not in points:
@@ -522,27 +753,20 @@ def build_legs(pairs, results, snaps, points, bbox, rejected=()):
             continue
         if a not in snaps or b not in snaps:
             missing = a if a not in snaps else b
-            skipped[key] = (f"tier-2 snap rejected: {missing}" if missing in rejected
-                            else "no rail node within 30 km")
+            skipped[key] = f"no rail node within {SNAP_MAX_M / 1000:g} km: {missing}"
             continue
         result = results.get((a, b))
         if not result:
-            skipped[key] = "no rail node within 30 km"
+            skipped[key] = "no rail node within 3 km"
             continue
         if result["status"] != "ok":
             skipped[key] = result["status"]
             continue
-        if any(snaps[name]["tier"] == 2 and result["ratio"] >= TIER2_MAX_RATIO
-               for name in (a, b)):
-            skipped[key] = f"tier-2 detour x{result['ratio']:.2f} >= {TIER2_MAX_RATIO}"
-            continue
         if result["ratio"] > MAX_RATIO:
-            skipped[key] = f"detour x{result['ratio']:.2f} > {MAX_RATIO}"
+            skipped[key] = f"detour x{result['ratio']:.2f} > {MAX_RATIO:g}"
             continue
         legs[key] = result["path"]
-        if snaps[a]["tier"] == 2 or snaps[b]["tier"] == 2:
-            tier2_used += 1
-    return legs, skipped, tier2_used
+    return legs, skipped
 
 
 def encode_legs(legs, tolerance_m):
@@ -563,24 +787,78 @@ def write_bundle(encoded):
     return len(data.encode("utf-8"))
 
 
+# ------------------------------------------------------------ station coords ---
+
+def write_coord_updates(path, updates):
+    """Apply `{raw_key: (lat, lon)}` in gen_coords.py's exact serialisation.
+
+    Refuses to write when the untouched file does not round-trip byte-identically
+    (that would mean the format drifted), and returns the old/new pairs so the
+    caller can report them.
+    """
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    payload = json.loads(text)
+    dry = json.dumps(payload, indent=0, separators=(",", ":"),
+                     ensure_ascii=False, sort_keys=True) + "\n"
+    if dry != text:
+        raise SystemExit("station_coords.json does not match gen_coords.py's format; not writing")
+
+    changed = []
+    for name, point in updates.items():
+        if name not in payload:
+            continue
+        old = payload[name]
+        payload[name] = [round(point[0], COORD_DECIMALS), round(point[1], COORD_DECIMALS)]
+        changed.append((name, old, payload[name]))
+    if not changed:
+        return changed
+    data = json.dumps(payload, indent=0, separators=(",", ":"),
+                      ensure_ascii=False, sort_keys=True) + "\n"
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write(data)
+    os.replace(tmp, path)
+    return changed
+
+
 # -------------------------------------------------------------------- report ---
 
-def train_legs(payload, number):
-    for train in payload["trains"]:
-        if train["n"] == number:
-            names = [stop["n"] for stop in train["s"]]
-            return names, list(zip(names, names[1:]))
-    return None, []
+def train_coverage(schedules, legs):
+    total, complete, any_legs = 0, 0, 0
+    legs_present = legs_total = 0
+    rows = []
+    for train in schedules["trains"]:
+        names = [stop["n"] for stop in train["s"]]
+        hops = [(a, b) for a, b in zip(names, names[1:]) if a != b]
+        if not hops:
+            continue
+        total += 1
+        present = 0
+        keys = []
+        for a, b in hops:
+            key = f"{min(a, b)}|{max(a, b)}"
+            keys.append(key)
+            if key in legs:
+                present += 1
+        legs_present += present
+        legs_total += len(hops)
+        if present:
+            any_legs += 1
+        if present == len(hops):
+            complete += 1
+        rows.append((train["n"], present, len(hops)))
+    return {"total": total, "complete": complete, "any": any_legs,
+            "legs_present": legs_present, "legs_total": legs_total,
+            "rows": sorted(rows, key=lambda row: (-(row[1] / row[2]), row[0]))}
 
 
 def reason_category(reason):
-    """Fold the per-value reasons into one report row per cause."""
+    """Fold per-station reasons into one report row per cause."""
+    if reason.startswith("no rail node within"):
+        return "no rail node within 3 km of the anchor"
     if reason.startswith("detour x"):
         return f"routed detour > {MAX_RATIO:g}x"
-    if reason.startswith("tier-2 detour"):
-        return f"tier-2 detour >= {TIER2_MAX_RATIO:g}x"
-    if reason.startswith("tier-2 snap rejected"):
-        return f"tier-2 snap rejected (no neighbour < {TIER2_MAX_RATIO:g}x)"
     return reason
 
 
@@ -588,55 +866,82 @@ def render_report(context):
     lines = ["# Real railway geometry — per-pair legs", ""]
     lines.append(f"generated: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}")
     lines.append("")
-    lines.append(f"bbox: S{context['bbox'][0]} W{context['bbox'][1]} "
-                 f"N{context['bbox'][2]} E{context['bbox'][3]}")
-    lines.append(f"source: {context['source'] or OVERPASS_ENDPOINT}")
+    lines.append(f"bbox: S{context['bbox'][0]:.3f} W{context['bbox'][1]:.3f} "
+                 f"N{context['bbox'][2]:.3f} E{context['bbox'][3]:.3f}")
+    lines.append(f"source: {OVERPASS_ENDPOINT}")
     lines.append(f"extract: {context['extract_mb']:.1f} MB, "
                  f"ways {context['ways_total']} (used {context['ways_used']}), "
                  f"nodes {context['nodes']}, edges {context['edges']}")
     lines.append("")
-    lines.append("## Snapping")
+    lines.append("## Graph gaps")
+    lines.append(f"- union-find bridges (nearest pair across components, <= {BRIDGE_MAX_M / 1000:g} km): "
+                 f"{context['bridges']['count']}")
+    lines.append(f"- components: {context['bridges']['components_before']} -> "
+                 f"{context['bridges']['components_after']}")
+    lines.append(f"- longest component bridge: {context['bridges']['longest_m'] / 1000:.2f} km")
+    lines.append(f"- same-component holes filled (way end -> nearest node, "
+                 f"local reach {HOLE_LOCAL_M / 1000:g} km): {context['holes']['count']}")
+    lines.append(f"  - coincident nodes (ways touch, no shared node): {context['holes']['coincident']}")
+    lines.append(f"  - longest hole: {context['holes']['longest_m'] / 1000:.2f} km")
+    lines.append("")
+    lines.append("## Station anchors")
     lines.append(f"- stations named in schedules.json: {context['stations']}")
-    lines.append(f"- snapped tier 1 (<= 8 km): {context['tier1']}")
-    lines.append(f"- snapped tier 2 (<= 30 km, detour < 2.5x): {context['tier2']}")
-    lines.append(f"- tier-2 snaps rejected after routing: {context['tier2_rejected']}")
+    lines.append(f"- re-anchored on OSM `railway=station|halt`: {context['anchored']}")
+    lines.append(f"  - moved: {context['moved']} (accepted within 40 km)")
+    lines.append(f"  - moved >= 5 km: {context['moved_big']}")
+    lines.append(f"- re-anchor rejected (> 40 km away): {len(context['rejected'])}")
     if context["rejected"]:
-        lines.append(f"  - {', '.join(context['rejected'])}")
-    lines.append(f"- unsnapped: {context['unsnapped']}")
+        lines.append(f"  - {', '.join(record['name'] for record in context['rejected'])}")
+    lines.append(f"- no OSM station node found: {context['no_node']}")
+    lines.append(f"- snapped to a rail node <= 3 km: {context['snapped']}/{context['located']}")
     lines.append("")
     lines.append("## Legs")
     lines.append(f"- unique station pairs in schedules.json: {context['pairs_total']}")
-    lines.append(f"- included in bundle: {context['legs']} "
-                 f"({context['tier2_legs']} with a tier-2 endpoint)")
+    lines.append(f"- included in bundle: {context['legs']}")
     lines.append(f"- skipped: {context['skipped_total']}")
     for reason, count in context["skipped_reasons"]:
         lines.append(f"  - {reason}: {count}")
     lines.append("")
-    lines.append(f"## File")
+    lines.append("## File")
     lines.append(f"- {os.path.relpath(OUT, os.path.dirname(HERE))}: "
-                 f"{context['bytes'] / 1024:.0f} KB "
-                 f"({context['bytes']} B), {context['vertices']} points, "
-                 f"tolerance {context['tolerance']:.0f} m")
-    lines.append(f"- budget {context['budget'] / 1024:.0f} KB: "
+                 f"{context['bytes'] / 1024:.0f} KB ({context['bytes']} B), "
+                 f"{context['vertices']} points, tolerance {context['tolerance']:.0f} m")
+    lines.append(f"- budget {context['budget'] / 1000:.0f} kB: "
                  f"{'ok' if context['bytes'] <= context['budget'] else 'OVER'}")
     if context["fallback"]:
         lines.append(f"- re-simplified at {context['tolerance']:.0f} m "
                      f"(first pass at {TOLERANCE_M:.0f} m exceeded the budget)")
+    lines.append("")
+    coverage = context["coverage"]
+    lines.append("## Coverage per train")
+    lines.append(f"- templates with **all** legs present: {coverage['complete']}/{coverage['total']}")
+    lines.append(f"- templates with at least one leg: {coverage['any']}/{coverage['total']}")
+    lines.append(f"- legs present across all templates: {coverage['legs_present']}/"
+                 f"{coverage['legs_total']}")
+    lines.append("")
+    lines.append("Best covered templates:")
+    for number, present, total in coverage["rows"][:10]:
+        lines.append(f"- {number}: {present}/{total}")
     lines.append("")
     lines.append("## Worst detour ratios")
     for key, ratio, routed, straight in context["worst"]:
         lines.append(f"- {key.replace('|', ' → ')}: x{ratio:.3f} "
                      f"({routed:.1f} vs {straight:.1f} km)")
     lines.append("")
-    lines.append(f"## {context['train']} coverage")
-    lines.append(f"{context['train_present']}/{context['train_total']} legs present"
-                 f"{'' if context['train_present'] == context['train_total'] else ' — not complete end-to-end'}")
-    if context["train_outside"]:
-        inside = context["train_total"] - context["train_outside"]
-        lines.append(f"({context['train_outside']} leg(s) fall outside the cached bbox; "
-                     f"{context['train_present']}/{inside} in-bbox legs present)")
-    for a, b, reason in context["train_missing"]:
-        lines.append(f"  - missing {a}→{b}: {reason}")
+    lines.append("## Anchors that moved the most (old → new)")
+    for record in context["moved_top"]:
+        flag = "" if record["accepted"] else " (not accepted)"
+        lines.append(f"- {record['name']}: {record['offset_m'] / 1000:.1f} km "
+                     f"({record['old'][0]:.4f},{record['old'][1]:.4f} → "
+                     f"{record['new'][0]:.4f},{record['new'][1]:.4f}){flag}")
+    lines.append("")
+    lines.append("## station_coords.json updates")
+    lines.append(f"- written (accepted, moved >= 5 km): {len(context['coord_written'])}")
+    for name, old, new in context["coord_written"]:
+        lines.append(f"  - {name}: ({old[0]:.4f},{old[1]:.4f}) → ({new[0]:.4f},{new[1]:.4f})")
+    if context["coord_skipped"]:
+        lines.append(f"- skipped, matched through a loose key: "
+                     f"{', '.join(context['coord_skipped'])}")
     lines.append("")
     return "\n".join(lines)
 
@@ -649,27 +954,36 @@ def main(argv=None):
     parser.add_argument("--tolerance-m", type=float, default=TOLERANCE_M)
     parser.add_argument("--fallback-tolerance-m", type=float, default=TOLERANCE_FALLBACK_M)
     parser.add_argument("--budget-bytes", type=int, default=BUDGET_BYTES)
-    parser.add_argument("--train", default="047Ж")
     parser.add_argument("--out", default=OUT)
     parser.add_argument("--report", default=REPORT)
     parser.add_argument("--refetch", action="store_true")
+    parser.add_argument("--refetch-stations", action="store_true")
+    parser.add_argument("--no-coords-write", action="store_true")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
 
     started = time.time()
     verbose = not args.quiet
-    bbox, source = bbox_from_meta()
 
     if args.refetch or not os.path.exists(RAW):
-        fetch_extract(bbox, verbose=verbose)
+        fetch_extract(BBOX_DEFAULT, verbose=verbose)
     if not os.path.exists(RAW):
         raise SystemExit(f"no cached extract at {RAW} and the download failed")
 
     graph = load_graph(RAW)
+    graph.bbox = extract_bbox(RAW)
     edges = sum(len(neighbours) for neighbours in graph.adjacency.values()) // 2
     if verbose:
         print(f"graph: {graph.ways_used}/{graph.ways_total} ways, "
               f"{len(graph.nodes)} nodes, {edges} edges")
+
+    bridges = graph.bridge(BRIDGE_MAX_M, verbose=verbose)
+    holes = graph.fill_holes(BRIDGE_MAX_M, HOLE_LOCAL_M, verbose=verbose)
+
+    if args.refetch_stations or not os.path.exists(STATIONS_RAW):
+        fetch_station_nodes(graph.bbox, verbose=verbose)
+    if not os.path.exists(STATIONS_RAW):
+        raise SystemExit(f"no cached station nodes at {STATIONS_RAW}")
 
     catalog = StationCatalog(COORDS)
     pairs = load_pairs(SCHEDULES)
@@ -677,13 +991,16 @@ def main(argv=None):
         schedules = json.load(handle)
 
     names = sorted({name for pair in pairs for name in pair})
-    points, snaps, tier2 = snap_stations(graph, catalog, names, verbose=verbose)
+    station_nodes = load_station_nodes(STATIONS_RAW)
+    records, moved, rejected = reanchor(catalog, names, station_nodes, verbose=verbose)
+    points = {name: record["new"] for name, record in records.items()}
+    points = {name: point for name, point in points.items() if point is not None}
+
+    snaps = snap_stations(graph, points, verbose=verbose)
     anchors = anchors_for(points, snaps, graph.nodes)
+    results = route_pairs(graph, pairs, snaps, points, anchors)
 
-    route = lambda: route_pairs(graph, pairs, snaps, points, anchors)
-    results, rejected = settle_tier2(pairs, snaps, tier2, route, verbose=verbose)
-
-    legs, skipped, tier2_legs = build_legs(pairs, results, snaps, points, bbox, rejected)
+    legs, skipped = build_legs(pairs, results, snaps, points, graph.bbox)
     if verbose:
         print(f"legs: {len(legs)}/{len(pairs)} pairs routed, {len(skipped)} skipped")
 
@@ -700,27 +1017,32 @@ def main(argv=None):
         print(f"bundle: {size} B, {len(encoded)} legs, {vertices} points, "
               f"tolerance {tolerance:.0f} m")
 
-    # 047Ж coverage (legs of that train present in the bundle).
-    train_names, train_pairs = train_legs(schedules, args.train)
-    train_missing, train_present, train_outside = [], 0, 0
-    for a, b in train_pairs:
-        key = f"{min(a, b)}|{max(a, b)}"
-        if key in legs:
-            train_present += 1
-        else:
-            reason = skipped.get(key, "no rail path")
-            if reason == "station outside bbox":
-                train_outside += 1
-            train_missing.append((a, b, reason))
+    # station_coords.json: accepted anchors that moved >= 5 km.
+    updates, coord_skipped = {}, []
+    for record in moved:
+        if record["offset_m"] < COORD_WRITE_MIN_M or not record["accepted"]:
+            continue
+        key = record["raw_key"]
+        if key is None:
+            coord_skipped.append(record["name"])
+            continue
+        updates[key] = record["new"]
+    coord_written = []
+    if updates and not args.no_coords_write:
+        coord_written = write_coord_updates(COORDS, updates)
+        if verbose:
+            print(f"station_coords.json: updated {len(coord_written)} anchor(s)")
+
+    coverage = train_coverage(schedules, legs)
 
     ratios = []
     for (a, b), result in results.items():
         if result["status"] != "ok":
             continue
-        key = f"{min(a, b)}|{max(a, b)}"
+        key = f"{a}|{b}"
         if key not in legs:
             continue
-        ratios.append((f"{key}", result["ratio"], result["routed_km"], result["straight_km"]))
+        ratios.append((key, result["ratio"], result["routed_km"], result["straight_km"]))
     ratios.sort(key=lambda item: item[1], reverse=True)
 
     reasons = {}
@@ -729,23 +1051,28 @@ def main(argv=None):
         reasons[category] = reasons.get(category, 0) + 1
     reason_rows = sorted(reasons.items(), key=lambda item: (-item[1], item[0]))
 
+    moved_top = sorted(moved, key=lambda record: record["offset_m"], reverse=True)[:10]
+
     context = {
-        "bbox": bbox,
-        "source": source,
+        "bbox": graph.bbox,
         "extract_mb": os.path.getsize(RAW) / (1024 * 1024),
         "ways_total": graph.ways_total,
         "ways_used": graph.ways_used,
         "nodes": len(graph.nodes),
         "edges": edges,
+        "bridges": bridges,
+        "holes": holes,
         "stations": len(names),
-        "tier1": sum(1 for snap in snaps.values() if snap["tier"] == 1),
-        "tier2": sum(1 for snap in snaps.values() if snap["tier"] == 2),
-        "tier2_rejected": len(rejected),
+        "located": len(points),
+        "anchored": sum(1 for record in records.values() if record["accepted"]),
+        "moved": len(moved),
+        "moved_big": sum(1 for record in moved if record["offset_m"] >= COORD_WRITE_MIN_M),
         "rejected": rejected,
-        "unsnapped": len(names) - len(snaps),
+        "no_node": sum(1 for record in records.values()
+                       if not record["accepted"] and "no OSM" in record.get("reason", "")),
+        "snapped": len(snaps),
         "pairs_total": len(pairs),
         "legs": len(legs),
-        "tier2_legs": tier2_legs,
         "skipped_total": len(skipped),
         "skipped_reasons": reason_rows,
         "bytes": size,
@@ -753,12 +1080,11 @@ def main(argv=None):
         "vertices": vertices,
         "tolerance": tolerance,
         "fallback": fallback,
+        "coverage": coverage,
         "worst": ratios[:5],
-        "train": args.train,
-        "train_present": train_present,
-        "train_total": len(train_pairs),
-        "train_outside": train_outside,
-        "train_missing": train_missing,
+        "moved_top": moved_top,
+        "coord_written": coord_written,
+        "coord_skipped": coord_skipped,
     }
     report = render_report(context)
     with open(args.report, "w", encoding="utf-8") as handle:
