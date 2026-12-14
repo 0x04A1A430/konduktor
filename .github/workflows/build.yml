@@ -9,6 +9,19 @@ on:
       - opened
       - synchronize
       - reopened
+      - ready_for_review
+    # macOS-раннеры списываются по 10 минут за минуту, а полный билд тут
+    # ~30 минут. Без фильтра любой PR, включая правки документации, сжигает
+    # 300 минут квоты. Собираем только когда меняется код/проект/ресурсы.
+    paths:
+      - "App/**"
+      - "AppTests/**"
+      - "Widget/**"
+      - "Shared/**"
+      - "Packages/**"
+      - "Tools/**"
+      - "project.yml"
+      - ".github/workflows/build.yml"
 
 permissions:
   contents: read
@@ -21,6 +34,8 @@ jobs:
   ipa:
     name: Unsigned IPA
     runs-on: macos-26
+    # Черновики не тратят macOS-минуты.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     timeout-minutes: 30
     steps:
       - name: Checkout
